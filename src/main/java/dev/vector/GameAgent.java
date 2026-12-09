@@ -46,7 +46,7 @@ public final class GameAgent {
         String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
                 + "\nЗАПРОС ИГРОКА: " + request;
         if (inventoryRelated) {
-            context += "\n\n" + inventorySnapshot(client)
+            context += "\n\n" + inventorySnapshot(client, request)
                     + "\nДля перемещения внутри личного инвентаря используй move_stack с screen_slot из снимка. "
                     + "Для быстрого переноса между личным инвентарём и уже открытым контейнером используй quick_move. "
                     + "Не выдумывай индексы слотов.";
@@ -110,6 +110,13 @@ public final class GameAgent {
         return false;
     }
 
+    private static boolean isContainerRelatedRequest(String value) {
+        String[] terms = {"сундук", "контейнер", "шалкер", "сумк", "перелож", "перемест",
+                "перенес", "полож", "достань", "вытащи", "возьми из", "забери из"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
     private static boolean isSettingsRelatedRequest(String request) {
         if (request == null) return false;
         String value = request.toLowerCase(java.util.Locale.ROOT);
@@ -128,17 +135,22 @@ public final class GameAgent {
         return out.toString();
     }
 
-    private static String inventorySnapshot(MinecraftClient client) {
+    private static String inventorySnapshot(MinecraftClient client, String request) {
         if (client.player == null) return "Инвентарь недоступен.";
-        StringBuilder out = new StringBuilder("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ:\n");
+        String value = request == null ? "" : request.toLowerCase(java.util.Locale.ROOT);
+        boolean inspectBags = value.contains("сумк") || value.contains("шалкер") || value.contains("мешок");
+        boolean inspectContainer = isContainerRelatedRequest(value);
+        StringBuilder out = new StringBuilder(inspectBags
+                ? "ИНВЕНТАРЬ И СОДЕРЖИМОЕ УКАЗАННЫХ СУМОК:\n"
+                : "ЛИЧНЫЙ ИНВЕНТАРЬ ИГРОКА:\n");
         for (int i = 0; i < client.player.getInventory().size(); i++) {
             ItemStack stack = client.player.getInventory().getStack(i);
             if (stack.isEmpty()) continue;
             int screenSlot = findPlayerScreenSlot(client, i);
-            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, isServerBag(stack));
+            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, inspectBags && isServerBag(stack));
         }
 
-        if (client.player.currentScreenHandler != client.player.playerScreenHandler) {
+        if (inspectContainer && client.player.currentScreenHandler != client.player.playerScreenHandler) {
             out.append("\nОТКРЫТЫЙ ЭКРАН КОНТЕЙНЕРА (только просмотр, игрок открыл его сам):\n");
             int containerSlot = 0;
             for (int screenIndex = 0; screenIndex < client.player.currentScreenHandler.slots.size(); screenIndex++) {
@@ -152,7 +164,7 @@ public final class GameAgent {
                 containerSlot++;
             }
             if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
-        } else {
+        } else if (inspectContainer) {
             out.append("\nКонтейнер не открыт. Я не открываю сундуки самостоятельно.\n");
         }
         out.append("Выбранный слот хотбара: ").append(client.player.getInventory().selectedSlot).append('\n');
