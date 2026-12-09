@@ -182,11 +182,17 @@ public final class VoiceOutput {
             enqueueCompleted(false);
         }
 
-        public synchronized void finish() {
-            if (finished) return;
-            finished = true;
-            enqueueCompleted(true);
-            put(END);
+        public void finish() {
+            Thread finisher = new Thread(() -> {
+                synchronized (this) {
+                    if (finished) return;
+                    finished = true;
+                    enqueueCompleted(true);
+                    put(END);
+                }
+            }, "VECTOR-Piper-Stream-Finish");
+            finisher.setDaemon(true);
+            finisher.start();
         }
 
         public synchronized void cancel() {
@@ -201,7 +207,7 @@ public final class VoiceOutput {
                 int boundary = -1;
                 for (int i = 0; i < pending.length(); i++) {
                     char c = pending.charAt(i);
-                    if (c == '.' || c == '!' || c == '?' || c == '\\n' || c == ';') {
+                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ';') {
                         boundary = i + 1;
                         break;
                     }
