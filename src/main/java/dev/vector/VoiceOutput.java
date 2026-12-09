@@ -133,6 +133,7 @@ public final class VoiceOutput {
         private final StringBuilder pending = new StringBuilder();
         private String previous = "";
         private volatile boolean finished;
+        private volatile boolean synthesisFailed;
 
         private StreamingSession(long generation, String voice) {
             this.generation = generation;
@@ -153,6 +154,7 @@ public final class VoiceOutput {
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
+                    synthesisFailed = true;
                     if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
                 } finally {
                     if (generation == GENERATION.get()) {
@@ -184,7 +186,7 @@ public final class VoiceOutput {
                         spoken.append(chunk.phrase());
                     }
                     if (generation == GENERATION.get()) {
-                        lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                        if (!synthesisFailed) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
                         if (completed) net.minecraft.client.MinecraftClient.getInstance()
                                 .execute(VectorHud::markSpeechFinished);
                     }
