@@ -33,7 +33,7 @@ public final class GameAgent {
     private GameAgent() {}
 
     public static void start(MinecraftClient client, String request) {
-        if (GameActions.tryHandle(client, request)) { waiting = false; return; }
+        if (GameActions.tryHandle(client, request)) return;
         if (waiting) {
             VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
             return;
