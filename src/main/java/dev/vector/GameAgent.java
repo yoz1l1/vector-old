@@ -56,7 +56,7 @@ public final class GameAgent {
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         AIService.ask(context,
                 partial -> MinecraftClient.getInstance().execute(() -> {
-                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(partial);
+                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(applyHonorific(partial));
                 }),
                 answer -> MinecraftClient.getInstance().execute(() -> {
                     waiting = false;
