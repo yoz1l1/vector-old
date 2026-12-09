@@ -212,26 +212,26 @@ public final class AIService {
         StringBuilder context = new StringBuilder();
         java.util.List<JsonObject> history = VectorMemoryStore.recentHistory(8);
         if (!history.isEmpty()) {
-            context.append("КРАТКАЯ ИСТОРИЯ ДИАЛОГА (от старых реплик к новым):\\n");
+            context.append("КРАТКАЯ ИСТОРИЯ ДИАЛОГА (от старых реплик к новым):\n");
             for (JsonObject turn : history) {
                 String user = turn.has("user") ? turn.get("user").getAsString() : "";
                 String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
                 if (user.isBlank()) continue;
-                context.append("Пользователь: ").append(limitText(user, 500)).append('\\n');
+                context.append("Пользователь: ").append(limitText(user, 500)).append('\n');
                 if (!assistant.isBlank())
-                    context.append("VECTOR: ").append(limitText(assistant, 500)).append('\\n');
+                    context.append("VECTOR: ").append(limitText(assistant, 500)).append('\n');
             }
         }
         java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(currentPrompt, 3);
         if (!memories.isEmpty()) {
-            context.append("\\nСОХРАНЁННЫЕ ФАКТЫ О ПРЕДПОЧТЕНИЯХ И КОНТЕКСТЕ:\\n");
+            context.append("\nСОХРАНЁННЫЕ ФАКТЫ О ПРЕДПОЧТЕНИЯХ И КОНТЕКСТЕ:\n");
             for (JsonObject memory : memories) {
                 if (memory.has("content"))
-                    context.append("- ").append(limitText(memory.get("content").getAsString(), 350)).append('\\n');
+                    context.append("- ").append(limitText(memory.get("content").getAsString(), 350)).append('\n');
             }
         }
         if (context.length() == 0) return currentPrompt;
-        context.append("\\nТЕКУЩИЙ ЗАПРОС (отвечай именно на него, учитывая контекст выше):\\n")
+        context.append("\nТЕКУЩИЙ ЗАПРОС (отвечай именно на него, учитывая контекст выше):\n")
                 .append(currentPrompt == null ? "" : currentPrompt);
         return limitText(context.toString(), 8500);
     }
