@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -83,11 +82,13 @@ public final class LocalQwenRuntime {
 
     private static void ensureStarted() throws Exception {
         synchronized (LOCK) {
-            if (process != null && process.isAlive() && isHealthy()) {
-                status = "Qwen активна";
-                return;
+            if (process != null && process.isAlive()) {
+                if (isHealthy()) {
+                    status = "Qwen активна";
+                    return;
+                }
+                stopProcess();
             }
-            if (process != null && !process.isAlive()) process = null;
 
             Path gameDir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
             Path dataDir = gameDir.resolve("vector-data");
