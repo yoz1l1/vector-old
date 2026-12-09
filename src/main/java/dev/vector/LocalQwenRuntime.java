@@ -217,7 +217,16 @@ public final class LocalQwenRuntime {
 
     private static void unloadIfIdle() {
         synchronized (LOCK) {
-            if (process == null || !process.isAlive() || activeRequests > 0) return;
+            if (process == null) return;
+            if (!process.isAlive()) {
+                int exitCode;
+                try { exitCode = process.exitValue(); }
+                catch (IllegalThreadStateException ignored) { return; }
+                process = null;
+                status = "llama.cpp завершился с кодом " + exitCode;
+                return;
+            }
+            if (activeRequests > 0) return;
             if (!VectorConfig.aiEnabled || !VectorConfig.localAiEnabled
                     || !"local".equalsIgnoreCase(VectorConfig.aiProvider)) {
                 stopProcess();
