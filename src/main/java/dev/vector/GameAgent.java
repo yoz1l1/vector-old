@@ -55,6 +55,9 @@ public final class GameAgent {
         context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         AIService.ask(context,
+                partial -> MinecraftClient.getInstance().execute(() -> {
+                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(partial);
+                }),
                 answer -> MinecraftClient.getInstance().execute(() -> {
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
