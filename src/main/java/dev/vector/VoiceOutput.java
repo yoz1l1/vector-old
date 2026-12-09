@@ -438,7 +438,6 @@ public final class VoiceOutput {
                 line.start();
             }
             long totalFrames = audio.getFrameLength();
-            long playedFrames = 0L;
             int lastShownChar = -1;
             byte[] buffer = new byte[8192];
             int read;
@@ -447,27 +446,28 @@ public final class VoiceOutput {
                     if (generation != GENERATION.get() || activeLine != line || !line.isOpen()) break;
                 }
                 line.write(buffer, 0, read);
-                playedFrames += read / Math.max(1, format.getFrameSize());
-                if (totalFrames > 0 && onProgress != null) {
-                    int targetChar = Math.min(spokenText.length(),
-                            (int)(playedFrames / (double) totalFrames * spokenText.length()));
-                    if (targetChar > lastShownChar) {
-                        lastShownChar = targetChar;
-                        onProgress.accept(spokenText.substring(0, targetChar));
-                    }
-                }
+                lastShownChar = updateSpokenProgress(line, totalFrames, spokenText, lastShownChar, generation, onProgress);
             }
-            if (onProgress != null && generation == GENERATION.get()) onProgress.accept(spokenText);
             boolean drain;
             synchronized (PLAYBACK_LOCK) {
                 drain = generation == GENERATION.get() && activeLine == line;
             }
             if (drain) {
+                // Track frames actually played by the audio device, not merely queued by line.write().
+                if (totalFrames > 0 && onProgress != null) {
+                    while (generation == GENERATION.get() && line.isOpen()) {
+                        lastShownChar = updateSpokenProgress(line, totalFrames, spokenText,
+                                lastShownChar, generation, onProgress);
+                        if (line.getLongFramePosition() >= totalFrames) break;
+                        Thread.sleep(15L);
+                    }
+                }
                 try { line.drain(); }
                 catch (IllegalStateException stoppedConcurrently) {
                     if (generation == GENERATION.get()) throw stoppedConcurrently;
                 }
             }
+            if (onProgress != null && generation == GENERATION.get()) onProgress.accept(spokenText);
             synchronized (PLAYBACK_LOCK) {
                 if (activeLine == line) {
                     line.stop();
@@ -476,6 +476,20 @@ public final class VoiceOutput {
                 }
             }
         }
+    }
+
+    private static int updateSpokenProgress(SourceDataLine line, long totalFrames, String spokenText,
+                                             int lastShownChar, long generation,
+                                             java.util.function.Consumer<String> onProgress) {
+        if (totalFrames <= 0 || onProgress == null || generation != GENERATION.get()) return lastShownChar;
+        long playedFrames = Math.min(totalFrames, line.getLongFramePosition());
+        int targetChar = Math.min(spokenText.length(),
+                (int)(playedFrames / (double) totalFrames * spokenText.length()));
+        if (targetChar > lastShownChar) {
+            onProgress.accept(spokenText.substring(0, targetChar));
+            return targetChar;
+        }
+        return lastShownChar;
     }
 
     private static void applyVolume(SourceDataLine line, float volume) {
