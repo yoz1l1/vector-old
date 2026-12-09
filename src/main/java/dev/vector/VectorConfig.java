@@ -53,7 +53,7 @@ public final class VectorConfig {
     public static boolean localAiEnabled = false;
     public static String localModelFile = "Qwen3-4B-Q4_K_M.gguf";
     public static int localContextTokens = 4096;
-    public static int localIdleUnloadMinutes = 3;
+    public static int localIdleUnloadMinutes = 5;
     public static boolean localAdaptiveMemory = true;
     public static long localStorageLimitBytes = 5L * 1024L * 1024L * 1024L;
     public static long historyMaxBytes = 400L * 1024L * 1024L;
@@ -108,7 +108,7 @@ public final class VectorConfig {
             localAiEnabled = getBoolean(json, "localAiEnabled", false);
             localModelFile = getString(json, "localModelFile", "Qwen3-4B-Q4_K_M.gguf");
             localContextTokens = clamp(getInt(json, "localContextTokens", 4096), 2048, 8192);
-            localIdleUnloadMinutes = clamp(getInt(json, "localIdleUnloadMinutes", 3), 1, 60);
+            localIdleUnloadMinutes = clamp(getInt(json, "localIdleUnloadMinutes", 5), 1, 60);
             localAdaptiveMemory = getBoolean(json, "localAdaptiveMemory", true);
             localStorageLimitBytes = clamp(getLong(json, "localStorageLimitBytes", 5L * 1024L * 1024L * 1024L),
                     512L * 1024L * 1024L, 20L * 1024L * 1024L * 1024L);
