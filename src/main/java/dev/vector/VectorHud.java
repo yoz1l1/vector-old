@@ -45,16 +45,15 @@ public final class VectorHud {
         long token = ++responseToken;
         boolean processing = value != null && value.startsWith("Анализирую");
         visibleUntil = (VectorConfig.ttsEnabled || processing)
-                ? Long.MAX_VALUE : System.currentTimeMillis() + 5000L;
+                ? Long.MAX_VALUE : System.currentTimeMillis() + 3000L;
         if (value != null && !value.isBlank() && !processing) {
             if (VectorConfig.voiceSounds) playVoiceSound();
             if (VectorConfig.ttsEnabled) {
                 VoiceOutput.speak(value, () -> {
                     if (responseToken == token) {
-                        request = "";
-                        response = "";
-                        visibleUntil = 0L;
-                        shownAt = 0L;
+                        // Keep the finished dialogue visible briefly, then let
+                        // render() fade it out over the final 650 ms.
+                        visibleUntil = System.currentTimeMillis() + 3000L;
                     }
                 });
             }
