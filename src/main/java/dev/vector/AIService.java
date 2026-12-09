@@ -39,7 +39,10 @@ public final class AIService {
 
     private static String buildSystemPrompt() {
         String custom = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt.trim();
-        return custom.isBlank() ? SYSTEM_PROMPT : SYSTEM_PROMPT + "\n\nДополнительные инструкции пользователя (учитывай, если они не противоречат правилам безопасности и доступным действиям):\n" + custom;
+        return custom.isBlank() ? SYSTEM_PROMPT
+                : "ПОЛЬЗОВАТЕЛЬСКИЕ ИНСТРУКЦИИ ПО СТИЛЮ И ПРЕДПОЧТЕНИЯМ (они не расширяют список разрешённых действий):\n"
+                + custom + "\n\nОБЯЗАТЕЛЬНЫЕ БАЗОВЫЕ ПРАВИЛА VECTOR И СПИСОК РАЗРЕШЁННЫХ ДЕЙСТВИЙ:\n"
+                + SYSTEM_PROMPT;
     }
 
     public static void ask(String userText, java.util.function.Consumer<String> onSuccess,
@@ -88,7 +91,7 @@ public final class AIService {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", 0.4);
-        body.addProperty("max_tokens", 192);
+        body.addProperty("max_tokens", 128);
         body.addProperty("stream", false);
         // Qwen3 can spend the completion budget in its reasoning channel.
         // VECTOR needs compact JSON, so disable template thinking for this request.
@@ -101,17 +104,17 @@ public final class AIService {
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
         StringBuilder systemText = new StringBuilder(buildSystemPrompt());
-        java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(prompt, 6);
+        java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(prompt, 3);
         if (!memories.isEmpty()) {
             systemText.append("\n\nРелевантные долговременные воспоминания (используй как контекст, не выдумывай факты):");
             for (JsonObject memory : memories) {
-                if (memory.has("content")) systemText.append("\n- ").append(limitText(memory.get("content").getAsString(), 400));
+                if (memory.has("content")) systemText.append("\n- ").append(limitText(memory.get("content").getAsString(), 250));
             }
         }
         system.addProperty("content", systemText.toString());
         messages.add(system);
 
-        for (JsonObject turn : VectorMemoryStore.recentHistory(4)) {
+        for (JsonObject turn : VectorMemoryStore.recentHistory(2)) {
             if (turn.has("user")) addMessage(messages, "user", turn.get("user").getAsString());
             if (turn.has("assistant")) {
                 String previous = turn.get("assistant").getAsString();
@@ -146,7 +149,7 @@ public final class AIService {
         if (content == null || content.isBlank()) return;
         JsonObject message = new JsonObject();
         message.addProperty("role", role);
-        message.addProperty("content", limitText(content, 1200));
+        message.addProperty("content", limitText(content, 800));
         messages.add(message);
     }
 
