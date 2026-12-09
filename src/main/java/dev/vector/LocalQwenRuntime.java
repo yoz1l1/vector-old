@@ -188,11 +188,11 @@ public final class LocalQwenRuntime {
             ProcessBuilder builder = new ProcessBuilder(
                     executable.toAbsolutePath().toString(),
                     "--model", model.toAbsolutePath().toString(),
-                    "--ctx-size", Integer.toString(Math.max(2048, Math.min(2048, VectorConfig.localContextTokens))),
+                    "--ctx-size", "2048",
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
-                    "--threads", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors())),
+                    "--threads", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors() - 1)),
                     "--threads-batch", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors())),
                     "--batch-size", "256",
                     "--ubatch-size", "128",
