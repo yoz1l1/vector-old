@@ -36,8 +36,6 @@ public final class LocalQwenRuntime {
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
     private static volatile String status = "Qwen не загружена";
-    // Keep the local server warm briefly so repeated requests avoid another model load.
-    private static final long MIN_MAPPED_WARM_MINUTES = 15L;
 
     static {
         IDLE_MONITOR.scheduleAtFixedRate(LocalQwenRuntime::unloadIfIdle, 5, 5, TimeUnit.SECONDS);
@@ -68,7 +66,7 @@ public final class LocalQwenRuntime {
     }
     public static long getUnloadAfterMinutes() {
         return VectorConfig.localAdaptiveMemory
-                ? Math.max(MIN_MAPPED_WARM_MINUTES, VectorConfig.localIdleUnloadMinutes) : 0L;
+                ? Math.max(1L, VectorConfig.localIdleUnloadMinutes) : 0L;
     }
     public static String getIdleStatus() {
         Process current = process;
