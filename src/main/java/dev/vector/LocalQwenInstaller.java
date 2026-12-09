@@ -51,7 +51,7 @@ public final class LocalQwenInstaller {
                     || Files.size(model) < 2_000_000_000L) return false;
             String expected = MODEL_SHA256 + "\n" + RUNTIME_SHA256;
             if (!Files.readString(marker).equals(expected)) return false;
-            return findExecutable(dataDir.resolve("runtime"), "llama-server.exe") != null;
+            return isRuntimeVerified(dataDir.resolve("runtime"));
         } catch (IOException ignored) {
             return false;
         }
@@ -98,10 +98,10 @@ public final class LocalQwenInstaller {
             throw new IOException("Автоустановка сейчас поддерживает только Windows x64 CPU");
         }
 
-        if (findExecutable(runtimeDir, "llama-server.exe") == null) {
+        if (!isRuntimeVerified(runtimeDir)) {
             installRuntime(dataDir, runtimeDir);
         } else {
-            status = "Runtime уже установлен";
+            status = "Runtime уже проверен";
         }
 
         if (!isVerifiedModel(model)) {
@@ -152,6 +152,7 @@ public final class LocalQwenInstaller {
 
             if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
             moveAtomic(staging, runtimeDir);
+            Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
             Files.deleteIfExists(archive);
         } catch (Exception exception) {
             Files.deleteIfExists(archive);
@@ -247,6 +248,17 @@ public final class LocalQwenInstaller {
             while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
             return toHex(digest.digest()).equalsIgnoreCase(MODEL_SHA256);
         } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isRuntimeVerified(Path runtimeDir) {
+        Path marker = runtimeDir.resolve(".vector-runtime.sha256");
+        try {
+            return Files.isRegularFile(marker)
+                    && Files.readString(marker).equals(RUNTIME_SHA256)
+                    && findExecutable(runtimeDir, "llama-server.exe") != null;
+        } catch (IOException ignored) {
             return false;
         }
     }
