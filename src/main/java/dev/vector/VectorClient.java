@@ -83,10 +83,12 @@ public final class VectorClient implements ClientModInitializer {
                 text -> MinecraftClient.getInstance().execute(() -> {
                     promptRecording = false;
                     java.util.function.Consumer<String> listener = promptListener;
+                    promptListener = null;
                     if (listener != null && !text.isBlank()) listener.accept(text);
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
                     promptRecording = false;
+                    promptListener = null;
                     VectorHud.setProviderNotice("Vosk: " + error);
                 }));
 
@@ -144,12 +146,13 @@ public final class VectorClient implements ClientModInitializer {
         if (promptVoiceInput == null) return false;
         if (promptRecording) {
             promptRecording = false;
+            // Keep the listener until VoiceInput emits the final transcript.
             promptVoiceInput.stop();
-            promptListener = null;
             return false;
         }
         promptListener = listener;
         promptRecording = promptVoiceInput.start();
+        if (!promptRecording) promptListener = null;
         return promptRecording;
     }
 
