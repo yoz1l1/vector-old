@@ -72,8 +72,13 @@ public final class VectorScreen extends Screen {
         drawRounded(c, panelX + 20, panelY + 5, 76, 3, 2, accent);
         drawRounded(c, panelX + 20, panelY + 9, 34, 1, 1, 0x667DEBFF);
 
+        c.getMatrices().push();
+        c.getMatrices().translate(panelX + 20, panelY + 22, 0);
+        c.getMatrices().scale(1.08f, 1.08f, 1f);
+        c.getMatrices().translate(-(panelX + 20), -(panelY + 22), 0);
         c.drawText(textRenderer, Text.literal("V.E.C.T.O.R."), panelX + 20, panelY + 15, 0xFFFFFFFF, true);
         c.drawText(textRenderer, Text.literal("PERSONAL AI INTERFACE  /  MINECRAFT CLIENT"), panelX + 20, panelY + 29, 0xFFB7CFDF, false);
+        c.getMatrices().pop();
         drawIsland(c, mouseX, mouseY, accent);
 
         int sidebarWidth = 176;
@@ -87,10 +92,10 @@ public final class VectorScreen extends Screen {
             boolean hover = inside(mouseX, mouseY, panelX + 17, ty - 7, panelX + sidebarWidth - 16, ty + 22);
             tabHover[i] = MathHelper.clamp(tabHover[i] + (hover ? 0.18f : -0.18f), 0f, 1f);
             float scale = 1.0f + 0.025f * ease(tabHover[i]);
-            float centerX = panelX + 80f, centerY = ty + 7f;
+            float centerX = panelX + 85f, centerY = ty + 7f;
             c.getMatrices().push();
             c.getMatrices().translate(centerX, centerY, 0);
-            c.getMatrices().scale(scale, scale, 1f);
+            c.getMatrices().scale(scale * 1.08f, scale * 1.08f, 1f);
             c.getMatrices().translate(-centerX, -centerY, 0);
             int itemX = panelX + 18, itemY = ty - 8, itemW = sidebarWidth - 34;
             int fill = selected ? 0xDD294C62 : hover ? 0x99506F83 : 0x333C5364;
@@ -110,14 +115,21 @@ public final class VectorScreen extends Screen {
 
         int x = panelX + sidebarWidth + 22;
         int y = panelY + 66;
+        c.getMatrices().push();
+        c.getMatrices().translate(x, y + 9, 0);
+        c.getMatrices().scale(1.10f, 1.10f, 1f);
+        c.getMatrices().translate(-x, -(y + 9), 0);
         c.drawText(textRenderer, Text.literal(tabTitle()), x, y, 0xFFFFFFFF, true);
         c.drawText(textRenderer, Text.literal("VECTOR CONTROL PANEL  /  MODULE " + String.format(java.util.Locale.ROOT, "%02d", tab.ordinal() + 1)),
                 x + 1, y + 12, 0xFF829BAC, false);
+        c.getMatrices().pop();
         c.fill(x, y + 25, panelX + panelWidth - 20, y + 26, outline);
 
         float tabFade = ease(Math.min(1f, (System.currentTimeMillis() - tabChangedAt) / 180f));
         c.getMatrices().push();
-        c.getMatrices().translate(0, (1f - tabFade) * 5f, 0);
+        c.getMatrices().translate(x, y + 29 + (1f - tabFade) * 5f, 0);
+        c.getMatrices().scale(1.025f, 1.025f, 1f);
+        c.getMatrices().translate(-x, -(y + 29), 0);
         switch (tab) {
             case OVERVIEW -> renderOverview(c, x, y + 29, accent);
             case VOICE -> renderVoice(c, x, y + 29, accent);
