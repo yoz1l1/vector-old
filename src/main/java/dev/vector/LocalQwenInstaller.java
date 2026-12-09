@@ -84,7 +84,7 @@ public final class LocalQwenInstaller {
             throw new IOException("Автоустановка сейчас поддерживает только Windows x64 CPU");
         }
 
-        if (!Files.isRegularFile(runtimeDir.resolve("llama-server.exe"))) {
+        if (findExecutable(runtimeDir, "llama-server.exe") == null) {
             installRuntime(dataDir, runtimeDir);
         } else {
             status = "Runtime уже установлен";
