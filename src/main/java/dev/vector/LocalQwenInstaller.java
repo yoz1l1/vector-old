@@ -243,7 +243,7 @@ public final class LocalQwenInstaller {
     }
 
     private static long storageLimitBytes() {
-        return Math.min(INSTALL_STORAGE_CAP, storageLimitBytes());
+        return Math.min(INSTALL_STORAGE_CAP, VectorConfig.localStorageLimitBytes);
     }
 
     private static long directorySize(Path root) throws IOException {
