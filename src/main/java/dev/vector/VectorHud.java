@@ -56,7 +56,12 @@ public final class VectorHud {
                 || value.startsWith("Не удалось") || value.startsWith("Нейросеть"));
         // The streamed text is already visible. Finalization must not replace it
         // with a second unprefixed variant or start speech more than once.
-        if (value != null && !value.isBlank() && (!VectorConfig.ttsEnabled || response.isBlank() || errorReply)) response = value;
+        // Once streamed speech has begun, its playback-synchronised text is the
+        // only HUD source. Never flash the final LLM string over it before audio
+        // progress catches up.
+        if (value != null && !value.isBlank()
+                && (!VectorConfig.ttsEnabled || (!speechStartedForRequest && response.isBlank()) || errorReply))
+            response = value;
         if (shownAt == 0L) shownAt = System.currentTimeMillis();
         long token = ++responseToken;
         boolean processing = value != null && value.startsWith("Анализирую");
