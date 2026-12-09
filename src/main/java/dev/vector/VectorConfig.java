@@ -106,7 +106,7 @@ public final class VectorConfig {
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
             customPrompt = getString(json, "customPrompt", "");
             localAiEnabled = getBoolean(json, "localAiEnabled", false);
-            localModelFile = getString(json, "localModelFile", "Qwen3-4B-Instruct-Q4_K_M.gguf");
+            localModelFile = getString(json, "localModelFile", "Qwen3-4B-Q4_K_M.gguf");
             localContextTokens = clamp(getInt(json, "localContextTokens", 4096), 2048, 8192);
             localIdleUnloadMinutes = clamp(getInt(json, "localIdleUnloadMinutes", 3), 1, 60);
             localAdaptiveMemory = getBoolean(json, "localAdaptiveMemory", true);
