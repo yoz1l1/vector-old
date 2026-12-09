@@ -98,7 +98,7 @@ public final class VectorMemoryStore {
                 file.seek(position);
                 file.readFully(chunk, 0, count);
                 for (int i = count - 1; i >= 0; i--) {
-                    if (chunk[i] == '\\n') newlineCount++;
+                    if (chunk[i] == '\n') newlineCount++;
                 }
             }
 
@@ -109,7 +109,7 @@ public final class VectorMemoryStore {
             file.readFully(tail);
             String text = new String(tail, StandardCharsets.UTF_8);
             if (position > 0) {
-                int firstLineBreak = text.indexOf('\\n');
+                int firstLineBreak = text.indexOf('\n');
                 if (firstLineBreak >= 0) text = text.substring(firstLineBreak + 1);
             }
             String[] lines = text.split("\\R");
