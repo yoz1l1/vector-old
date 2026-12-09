@@ -53,6 +53,16 @@ public final class AIService {
             "Пол игрока: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". " +
             "Возвращай только корректный JSON без Markdown.";
 
+    private static final String LOCAL_FAST_CHAT_PROMPT =
+            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. Отвечай естественно, живо и кратко по-русски. "
+            + "Верни ровно один JSON-объект с mode=chat и message. Не создавай actions и не заявляй о выполнении действий. "
+            + "Обычно достаточно одного-двух предложений. Если запрос требует игрового действия или данных инвентаря, "
+            + "не угадывай содержимое — попроси открыть нужный экран или уточнить запрос. "
+            + "Не управляй движением, камерой, атаками, добычей, установкой или взаимодействием с блоками. "
+            + "Не раскрывай внутренние рассуждения. Пол игрока: "
+            + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". "
+            + "Возвращай только корректный JSON без Markdown.";
+
     private AIService() {}
 
     private static String buildSystemPrompt() {
@@ -114,7 +124,7 @@ public final class AIService {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", deepMode ? 0.25 : 0.2);
-        body.addProperty("max_tokens", deepMode ? 384 : 128);
+        body.addProperty("max_tokens", deepMode ? 384 : 160);
         body.addProperty("stream", true);
         // Keep Qwen3's hidden reasoning disabled: the extended mode uses a larger
         // answer budget and explicit planning instructions without exposing chain-of-thought.
@@ -127,9 +137,12 @@ public final class AIService {
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
         String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 320);
-        String systemText = custom.isBlank() ? LOCAL_SYSTEM_PROMPT
+        boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ")
+                || prompt.contains("НАСТРОЙКИ ИГРЫ"));
+        String basePrompt = !deepMode && !hasGameContext ? LOCAL_FAST_CHAT_PROMPT : LOCAL_SYSTEM_PROMPT;
+        String systemText = custom.isBlank() ? basePrompt
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
-                + "\n\n" + LOCAL_SYSTEM_PROMPT;
+                + "\n\n" + basePrompt;
         if (deepMode) {
             systemText += "\n\nРЕЖИМ ПЛАНИРОВАНИЯ: запрос составной или требует анализа. Проверь исходные условия, "
                     + "составь краткий внутренний план, учти зависимости между шагами и верни только итоговый JSON. "
