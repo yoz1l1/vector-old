@@ -357,7 +357,8 @@ public final class VectorScreen extends Screen {
         drawLine(c, "ПАМЯТЬ", LocalQwenRuntime.getMemoryModeStatus(), x, y + 51);
         drawLine(c, "GGUF", LocalQwenRuntime.getModelFileStatus(), x, y + 75);
         drawLine(c, "ТАЙМЕР", LocalQwenRuntime.getIdleStatus(), x, y + 99);
-        drawLine(c, "АВТОВЫГРУЗКА", LocalQwenRuntime.getUnloadAfterMinutes() + " мин бездействия", x, y + 123);
+        long unloadMinutes = LocalQwenRuntime.getUnloadAfterMinutes();
+        drawLine(c, "АВТОВЫГРУЗКА", unloadMinutes == 0 ? "отключена" : unloadMinutes + " мин бездействия", x, y + 123);
         c.drawText(textRenderer, Text.literal("КАК РАБОТАЕТ mmap"), x, y + 158, 0xFF8BE0FF, false);
         var info = textRenderer.wrapLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
         for (int i = 0; i < Math.min(3, info.size()); i++)
