@@ -80,8 +80,9 @@ public final class VectorScreen extends Screen {
         drawRounded(c, panelX + 9, panelY + 54, sidebarWidth - 18, panelHeight - 68, 13, 0x66304050);
         c.fill(panelX + sidebarWidth, panelY + 58, panelX + sidebarWidth + 1, panelY + panelHeight - 18, outline);
         String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ПРОМПТ", "QWEN"};
+        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 7));
         for (int i = 0; i < Tab.values().length; i++) {
-            int ty = panelY + 69 + i * 43;
+            int ty = panelY + 69 + i * tabStep;
             boolean selected = tab == Tab.values()[i];
             boolean hover = inside(mouseX, mouseY, panelX + 17, ty - 7, panelX + sidebarWidth - 16, ty + 22);
             tabHover[i] = MathHelper.clamp(tabHover[i] + (hover ? 0.18f : -0.18f), 0f, 1f);
@@ -670,8 +671,9 @@ public final class VectorScreen extends Screen {
         my = (my - height / 2.0f) / uiScale + height / 2.0f;
         if (button != 0) return super.mouseClicked(mx, my, button);
         lastClickX = mx; lastClickY = my; lastClickAt = System.currentTimeMillis();
+        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 7));
         for (int i = 0; i < Tab.values().length; i++) {
-            int ty = panelY + 69 + i * 43;
+            int ty = panelY + 69 + i * tabStep;
             if (inside(mx, my, panelX + 17, ty - 7, panelX + 178, ty + 22)) {
                 if (tab != Tab.values()[i]) { tab = Tab.values()[i]; tabChangedAt = System.currentTimeMillis(); playUiSound(); }
                 keyFocused = modelFocused = ttsKeyFocused = groqKeyFocused = geminiKeyFocused = false;
