@@ -120,7 +120,7 @@ public final class VectorHud {
 
         int sw = context.getScaledWindowWidth();
         int sh = context.getScaledWindowHeight();
-        int panelWidth = Math.min(310, sw - 18);
+        int panelWidth = Math.min(380, sw - 18);
         if (panelWidth < 150) return;
         int textWidth = panelWidth - 28;
         List<net.minecraft.text.OrderedText> req = request.isBlank()
@@ -128,7 +128,7 @@ public final class VectorHud {
         List<net.minecraft.text.OrderedText> res = response.isBlank()
                 ? new ArrayList<>() : client.textRenderer.wrapLines(Text.literal(response), textWidth);
 
-        int maxLines = 5;
+        int maxLines = 9;
         int total = req.size() + res.size();
         int shown = Math.min(total, maxLines);
         int lineHeight = 9;
