@@ -1,0 +1,194 @@
+package dev.vector;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Owns the local llama.cpp server process. The server is bound to loopback only;
+ * no LAN listener or external tool access is enabled.
+ */
+public final class LocalQwenRuntime {
+    private static final String HOST = "127.0.0.1";
+    private static final int PORT = 9931;
+    private static final String BASE_URL = "http://" + HOST + ":" + PORT;
+    private static final Object LOCK = new Object();
+    private static final ScheduledExecutorService IDLE_MONITOR =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "VECTOR-Qwen-IdleMonitor");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    private static volatile Process process;
+    private static volatile long lastActivityMillis;
+    private static volatile int activeRequests;
+    private static volatile String status = "Qwen не загружена";
+
+    static {
+        IDLE_MONITOR.scheduleAtFixedRate(LocalQwenRuntime::unloadIfIdle, 5, 5, TimeUnit.SECONDS);
+    }
+
+    private LocalQwenRuntime() {}
+
+    public static String getStatus() { return status; }
+
+    public static JsonObject chatCompletion(JsonObject request) throws Exception {
+        ensureStarted();
+        synchronized (LOCK) {
+            activeRequests++;
+            lastActivityMillis = System.currentTimeMillis();
+        }
+        try {
+            byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
+            HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "/v1/chat/completions").openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(180000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setFixedLengthStreamingMode(data.length);
+            try (OutputStream output = connection.getOutputStream()) { output.write(data); }
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            if (stream != null) try (InputStream input = stream) { input.transferTo(bytes); }
+            String raw = bytes.toString(StandardCharsets.UTF_8);
+            connection.disconnect();
+            if (code < 200 || code >= 300) {
+                throw new IOException("Локальная Qwen вернула HTTP " + code + ": "
+                        + raw.substring(0, Math.min(raw.length(), 500)));
+            }
+            return JsonParser.parseString(raw).getAsJsonObject();
+        } finally {
+            synchronized (LOCK) {
+                activeRequests = Math.max(0, activeRequests - 1);
+                lastActivityMillis = System.currentTimeMillis();
+            }
+        }
+    }
+
+    private static void ensureStarted() throws Exception {
+        synchronized (LOCK) {
+            if (process != null && process.isAlive() && isHealthy()) {
+                status = "Qwen активна";
+                return;
+            }
+            if (process != null && !process.isAlive()) process = null;
+
+            Path gameDir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
+            Path dataDir = gameDir.resolve("vector-data");
+            Path runtimeDir = dataDir.resolve("runtime");
+            Path model = dataDir.resolve("models").resolve(Path.of(VectorConfig.localModelFile).getFileName());
+            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+            String executableName = os.contains("win") ? "llama-server.exe" : "llama-server";
+            Path executable = runtimeDir.resolve(executableName);
+
+            if (!Files.isRegularFile(executable)) {
+                status = "Не найден " + executableName;
+                throw new IOException("Не найден локальный движок: " + executable
+                        + ". Сначала установи runtime llama.cpp в папку vector-data/runtime.");
+            }
+            if (!Files.isRegularFile(model)) {
+                status = "Модель Qwen не установлена";
+                throw new IOException("Не найдена модель: " + model
+                        + ". Помести GGUF-файл в vector-data/models.");
+            }
+
+            Files.createDirectories(dataDir.resolve("logs"));
+            Path log = dataDir.resolve("logs").resolve("llama-server.log");
+            ProcessBuilder builder = new ProcessBuilder(
+                    executable.toAbsolutePath().toString(),
+                    "--model", model.toAbsolutePath().toString(),
+                    "--ctx-size", Integer.toString(VectorConfig.localContextTokens),
+                    "--host", HOST,
+                    "--port", Integer.toString(PORT),
+                    "--n-gpu-layers", "0"
+            );
+            builder.directory(dataDir.toFile());
+            builder.redirectErrorStream(true);
+            builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
+            status = "Запуск Qwen...";
+            process = builder.start();
+            lastActivityMillis = System.currentTimeMillis();
+
+            long deadline = System.currentTimeMillis() + 120000L;
+            while (System.currentTimeMillis() < deadline) {
+                if (!process.isAlive()) {
+                    int exit = process.exitValue();
+                    process = null;
+                    status = "llama.cpp завершился с кодом " + exit;
+                    throw new IOException("llama.cpp завершился с кодом " + exit
+                            + ". Подробности: " + log);
+                }
+                if (isHealthy()) {
+                    status = "Qwen активна";
+                    return;
+                }
+                Thread.sleep(500L);
+            }
+            stopProcess();
+            status = "Тайм-аут запуска Qwen";
+            throw new IOException("Qwen не запустилась за 120 секунд. Проверь лог: " + log);
+        }
+    }
+
+    private static boolean isHealthy() {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "/health").openConnection();
+            connection.setConnectTimeout(500);
+            connection.setReadTimeout(500);
+            int code = connection.getResponseCode();
+            connection.disconnect();
+            return code == 200;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static void unloadIfIdle() {
+        if (!VectorConfig.localAiEnabled || !VectorConfig.localAdaptiveMemory) return;
+        synchronized (LOCK) {
+            if (process == null || !process.isAlive() || activeRequests > 0) return;
+            long idleMillis = Math.max(1, VectorConfig.localIdleUnloadMinutes) * 60_000L;
+            if (System.currentTimeMillis() - lastActivityMillis >= idleMillis) {
+                stopProcess();
+                status = "Qwen выгружена после бездействия";
+            }
+        }
+    }
+
+    private static void stopProcess() {
+        Process current = process;
+        process = null;
+        if (current != null && current.isAlive()) {
+            current.destroy();
+            try {
+                if (!current.waitFor(2, TimeUnit.SECONDS)) current.destroyForcibly();
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                current.destroyForcibly();
+            }
+        }
+    }
+
+    public static void shutdown() {
+        synchronized (LOCK) {
+            stopProcess();
+            status = "Qwen остановлена";
+        }
+    }
+}
