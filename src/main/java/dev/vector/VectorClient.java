@@ -45,6 +45,7 @@ public final class VectorClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
+        VectorMemoryStore.initialize(FabricLoader.getInstance().getGameDir());
         VoiceOutput.refreshVoices();
 
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
