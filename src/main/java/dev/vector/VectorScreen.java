@@ -336,7 +336,18 @@ public final class VectorScreen extends Screen {
         drawButton(c, x, y + 215, 158, 27, "СОХРАНИТЬ КЛЮЧИ", accent);
         drawButton(c, x + 170, y + 215, 160, 27, VectorConfig.aiEnabled ? "ОТКЛЮЧИТЬ ИИ" : "ВКЛЮЧИТЬ ИИ", accent);
         drawButton(c, x, y + 252, 330, 25, "АВТОПЕРЕКЛЮЧЕНИЕ: " + (VectorConfig.aiAutoFallback ? "ВКЛ" : "ВЫКЛ"), accent);
-        c.drawText(textRenderer, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "Локальный llama.cpp: " + LocalQwenRuntime.getStatus() : "Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
+        if ("local".equalsIgnoreCase(VectorConfig.aiProvider)) {
+            drawButton(c, x, y + 286, 330, 27,
+                    LocalQwenInstaller.isRunning() ? "УСТАНОВКА ЛОКАЛЬНОЙ QWEN..." : "УСТАНОВИТЬ / ПРОВЕРИТЬ QWEN", accent);
+            String installStatus = LocalQwenInstaller.getStatus();
+            int statusY = y + 320;
+            var statusLines = textRenderer.wrapLines(Text.literal(installStatus), 330);
+            for (int i = 0; i < Math.min(2, statusLines.size()); i++) {
+                c.drawText(textRenderer, statusLines.get(i), x, statusY + i * 10, 0xFFB5C9D8, false);
+            }
+        } else {
+            c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
+        }
     }
 
     private void renderModules(DrawContext c, int x, int y, int accent) {
@@ -721,6 +732,10 @@ public final class VectorScreen extends Screen {
             return super.mouseClicked(mx, my, button);
         }
         if (tab == Tab.AI) {
+            if (VectorConfig.aiProvider.equals("local") && inside(mx, my, x, y + 286, x + 330, y + 313)) {
+                if (!LocalQwenInstaller.isRunning()) LocalQwenInstaller.startInstall();
+                playUiSound(); return true;
+            }
             if (inside(mx, my, x, y + 130, x + 330, y + 155)) { groqKeyFocused=true; geminiKeyFocused=keyFocused=modelFocused=false; return true; }
             if (inside(mx, my, x, y + 177, x + 330, y + 202)) { geminiKeyFocused=true; groqKeyFocused=keyFocused=modelFocused=false; return true; }
             if (inside(mx, my, x, y + 80, x + 330, y + 105)) { modelFocused=true; keyFocused=groqKeyFocused=geminiKeyFocused=false; return true; }
@@ -732,15 +747,20 @@ public final class VectorScreen extends Screen {
             if (inside(mx, my, x, y + 215, x + 158, y + 242)) {
                 String model = modelDraft.trim().isEmpty() ? (VectorConfig.aiProvider.equals("gemini") ? "gemini-2.5-flash" : (VectorConfig.aiProvider.equals("local") ? "Qwen3-4B-Q4_K_M.gguf" : "openai/gpt-oss-120b")) : modelDraft.trim();
                 if (VectorConfig.aiProvider.equals("gemini")) VectorConfig.geminiModel=model;
-                else if (VectorConfig.aiProvider.equals("local")) { VectorConfig.localModelFile=java.nio.file.Path.of(model).getFileName().toString(); VectorConfig.localAiEnabled=true; }
+                else if (VectorConfig.aiProvider.equals("local")) { VectorConfig.localModelFile=java.nio.file.Path.of(model).getFileName().toString(); }
                 else VectorConfig.groqModel=model;
                 if (!groqKeyDraft.isBlank()) VectorConfig.groqApiKey=groqKeyDraft.trim();
                 if (!geminiKeyDraft.isBlank()) VectorConfig.geminiApiKey=geminiKeyDraft.trim();
                 VectorConfig.aiModel=model;
-                if (VectorConfig.aiProvider.equals("local") || !VectorConfig.groqApiKey.isBlank() || !VectorConfig.geminiApiKey.isBlank()) VectorConfig.aiEnabled=true;
+                if (!VectorConfig.aiProvider.equals("local") && (!VectorConfig.groqApiKey.isBlank() || !VectorConfig.geminiApiKey.isBlank())) VectorConfig.aiEnabled=true;
                 VectorConfig.save(); groqKeyDraft=geminiKeyDraft=""; keyFocused=groqKeyFocused=geminiKeyFocused=modelFocused=false; playUiSound(); return true;
             }
-            if (inside(mx, my, x + 170, y + 215, x + 330, y + 242)) { VectorConfig.aiEnabled=!VectorConfig.aiEnabled; if (VectorConfig.aiProvider.equals("local")) VectorConfig.localAiEnabled=VectorConfig.aiEnabled; VectorConfig.save(); playUiSound(); return true; }
+            if (inside(mx, my, x + 170, y + 215, x + 330, y + 242)) {
+                if (VectorConfig.aiProvider.equals("local") && !LocalQwenInstaller.isInstalled()) return true;
+                VectorConfig.aiEnabled=!VectorConfig.aiEnabled;
+                if (VectorConfig.aiProvider.equals("local")) VectorConfig.localAiEnabled=VectorConfig.aiEnabled;
+                VectorConfig.save(); playUiSound(); return true;
+            }
             if (inside(mx, my, x, y + 252, x + 330, y + 277)) { VectorConfig.aiAutoFallback=!VectorConfig.aiAutoFallback; VectorConfig.save(); playUiSound(); return true; }
             return true;
         }
