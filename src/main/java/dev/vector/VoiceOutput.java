@@ -178,8 +178,7 @@ public final class VoiceOutput {
                             completed = true;
                             break;
                         }
-                        String prefix = spoken.toString();
-                        // The HUD already displays Qwen's live text stream. Repainting it from
+                                                // The HUD already displays Qwen's live text stream. Repainting it from
                         // playback progress caused the answer to appear a second time.
                         playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
                                 generation, chunk.phrase(), null);
