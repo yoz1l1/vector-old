@@ -41,6 +41,13 @@ public final class GameAgent {
         waiting = true;
         VectorHud.setRequest(request);
         VectorHud.setResponse("Анализирую запрос и инвентарь...");
+        if (isSimpleInventoryOverviewRequest(request)) {
+            String overview = buildInventoryOverview(client);
+            waiting = false;
+            VectorMemoryStore.recordTurn(request, overview);
+            VectorHud.setResponse(overview);
+            return;
+        }
         boolean inventoryRelated = isInventoryRelatedRequest(request);
         boolean settingsRelated = isSettingsRelatedRequest(request);
         String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
@@ -95,6 +102,46 @@ public final class GameAgent {
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
                 }));
+    }
+
+    private static boolean isSimpleInventoryOverviewRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        if (!value.contains("инвентар")) return false;
+        String[] actionTerms = {"полож", "перелож", "перемест", "перенес", "достань", "вытащи",
+                "возьми", "убери", "сложи", "сортир", "экип", "надень", "выброс",
+                "в руку", "самый", "дорог", "гос", "цен", "шалкер", "сумк", "сундук", "контейнер"};
+        for (String term : actionTerms) if (value.contains(term)) return false;
+        return value.contains("что") || value.contains("какие") || value.contains("покажи")
+                || value.contains("перечисли") || value.contains("сколько");
+    }
+
+    /** Instant local answer for read-only inventory overview requests. */
+    private static String buildInventoryOverview(MinecraftClient client) {
+        if (client.player == null) return "Инвентарь сейчас недоступен.";
+        StringBuilder out = new StringBuilder("В инвентаре: ");
+        int stacks = 0;
+        int totalItems = 0;
+        int shown = 0;
+        int remaining = 0;
+        for (int i = 0; i < client.player.getInventory().size(); i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (stack.isEmpty()) continue;
+            stacks++;
+            totalItems += stack.getCount();
+            if (shown < 10) {
+                if (shown > 0) out.append(", ");
+                out.append(stack.getName().getString());
+                if (stack.getCount() > 1) out.append(" — ").append(stack.getCount());
+                shown++;
+            } else {
+                remaining++;
+            }
+        }
+        if (stacks == 0) return "Инвентарь пуст. По крайней мере, в этот раз всё под контролем.";
+        if (remaining > 0) out.append(" и ещё ").append(remaining).append(" стеков");
+        out.append(". Всего ").append(totalItems).append(" предметов в ").append(stacks).append(" занятых слотах.");
+        return out.toString();
     }
 
     private static boolean isInventoryRelatedRequest(String request) {
@@ -160,7 +207,7 @@ public final class GameAgent {
                     if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, isServerBag(stack));
                     continue;
                 }
-                if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, isServerBag(stack));
+                if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, inspectBags && isServerBag(stack));
                 containerSlot++;
             }
             if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
