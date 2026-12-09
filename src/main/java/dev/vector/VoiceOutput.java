@@ -168,10 +168,14 @@ public final class VoiceOutput {
 
             Thread playback = new Thread(() -> {
                 StringBuilder spoken = new StringBuilder();
+                boolean completed = false;
                 try {
                     while (generation == GENERATION.get()) {
                         AudioChunk chunk = audioQueue.take();
-                        if (chunk.end()) break;
+                        if (chunk.end()) {
+                            completed = true;
+                            break;
+                        }
                         String prefix = spoken.toString();
                         playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
                                 generation, chunk.phrase(),
@@ -179,7 +183,11 @@ public final class VoiceOutput {
                         if (spoken.length() > 0) spoken.append(' ');
                         spoken.append(chunk.phrase());
                     }
-                    if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                    if (generation == GENERATION.get()) {
+                        lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                        if (completed) net.minecraft.client.MinecraftClient.getInstance()
+                                .execute(VectorHud::markSpeechFinished);
+                    }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
