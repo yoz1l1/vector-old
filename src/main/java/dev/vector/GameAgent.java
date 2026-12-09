@@ -42,6 +42,7 @@ public final class GameAgent {
         VectorHud.setRequest(request);
         VectorHud.setResponse("Анализирую запрос и инвентарь...");
         boolean inventoryRelated = isInventoryRelatedRequest(request);
+        boolean settingsRelated = isSettingsRelatedRequest(request);
         String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
                 + "\nЗАПРОС ИГРОКА: " + request;
         if (inventoryRelated) {
@@ -50,6 +51,7 @@ public final class GameAgent {
                     + "Для быстрого переноса между личным инвентарём и уже открытым контейнером используй quick_move. "
                     + "Не выдумывай индексы слотов.";
         }
+        if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
         context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         AIService.ask(context,
@@ -84,6 +86,24 @@ public final class GameAgent {
         return false;
     }
 
+    private static boolean isSettingsRelatedRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        String[] terms = {"громк", "звук", "клавиш", "кнопк", "бинд", "назнач", "перспектив"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static String settingsSnapshot(MinecraftClient client) {
+        StringBuilder out = new StringBuilder("НАСТРОЙКИ ИГРЫ (можно менять только разрешённые параметры):\n");
+        out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
+        out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
+        out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
+        java.util.Set<String> allowedBindings = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
+        for (KeyBinding binding : client.options.allKeys) if (allowedBindings.contains(binding.getTranslationKey())) out.append(binding.getTranslationKey()).append('=').append(binding.getBoundKeyLocalizedText().getString()).append('\n');
+        return out.toString();
+    }
+
     private static String inventorySnapshot(MinecraftClient client) {
         if (client.player == null) return "Инвентарь недоступен.";
         StringBuilder out = new StringBuilder("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ:\n");
@@ -112,12 +132,6 @@ public final class GameAgent {
             out.append("\nКонтейнер не открыт. Я не открываю сундуки самостоятельно.\n");
         }
         out.append("Выбранный слот хотбара: ").append(client.player.getInventory().selectedSlot).append('\n');
-        out.append("НАСТРОЙКИ ИГРЫ (можно менять только разрешённые параметры):\n");
-        out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
-        out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
-        out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
-        java.util.Set<String> allowedBindings = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
-        for (KeyBinding binding : client.options.allKeys) if (allowedBindings.contains(binding.getTranslationKey())) out.append(binding.getTranslationKey()).append('=').append(binding.getBoundKeyLocalizedText().getString()).append('\n');
         return out.toString();
     }
 
