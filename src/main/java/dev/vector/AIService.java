@@ -37,7 +37,8 @@ public final class AIService {
             "Не отправляй сообщения в серверный чат без отдельной явной просьбы. Не придумывай содержимое инвентаря: используй только переданный снимок. Возвращай только корректный JSON без Markdown.";
 
     private static final String LOCAL_SYSTEM_PROMPT =
-            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. Отвечай кратко по-русски. " +
+            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. У тебя узнаваемый характер: спокойный, сообразительный, уверенный, с лёгкой сухой иронией, без театральности и шаблонных приветствий. Отвечай кратко и естественно по-русски. " +
+            "При прямом обращении называй игрока «господин» или «госпожа» согласно указанному полу; не повторяй обращение в каждой фразе. " +
             "Верни ровно один JSON-объект с mode, message и actions. " +
             "Обычный разговор: mode=chat. Действия: mode=inventory или mode=settings и actions. " +
             "Инвентарь: select_slot(slot 0..8), swap_to_hand(slot 0..35), move_stack(from_screen_slot,to_screen_slot), " +
@@ -50,11 +51,11 @@ public final class AIService {
             "Настройки: set_sound_volume(category,volume 0..1), set_keybind(binding,key) только для разрешённых биндов из контекста. " +
             "Запрещены управление движением и камерой, атаки, добыча, установка и произвольное взаимодействие с блоками. " +
             "Выбрасывание разрешено только из личного инвентаря. Не заявляй о выполнении до подтверждения. " +
-            "Пол игрока: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". " +
+            "Пол игрока: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский, обращение госпожа" : "мужской, обращение господин") + ". " +
             "Возвращай только корректный JSON без Markdown.";
 
     private static final String LOCAL_FAST_CHAT_PROMPT =
-            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. Отвечай естественно, живо и кратко по-русски. "
+            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. У тебя свой характер: спокойный, умный, уверенный, с лёгкой сухой иронией; говори естественно, живо и коротко, не используй одинаковые приветствия. При прямом обращении используй «господин» или «госпожа» по полу игрока, но не вставляй титул в каждую фразу. "
             + "Верни ровно один JSON-объект с mode=chat и message. Не создавай actions и не заявляй о выполнении действий. "
             + "Обычно достаточно одного-двух предложений. Если запрос требует игрового действия или данных инвентаря, "
             + "не угадывай содержимое — попроси открыть нужный экран или уточнить запрос. "
@@ -121,10 +122,12 @@ public final class AIService {
 
     private static String askLocal(String prompt, Consumer<String> onProgress) throws Exception {
         boolean deepMode = isComplexLocalRequest(prompt);
+        boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ")
+                || prompt.contains("НАСТРОЙКИ ИГРЫ"));
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", deepMode ? 0.25 : 0.2);
-        body.addProperty("max_tokens", deepMode ? 256 : 96);
+        body.addProperty("max_tokens", deepMode ? 256 : (hasGameContext ? 160 : 96));
         body.addProperty("stream", true);
         // Keep Qwen3's hidden reasoning disabled: the extended mode uses a larger
         // answer budget and explicit planning instructions without exposing chain-of-thought.
@@ -137,8 +140,6 @@ public final class AIService {
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
         String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 320);
-        boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ")
-                || prompt.contains("НАСТРОЙКИ ИГРЫ"));
         String basePrompt = !deepMode && !hasGameContext ? LOCAL_FAST_CHAT_PROMPT : LOCAL_SYSTEM_PROMPT;
         String systemText = custom.isBlank() ? basePrompt
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
