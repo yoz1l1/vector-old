@@ -127,9 +127,9 @@ public final class VoiceOutput {
         private final long generation;
         private final String voice;
         private final java.util.concurrent.BlockingQueue<String> queue =
-                new java.util.concurrent.ArrayBlockingQueue<>(3);
+                new java.util.concurrent.ArrayBlockingQueue<>(8);
         private final java.util.concurrent.BlockingQueue<AudioChunk> audioQueue =
-                new java.util.concurrent.ArrayBlockingQueue<>(2);
+                new java.util.concurrent.ArrayBlockingQueue<>(3);
         private final StringBuilder pending = new StringBuilder();
         private String previous = "";
         private volatile boolean finished;
@@ -252,7 +252,7 @@ public final class VoiceOutput {
                     char ch = pending.charAt(i);
                     // Prefer a natural pause. A comma is useful for speech only
                     // after a complete opening clause, not after a few words.
-                    if (ch == ',' && i >= 38) {
+                    if (ch == ',' && i >= (firstPhraseQueued ? 54 : 30)) {
                         boundary = i + 1;
                         break;
                     }
@@ -264,8 +264,8 @@ public final class VoiceOutput {
                 // Avoid chopping the first sentence into an unnatural fragment.
                 // Start on a word boundary once a meaningful clause has arrived;
                 // subsequent chunks are larger to preserve conversational rhythm.
-                int targetLength = firstPhraseQueued ? 120 : 54;
-                int minimumLength = firstPhraseQueued ? 72 : 34;
+                int targetLength = firstPhraseQueued ? 112 : 42;
+                int minimumLength = firstPhraseQueued ? 68 : 26;
                 if (boundary < 0 && pending.length() >= targetLength) {
                     int space = pending.lastIndexOf(" ", targetLength);
                     if (space >= minimumLength) boundary = space;
@@ -277,12 +277,24 @@ public final class VoiceOutput {
                 if (boundary < 0 && all) boundary = pending.length();
                 if (boundary < 0) return;
                 String phrase = pending.substring(0, boundary).trim();
-                pending.delete(0, boundary);
-                while (pending.length() > 0 && Character.isWhitespace(pending.charAt(0))) pending.deleteCharAt(0);
                 if (!phrase.isBlank()) {
-                    put(phrase);
+                    // Never block the model's streaming callback on Piper. If synthesis
+                    // falls behind, retain the text here and drain it from the next delta
+                    // or from finish(), instead of applying TCP back-pressure to Qwen.
+                    if (all) {
+                        try {
+                            queue.put(phrase);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                    } else if (!queue.offer(phrase)) {
+                        return;
+                    }
                     firstPhraseQueued = true;
                 }
+                pending.delete(0, boundary);
+                while (pending.length() > 0 && Character.isWhitespace(pending.charAt(0))) pending.deleteCharAt(0);
             }
         }
 
