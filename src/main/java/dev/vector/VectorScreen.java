@@ -343,7 +343,8 @@ public final class VectorScreen extends Screen {
         moduleY = y;
         drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
         drawModule(c, "GROQ AI", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);\n        drawModule(c, "LOCAL QWEN", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled ? LocalQwenRuntime.getStatus() : "НЕ АКТИВНА", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled, accent);
+        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);
+        drawModule(c, "LOCAL QWEN", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled ? LocalQwenRuntime.getStatus() : "НЕ АКТИВНА", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled, accent);
         drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
         drawModule(c, "MOD ADAPTERS", "ТРЕБУЮТ ИНТЕГРАЦИИ", false, accent);
     }
@@ -558,6 +559,7 @@ public final class VectorScreen extends Screen {
     
     private String aiStatus() {
         if (!VectorConfig.aiEnabled) return "ВЫКЛЮЧЕН";
+        if ("local".equalsIgnoreCase(VectorConfig.aiProvider)) return LocalQwenRuntime.getStatus();
         if (VectorConfig.groqApiKey.isBlank() && VectorConfig.geminiApiKey.isBlank()) return "НУЖЕН API-КЛЮЧ";
         return "НАСТРОЕН";
     }
@@ -723,17 +725,19 @@ public final class VectorScreen extends Screen {
             if (inside(mx, my, x, y + 177, x + 330, y + 202)) { geminiKeyFocused=true; groqKeyFocused=keyFocused=modelFocused=false; return true; }
             if (inside(mx, my, x, y + 80, x + 330, y + 105)) { modelFocused=true; keyFocused=groqKeyFocused=geminiKeyFocused=false; return true; }
             if (inside(mx, my, x, y + 27, x + 330, y + 54)) {
-                VectorConfig.aiProvider = VectorConfig.aiProvider.equals("gemini") ? "groq" : "gemini";
-                modelDraft = VectorConfig.aiProvider.equals("gemini") ? VectorConfig.geminiModel : VectorConfig.groqModel;
+                VectorConfig.aiProvider = VectorConfig.aiProvider.equals("groq") ? "gemini" : (VectorConfig.aiProvider.equals("gemini") ? "local" : "groq");
+                modelDraft = VectorConfig.aiProvider.equals("gemini") ? VectorConfig.geminiModel : (VectorConfig.aiProvider.equals("local") ? VectorConfig.localModelFile : VectorConfig.groqModel);
                 VectorConfig.save(); playUiSound(); return true;
             }
             if (inside(mx, my, x, y + 215, x + 158, y + 242)) {
-                String model = modelDraft.trim().isEmpty() ? (VectorConfig.aiProvider.equals("gemini") ? "gemini-2.5-flash" : "openai/gpt-oss-120b") : modelDraft.trim();
-                if (VectorConfig.aiProvider.equals("gemini")) VectorConfig.geminiModel=model; else VectorConfig.groqModel=model;
+                String model = modelDraft.trim().isEmpty() ? (VectorConfig.aiProvider.equals("gemini") ? "gemini-2.5-flash" : (VectorConfig.aiProvider.equals("local") ? "Qwen3-4B-Q4_K_M.gguf" : "openai/gpt-oss-120b")) : modelDraft.trim();
+                if (VectorConfig.aiProvider.equals("gemini")) VectorConfig.geminiModel=model;
+                else if (VectorConfig.aiProvider.equals("local")) { VectorConfig.localModelFile=java.nio.file.Path.of(model).getFileName().toString(); VectorConfig.localAiEnabled=true; }
+                else VectorConfig.groqModel=model;
                 if (!groqKeyDraft.isBlank()) VectorConfig.groqApiKey=groqKeyDraft.trim();
                 if (!geminiKeyDraft.isBlank()) VectorConfig.geminiApiKey=geminiKeyDraft.trim();
                 VectorConfig.aiModel=model;
-                if (!VectorConfig.groqApiKey.isBlank() || !VectorConfig.geminiApiKey.isBlank()) VectorConfig.aiEnabled=true;
+                if (VectorConfig.aiProvider.equals("local") || !VectorConfig.groqApiKey.isBlank() || !VectorConfig.geminiApiKey.isBlank()) VectorConfig.aiEnabled=true;
                 VectorConfig.save(); groqKeyDraft=geminiKeyDraft=""; keyFocused=groqKeyFocused=geminiKeyFocused=modelFocused=false; playUiSound(); return true;
             }
             if (inside(mx, my, x + 170, y + 215, x + 330, y + 242)) { VectorConfig.aiEnabled=!VectorConfig.aiEnabled; if (VectorConfig.aiProvider.equals("local")) VectorConfig.localAiEnabled=VectorConfig.aiEnabled; VectorConfig.save(); playUiSound(); return true; }
