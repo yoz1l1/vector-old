@@ -91,7 +91,7 @@ public final class AIService {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", 0.4);
-        body.addProperty("max_tokens", 128);
+        body.addProperty("max_tokens", 160);
         body.addProperty("stream", false);
         // Qwen3 can spend the completion budget in its reasoning channel.
         // VECTOR needs compact JSON, so disable template thinking for this request.
