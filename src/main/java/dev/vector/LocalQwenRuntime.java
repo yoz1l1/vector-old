@@ -79,6 +79,29 @@ public final class LocalQwenRuntime {
                 TimeUnit.MILLISECONDS.toMinutes(remaining), TimeUnit.MILLISECONDS.toSeconds(remaining) % 60L);
     }
 
+    /**
+     * Starts the local model in the background when the user has selected it.
+     * This moves disk loading out of the first voice request; it does not block
+     * Minecraft's client thread.
+     */
+    public static void warmupAsync() {
+        if (!VectorConfig.aiEnabled || !VectorConfig.localAiEnabled
+                || !"local".equalsIgnoreCase(VectorConfig.aiProvider)) return;
+        Thread warmup = new Thread(() -> {
+            try {
+                synchronized (LOCK) {
+                    ensureStarted();
+                    lastActivityMillis = System.currentTimeMillis();
+                }
+            } catch (Exception exception) {
+                status = "Не удалось заранее загрузить Qwen: "
+                        + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
+            }
+        }, "VECTOR-Qwen-Warmup");
+        warmup.setDaemon(true);
+        warmup.start();
+    }
+
     public static JsonObject chatCompletion(JsonObject request) throws Exception {
         synchronized (LOCK) {
             ensureStarted();
@@ -165,10 +188,14 @@ public final class LocalQwenRuntime {
             ProcessBuilder builder = new ProcessBuilder(
                     executable.toAbsolutePath().toString(),
                     "--model", model.toAbsolutePath().toString(),
-                    "--ctx-size", Integer.toString(VectorConfig.localContextTokens),
+                    "--ctx-size", Integer.toString(Math.max(2048, Math.min(2048, VectorConfig.localContextTokens))),
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
+                    "--threads", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors())),
+                    "--threads-batch", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors())),
+                    "--batch-size", "256",
+                    "--ubatch-size", "128",
                     "--n-gpu-layers", "0"
             );
             builder.directory(dataDir.toFile());
