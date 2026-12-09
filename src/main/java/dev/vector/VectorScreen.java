@@ -11,7 +11,7 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public final class VectorScreen extends Screen {
-    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, PROMPT }
+    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, PROMPT, QWEN }
     private Tab tab = Tab.OVERVIEW;
     private int panelX, panelY, panelWidth, panelHeight;
     private String keyDraft = "";
@@ -22,7 +22,7 @@ public final class VectorScreen extends Screen {
     private long openedAt = System.currentTimeMillis();
     private long tabChangedAt = openedAt;
     private int moduleY;
-    private final float[] tabHover = new float[7];
+    private final float[] tabHover = new float[8];
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
     private String bindingAction;
@@ -79,7 +79,7 @@ public final class VectorScreen extends Screen {
         int sidebarWidth = 176;
         drawRounded(c, panelX + 9, panelY + 54, sidebarWidth - 18, panelHeight - 68, 13, 0x66304050);
         c.fill(panelX + sidebarWidth, panelY + 58, panelX + sidebarWidth + 1, panelY + panelHeight - 18, outline);
-        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ПРОМПТ"};
+        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ПРОМПТ", "QWEN"};
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * 43;
             boolean selected = tab == Tab.values()[i];
@@ -125,6 +125,7 @@ public final class VectorScreen extends Screen {
             case SETTINGS -> renderSettings(c, x, y + 29, accent);
             case SOUNDS -> renderSounds(c, x, y + 29, accent);
             case PROMPT -> renderPrompt(c, x, y + 29, accent);
+            case QWEN -> renderQwen(c, x, y + 29, accent);
         }
         c.getMatrices().pop();
         c.drawText(textRenderer, Text.literal(keyName(VectorConfig.menuKey) + "  /  ЗАКРЫТЬ"), panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
@@ -348,6 +349,25 @@ public final class VectorScreen extends Screen {
         } else {
             c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
         }
+    }
+
+    private void renderQwen(DrawContext c, int x, int y, int accent) {
+        c.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ЛОКАЛЬНОЙ МОДЕЛИ"), x, y, 0xFF8BE0FF, false);
+        drawLine(c, "СЕРВЕР", LocalQwenRuntime.getStatus(), x, y + 27);
+        drawLine(c, "ПАМЯТЬ", LocalQwenRuntime.getMemoryModeStatus(), x, y + 51);
+        drawLine(c, "GGUF", LocalQwenRuntime.getModelFileStatus(), x, y + 75);
+        drawLine(c, "ТАЙМЕР", LocalQwenRuntime.getIdleStatus(), x, y + 99);
+        drawLine(c, "АВТОВЫГРУЗКА", LocalQwenRuntime.getUnloadAfterMinutes() + " мин бездействия", x, y + 123);
+        c.drawText(textRenderer, Text.literal("КАК РАБОТАЕТ mmap"), x, y + 158, 0xFF8BE0FF, false);
+        var info = textRenderer.wrapLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
+        for (int i = 0; i < Math.min(3, info.size()); i++)
+            c.drawText(textRenderer, info.get(i), x, y + 177 + i * 11, 0xFFB5C9D8, false);
+        c.drawText(textRenderer, Text.literal("mmap не задаёт точный лимит RAM: Windows сама решает, какие страницы держать в памяти."),
+                x, y + 222, 0xFFFFC58B, false);
+        c.drawText(textRenderer, Text.literal("После ответа сервер остаётся готовым; по таймеру процесс полностью завершится."),
+                x, y + 240, 0xFFB5C9D8, false);
+        c.drawText(textRenderer, Text.literal("Фактическая RAM процесса llama.cpp отдельно пока не измеряется."),
+                x, y + 258, 0xFF91A9B8, false);
     }
 
     private void renderModules(DrawContext c, int x, int y, int accent) {
@@ -583,6 +603,7 @@ public final class VectorScreen extends Screen {
             case SETTINGS -> "ПЕРСОНАЛИЗАЦИЯ";
             case SOUNDS -> "ЗВУКОВОЙ МОДУЛЬ";
             case PROMPT -> "СИСТЕМНЫЙ ПРОМПТ";
+            case QWEN -> "СОСТОЯНИЕ ЛОКАЛЬНОЙ QWEN";
         };
     }
     private static float ease(float v) { return v * v * (3f - 2f * v); }
