@@ -47,6 +47,7 @@ public final class VoiceOutput {
     private static volatile String lastError = "Piper будет установлен при первом запуске озвучки.";
     private static volatile SourceDataLine activeLine;
     private static volatile Process activeProcess;
+    private static volatile Thread activeStreamWorker;
     private static volatile boolean installing;
 
     private VoiceOutput() {}
@@ -107,6 +108,126 @@ public final class VoiceOutput {
         }, "VECTOR-Piper-Setup");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /** A bounded sentence queue lets Piper synthesize while Qwen is still generating. */
+    public static StreamingSession startStreaming() {
+        stop();
+        long generation = GENERATION.incrementAndGet();
+        StreamingSession session = new StreamingSession(generation, selectedVoice(VectorConfig.ttsVoice));
+        session.start();
+        return session;
+    }
+
+    public static final class StreamingSession {
+        private static final String END = new String("VECTOR_STREAM_END");
+        private final long generation;
+        private final String voice;
+        private final java.util.concurrent.BlockingQueue<String> queue =
+                new java.util.concurrent.ArrayBlockingQueue<>(3);
+        private final StringBuilder pending = new StringBuilder();
+        private String previous = "";
+        private volatile boolean finished;
+
+        private StreamingSession(long generation, String voice) {
+            this.generation = generation;
+            this.voice = voice;
+        }
+
+        private void start() {
+            Thread worker = new Thread(() -> {
+                try {
+                    ensureInstalled(voice);
+                    while (generation == GENERATION.get()) {
+                        String phrase = queue.take();
+                        if (phrase == END) break;
+                        byte[] audio = synthesize(phrase, generation, voice);
+                        if (generation != GENERATION.get()) break;
+                        playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
+                                generation, phrase, progress -> VectorHud.setStreamingResponse(progress));
+                    }
+                    if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception e) {
+                    if (generation == GENERATION.get()) {
+                        lastError = "Piper: " + safeMessage(e);
+                    }
+                } finally {
+                    if (activeStreamWorker == Thread.currentThread()) activeStreamWorker = null;
+                }
+            }, "VECTOR-Piper-Stream");
+            worker.setDaemon(true);
+            activeStreamWorker = worker;
+            worker.start();
+        }
+
+        /** Accepts cumulative Qwen text, queues only newly completed phrases. */
+        public synchronized void append(String cumulativeText) {
+            if (finished || generation != GENERATION.get() || cumulativeText == null) return;
+            String value = cumulativeText;
+            if (value.startsWith(previous)) {
+                pending.append(value.substring(previous.length()));
+            } else if (previous.isEmpty()) {
+                pending.append(value);
+            } else {
+                // A model correction must not cause the already-spoken prefix to repeat.
+                int common = 0;
+                while (common < previous.length() && common < value.length()
+                        && previous.charAt(common) == value.charAt(common)) common++;
+                if (common < previous.length()) return;
+                pending.append(value.substring(common));
+            }
+            previous = value;
+            enqueueCompleted(false);
+        }
+
+        public synchronized void finish() {
+            if (finished) return;
+            finished = true;
+            enqueueCompleted(true);
+            put(END);
+        }
+
+        public synchronized void cancel() {
+            finished = true;
+            pending.setLength(0);
+            queue.clear();
+            queue.offer(END);
+        }
+
+        private void enqueueCompleted(boolean all) {
+            while (pending.length() > 0) {
+                int boundary = -1;
+                for (int i = 0; i < pending.length(); i++) {
+                    char c = pending.charAt(i);
+                    if (c == '.' || c == '!' || c == '?' || c == '\\n' || c == ';') {
+                        boundary = i + 1;
+                        break;
+                    }
+                }
+                if (boundary < 0 && pending.length() >= 180) {
+                    int space = pending.lastIndexOf(" ", 180);
+                    if (space >= 90) boundary = space;
+                }
+                if (boundary < 0 && all) boundary = pending.length();
+                if (boundary < 0) return;
+                String phrase = pending.substring(0, boundary).trim();
+                pending.delete(0, boundary);
+                while (pending.length() > 0 && Character.isWhitespace(pending.charAt(0))) pending.deleteCharAt(0);
+                if (!phrase.isBlank()) put(phrase);
+            }
+        }
+
+        private void put(String phrase) {
+            try {
+                while (generation == GENERATION.get() && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
+                    // Back-pressure is bounded to three phrases; Qwen can continue as soon as Piper catches up.
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     public static void speak(String text) { speak(text, null); }
@@ -507,6 +628,9 @@ public final class VoiceOutput {
 
     public static void stop() {
         GENERATION.incrementAndGet();
+        Thread streamWorker = activeStreamWorker;
+        activeStreamWorker = null;
+        if (streamWorker != null) streamWorker.interrupt();
         Process process = activeProcess;
         activeProcess = null;
         if (process != null) process.destroyForcibly();
