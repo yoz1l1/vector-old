@@ -126,8 +126,12 @@ public final class VectorScreen extends Screen {
         c.fill(x, y + 25, panelX + panelWidth - 20, y + 26, outline);
 
         float tabFade = ease(Math.min(1f, (System.currentTimeMillis() - tabChangedAt) / 180f));
+        double contentOffsetY = (1f - tabFade) * 5f;
+        // Keep hover coordinates aligned with the slightly enlarged content controls.
+        pointerX = x + (mouseX - x) / 1.025;
+        pointerY = y + (mouseY - y - contentOffsetY) / 1.025;
         c.getMatrices().push();
-        c.getMatrices().translate(x, y + 29 + (1f - tabFade) * 5f, 0);
+        c.getMatrices().translate(x, y + 29 + contentOffsetY, 0);
         c.getMatrices().scale(1.025f, 1.025f, 1f);
         c.getMatrices().translate(-x, -(y + 29), 0);
         switch (tab) {
@@ -372,11 +376,11 @@ public final class VectorScreen extends Screen {
         drawLine(c, "ТАЙМЕР", LocalQwenRuntime.getIdleStatus(), x, y + 99);
         long unloadMinutes = LocalQwenRuntime.getUnloadAfterMinutes();
         drawLine(c, "АВТОВЫГРУЗКА", unloadMinutes == 0 ? "отключена" : unloadMinutes + " мин бездействия", x, y + 123);
-        c.drawText(textRenderer, Text.literal("КАК РАБОТАЕТ mmap"), x, y + 158, 0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("РЕЖИМ ЗАГРУЗКИ МОДЕЛИ"), x, y + 158, 0xFF8BE0FF, false);
         var info = textRenderer.wrapLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
         for (int i = 0; i < Math.min(3, info.size()); i++)
             c.drawText(textRenderer, info.get(i), x, y + 177 + i * 11, 0xFFB5C9D8, false);
-        c.drawText(textRenderer, Text.literal("mmap не задаёт точный лимит RAM: Windows сама решает, какие страницы держать в памяти."),
+        c.drawText(textRenderer, Text.literal("Точный лимит RAM не задан: фактическое потребление зависит от Windows, контекста и модели."),
                 x, y + 222, 0xFFFFC58B, false);
         c.drawText(textRenderer, Text.literal("После ответа сервер остаётся готовым; по таймеру процесс полностью завершится."),
                 x, y + 240, 0xFFB5C9D8, false);
@@ -694,6 +698,10 @@ public final class VectorScreen extends Screen {
             }
         }
         int x = panelX + 198, y = panelY + 66 + 29;
+        float contentFade = ease(Math.min(1f, (System.currentTimeMillis() - tabChangedAt) / 180f));
+        double contentOffsetY = (1f - contentFade) * 5f;
+        mx = x + (mx - x) / 1.025;
+        my = y + (my - y - contentOffsetY) / 1.025;
         if (tab == Tab.PROMPT) {
             int boxY = y + 42;
             if (inside(mx, my, x, boxY, x + 520, boxY + 232)) {
@@ -852,6 +860,12 @@ public final class VectorScreen extends Screen {
         mouseX = (mouseX - width / 2.0f) / uiScale + width / 2.0f;
         mouseY = (mouseY - height / 2.0f) / uiScale + height / 2.0f;
         if (button == 0 && sliderTarget != null) {
+            int contentX = panelX + 198;
+            int contentY = panelY + 66 + 29;
+            float contentFade = ease(Math.min(1f, (System.currentTimeMillis() - tabChangedAt) / 180f));
+            double contentOffsetY = (1f - contentFade) * 5f;
+            mouseX = contentX + (mouseX - contentX) / 1.025;
+            mouseY = contentY + (mouseY - contentY - contentOffsetY) / 1.025;
             if ("color".equals(sliderTarget)) updatePicker(mouseX, mouseY, false);
             else if ("hue".equals(sliderTarget)) updatePicker(mouseX, mouseY, true);
             else setSliderValue(mouseX);
