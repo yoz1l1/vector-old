@@ -301,7 +301,7 @@ public final class VectorScreen extends Screen {
     }
 
     private void renderVoice(DrawContext c, int x, int y, int accent) {
-        int rightX = x + 280;
+        int rightX = x + 272;
         c.drawText(textRenderer, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
         drawColumnLine(c, "МИКРОФОН", VectorConfig.voiceEnabled ? "АКТИВЕН" : "ОТКЛЮЧЁН", x, 260, y + 27);
         drawColumnLine(c, "РАСПОЗНАВАНИЕ", "VOSK / LOCAL", x, 260, y + 51);
@@ -319,23 +319,23 @@ public final class VectorScreen extends Screen {
         c.fill(rightX - 14, y - 2, rightX - 13, y + 248, 0x66527A91);
         c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
         drawColumnLine(c, "ДВИЖОК", "PIPER TTS", rightX, 270, y + 27);
-        drawButton(c, rightX, y + 46, 270, 28,
+        drawButton(c, rightX, y + 46, 255, 28,
                 "ГОЛОС: " + VoiceOutput.getVoiceLabel(VectorConfig.ttsVoice), accent);
-        drawButton(c, rightX, y + 82, 270, 28, "УСТАНОВИТЬ / ПРОВЕРИТЬ PIPER", accent);
-        drawButton(c, rightX, y + 118, 270, 28,
+        drawButton(c, rightX, y + 82, 255, 28, "УСТАНОВИТЬ / ПРОВЕРИТЬ PIPER", accent);
+        drawButton(c, rightX, y + 118, 255, 28,
                 VectorConfig.ttsEnabled ? "ОЗВУЧКА: ВКЛЮЧЕНА" : "ОЗВУЧКА: ВЫКЛЮЧЕНА", accent);
-        drawButton(c, rightX, y + 154, 270, 28, "ТЕСТ ГОЛОСА", accent);
-        drawSlider(c, rightX, y + 194, 270, "ГРОМКОСТЬ ОЗВУЧКИ", VectorConfig.ttsVolume);
+        drawButton(c, rightX, y + 154, 255, 28, "ТЕСТ ГОЛОСА", accent);
+        drawSlider(c, rightX, y + 194, 255, "ГРОМКОСТЬ ОЗВУЧКИ", VectorConfig.ttsVolume);
         String status = VoiceOutput.getLastError();
         int statusColor = status.contains("ГОТОВ") ? 0xFF8BF0BD : 0xFFFFC58B;
-        var statusLines = textRenderer.wrapLines(Text.literal(status), 270);
+        var statusLines = textRenderer.wrapLines(Text.literal(status), 255);
         int statusY = y + 226;
         int maxStatusLines = Math.max(1, Math.min(5, (panelY + panelHeight - 12 - statusY) / 10));
         for (int i = 0; i < Math.min(statusLines.size(), maxStatusLines); i++) {
             c.drawText(textRenderer, statusLines.get(i), rightX, statusY + i * 10, statusColor, false);
         }
         if (statusLines.size() > maxStatusLines) {
-            c.drawText(textRenderer, Text.literal("…"), rightX + 258, statusY + (maxStatusLines - 1) * 10,
+            c.drawText(textRenderer, Text.literal("…"), rightX + 245, statusY + (maxStatusLines - 1) * 10,
                     statusColor, false);
         }
     }
@@ -711,7 +711,7 @@ public final class VectorScreen extends Screen {
             }
             if (inside(mx, my, x, boxY + 244, x + 170, boxY + 273)) {
                 VectorClient.togglePromptDictation(text -> {
-                    if (!promptDraft.isBlank() && !promptDraft.endsWith("\\n")) promptDraft += "\\n";
+                    if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
                     promptDraft += text;
                     if (promptDraft.length() > 12000) promptDraft = promptDraft.substring(promptDraft.length() - 12000);
                     VectorConfig.customPrompt = promptDraft;
@@ -749,20 +749,20 @@ public final class VectorScreen extends Screen {
                 VectorConfig.voiceGender = "female".equalsIgnoreCase(VectorConfig.voiceGender) ? "male" : "female";
                 VectorConfig.save(); playUiSound(); return true;
             }
-            if (inside(mx, my, rightX, y + 46, rightX + 270, y + 74)) {
+            if (inside(mx, my, rightX, y + 46, rightX + 255, y + 74)) {
                 VectorConfig.ttsVoice = "ru_RU-irina-medium".equals(VectorConfig.ttsVoice)
                         ? "ru_RU-dmitri-medium" : "ru_RU-irina-medium";
                 VectorConfig.save(); VoiceOutput.install(); playUiSound(); return true;
             }
-            if (inside(mx, my, rightX, y + 82, rightX + 270, y + 110)) {
+            if (inside(mx, my, rightX, y + 82, rightX + 255, y + 110)) {
                 VoiceOutput.install(); playUiSound(); return true;
             }
-            if (inside(mx, my, rightX, y + 118, rightX + 270, y + 146)) {
+            if (inside(mx, my, rightX, y + 118, rightX + 255, y + 146)) {
                 VectorConfig.ttsEnabled = !VectorConfig.ttsEnabled;
                 if (!VectorConfig.ttsEnabled) VoiceOutput.stop();
                 VectorConfig.save(); playUiSound(); return true;
             }
-            if (inside(mx, my, rightX, y + 154, rightX + 270, y + 182)) {
+            if (inside(mx, my, rightX, y + 154, rightX + 255, y + 182)) {
                 if (!VectorConfig.ttsEnabled) {
                     VectorConfig.ttsEnabled = true;
                     VectorConfig.save();
@@ -770,7 +770,7 @@ public final class VectorScreen extends Screen {
                 VoiceOutput.speakPreview("Здравствуйте. Я VECTOR. Локальная озвучка Piper работает.", VectorConfig.ttsVoice);
                 playUiSound(); return true;
             }
-            if (inside(mx, my, rightX, y + 194, rightX + 270, y + 220)) {
+            if (inside(mx, my, rightX, y + 194, rightX + 255, y + 220)) {
                 sliderTarget = "tts"; setSliderValue(mx); VectorConfig.save(); return true;
             }
             return super.mouseClicked(mx, my, button);
