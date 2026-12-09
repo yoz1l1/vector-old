@@ -171,17 +171,21 @@ public final class AIService {
         body.add("response_format", format);
 
         StringBuilder streamedJson = new StringBuilder();
+        boolean[] speechSessionPrepared = {false};
         JsonObject response = LocalQwenRuntime.chatCompletion(body, delta -> {
             if (delta == null || delta.isEmpty()) return;
             streamedJson.append(delta);
-            if (onProgress != null) {
-                String accumulated = streamedJson.toString();
-                String partial = extractPartialMessage(accumulated);
-                if (!partial.isBlank()) onProgress.accept(partial);
-                // Only chat mode is spoken while generating. Inventory/settings messages
-                // remain silent until the executor has verified the requested action.
-                if (onSpeechProgress != null && isChatMode(accumulated) && !partial.isBlank())
-                    onSpeechProgress.accept(partial);
+            String accumulated = streamedJson.toString();
+            String partial = extractPartialMessage(accumulated);
+            if (onProgress != null && !partial.isBlank()) onProgress.accept(partial);
+            // Start preparing Piper as soon as the model commits to chat mode,
+            // while the first visible words are still being generated. Actions stay silent.
+            if (onSpeechProgress != null && isChatMode(accumulated)) {
+                if (!speechSessionPrepared[0]) {
+                    speechSessionPrepared[0] = true;
+                    onSpeechProgress.accept("");
+                }
+                if (!partial.isBlank()) onSpeechProgress.accept(partial);
             }
         });
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
