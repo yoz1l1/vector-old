@@ -145,7 +145,7 @@ public final class GameAgent {
                 Slot slot = client.player.currentScreenHandler.slots.get(screenIndex);
                 ItemStack stack = slot.getStack();
                 if (slot.inventory == client.player.getInventory()) {
-                    if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, true);
+                    if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, isServerBag(stack));
                     continue;
                 }
                 if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, isServerBag(stack));
