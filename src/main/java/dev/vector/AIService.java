@@ -35,6 +35,22 @@ public final class AIService {
             "Выбрасывание предметов разрешено ТОЛЬКО из личного инвентаря игрока (player_slot 0..35), включая конкретный слот и активную руку. Никогда не выбрасывай из открытых контейнеров, сумок или вложенных предметов. Для drop_item всегда указывай scope=inventory. Ищи предмет по stack.name, custom_name, custom_model_data и lore. Серверные предметы часто используют стандартный ID (например minecraft:golden_horse_armor) с CustomModelData, поэтому приоритет — индивидуальное имя и Lore. Допускается неполное название: используй уникальное совпадение по части имени или ключевым словам, но не выбирай неоднозначный результат. Для запроса «самый дорогой по госке/стандартной цене» сравни standard_price в Lore у всех доступных предметов и выбери максимальное значение; затем положи его в руку через swap_to_hand или open_bag + to_hand=true. " +
             "Не отправляй сообщения в серверный чат без отдельной явной просьбы. Не придумывай содержимое инвентаря: используй только переданный снимок. Возвращай только корректный JSON без Markdown.";
 
+    private static final String LOCAL_SYSTEM_PROMPT =
+            "Ты V.E.C.T.O.R., голосовой помощник Minecraft. Отвечай кратко по-русски. " +
+            "Верни ровно один JSON-объект с mode, message и actions. " +
+            "Обычный разговор: mode=chat. Действия: mode=inventory или mode=settings и actions. " +
+            "Инвентарь: select_slot(slot 0..8), swap_to_hand(slot 0..35), move_stack(from_screen_slot,to_screen_slot), " +
+            "quick_move(screen_slot только в уже открытом контейнере), drop_item(item_name,scope=inventory,whole_stack), " +
+            "drop_slot(slot 0..35,whole_stack), drop_hand(whole_stack), open_bag(bag_slot,item_name,target_slot или to_hand). " +
+            "move_stack перемещает предмет между указанными слотами текущего экрана; если открыт только личный инвентарь, работай только с его слотами. " +
+            "quick_move используй для переноса в/из контейнера, который игрок уже открыл. Не открывай контейнеры и шалкеры сам. " +
+            "Не выдумывай индексы: используй только снимок инвентаря из запроса. При неоднозначности спроси уточнение. " +
+            "Настройки: set_sound_volume(category,volume 0..1), set_keybind(binding,key) только для разрешённых биндов из контекста. " +
+            "Запрещены управление движением и камерой, атаки, добыча, установка и произвольное взаимодействие с блоками. " +
+            "Выбрасывание разрешено только из личного инвентаря. Не заявляй о выполнении до подтверждения. " +
+            "Пол игрока: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". " +
+            "Возвращай только корректный JSON без Markdown.";
+
     private AIService() {}
 
     private static String buildSystemPrompt() {
@@ -90,7 +106,7 @@ public final class AIService {
     private static String askLocal(String prompt) throws Exception {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
-        body.addProperty("temperature", 0.4);
+        body.addProperty("temperature", 0.2);
         body.addProperty("max_tokens", 128);
         body.addProperty("stream", false);
         // Qwen3 can spend the completion budget in its reasoning channel.
@@ -103,24 +119,15 @@ public final class AIService {
         JsonArray messages = new JsonArray();
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
-        StringBuilder systemText = new StringBuilder(buildSystemPrompt());
-        java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(prompt, 2);
-        if (!memories.isEmpty()) {
-            systemText.append("\n\nРелевантные долговременные воспоминания (используй как контекст, не выдумывай факты):");
-            for (JsonObject memory : memories) {
-                if (memory.has("content")) systemText.append("\n- ").append(limitText(memory.get("content").getAsString(), 250));
-            }
-        }
-        system.addProperty("content", systemText.toString());
+        String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 320);
+        String systemText = custom.isBlank() ? LOCAL_SYSTEM_PROMPT
+                : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
+                + "\n\n" + LOCAL_SYSTEM_PROMPT;
+        system.addProperty("content", systemText);
         messages.add(system);
 
-        for (JsonObject turn : VectorMemoryStore.recentHistory(1)) {
-            if (turn.has("user")) addMessage(messages, "user", turn.get("user").getAsString());
-            if (turn.has("assistant")) {
-                String previous = turn.get("assistant").getAsString();
-                if (!previous.isBlank()) addMessage(messages, "assistant", previous);
-            }
-        }
+        // Persistent history remains stored locally, but is not reread and tokenized
+        // for every request: low-latency voice commands need only the live context.
         addMessage(messages, "user", prompt);
         body.add("messages", messages);
 
