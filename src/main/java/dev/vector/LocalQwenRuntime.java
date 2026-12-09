@@ -66,7 +66,7 @@ public final class LocalQwenRuntime {
     }
     public static long getUnloadAfterMinutes() {
         return VectorConfig.localAdaptiveMemory
-                ? Math.max(1L, VectorConfig.localIdleUnloadMinutes) : 0L;
+                ? Math.max(5L, VectorConfig.localIdleUnloadMinutes) : 0L;
     }
     public static String getIdleStatus() {
         Process current = process;
