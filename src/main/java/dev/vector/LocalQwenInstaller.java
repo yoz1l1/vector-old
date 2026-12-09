@@ -58,6 +58,10 @@ public final class LocalQwenInstaller {
     }
 
     public static boolean startInstall() {
+        if (!FabricLoader.getInstance().isModLoaded("vector")) {
+            status = "VECTOR не загружен";
+            return false;
+        }
         if (!RUNNING.compareAndSet(false, true)) return false;
         Thread worker = new Thread(() -> {
             try {
@@ -76,6 +80,9 @@ public final class LocalQwenInstaller {
     }
 
     private static void install() throws Exception {
+        if (!FabricLoader.getInstance().isModLoaded("vector")) {
+            throw new IOException("Установка Гвена доступна только при загруженном моде VECTOR");
+        }
         Path dataDir = FabricLoader.getInstance().getGameDir().resolve("vector-data");
         Path runtimeDir = dataDir.resolve("runtime");
         Path modelsDir = dataDir.resolve("models");
