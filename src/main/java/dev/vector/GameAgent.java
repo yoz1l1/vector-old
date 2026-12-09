@@ -306,7 +306,8 @@ public final class GameAgent {
                 if (!message.isBlank()) break;
             }
         }
-        // The model is prompted to use the configured form of address naturally;\n        // do not inject a title into every streamed/final response.
+        // The model may use the configured form of address naturally.
+        // Do not inject a title into every streamed/final response.
 
         if (message.length() > 600) {
             int cut = message.lastIndexOf(' ', 597);
@@ -435,14 +436,6 @@ public final class GameAgent {
             }
         } catch (Exception ignored) {}
         return "";
-    }
-
-    private static String applyHonorific(String message) {
-        if (message == null || message.isBlank()) return message;
-        String title = "female".equalsIgnoreCase(VectorConfig.voiceGender) ? "Госпожа" : "Господин";
-        String lower = message.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("госпожа") || lower.contains("господин")) return message;
-        return title + ", " + Character.toLowerCase(message.charAt(0)) + message.substring(1);
     }
 
     private static boolean isCompletionClaim(String message) {
