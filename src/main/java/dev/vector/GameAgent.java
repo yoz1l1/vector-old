@@ -58,7 +58,7 @@ public final class GameAgent {
                 new java.util.concurrent.atomic.AtomicReference<>();
         AIService.ask(context,
                 partial -> MinecraftClient.getInstance().execute(() -> {
-                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(applyHonorific(partial));
+                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(partial);
                 }),
                 partial -> {
                     if (!VectorConfig.ttsEnabled || partial == null || partial.isBlank()) return;
@@ -73,7 +73,7 @@ public final class GameAgent {
                             MinecraftClient.getInstance().execute(VectorHud::markSpeechStarted);
                         }
                     }
-                    session.append(applyHonorific(partial));
+                    session.append(partial);
                 },
                 answer -> MinecraftClient.getInstance().execute(() -> {
                     VoiceOutput.StreamingSession session = speechSession.get();
@@ -306,7 +306,7 @@ public final class GameAgent {
                 if (!message.isBlank()) break;
             }
         }
-        message = applyHonorific(message);
+        // The model is prompted to use the configured form of address naturally;\n        // do not inject a title into every streamed/final response.
 
         if (message.length() > 600) {
             int cut = message.lastIndexOf(' ', 597);
