@@ -110,7 +110,7 @@ public final class VectorClient implements ClientModInitializer {
             pushToTalkWasPressed = pressed;
         });
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { voiceInput.close(); if (promptVoiceInput != null) promptVoiceInput.close(); VoiceOutput.stop(); });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { voiceInput.close(); if (promptVoiceInput != null) promptVoiceInput.close(); VoiceOutput.stop(); LocalQwenRuntime.shutdown(); });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             VectorHud.render(drawContext);
