@@ -80,6 +80,11 @@ public final class AIService {
     }
 
     public static void ask(String userText, Consumer<String> onProgress,
+                           Consumer<String> onSuccess, Consumer<String> onError) {
+        ask(userText, onProgress, ignored -> {}, onSuccess, onError);
+    }
+
+    public static void ask(String userText, Consumer<String> onProgress,
                            Consumer<String> onSpeechProgress, Consumer<String> onSuccess, Consumer<String> onError) {
         Thread worker = new Thread(() -> {
             try {
