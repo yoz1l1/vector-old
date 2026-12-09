@@ -76,18 +76,18 @@ public final class AIService {
 
     public static void ask(String userText, Consumer<String> onSuccess,
                            Consumer<String> onError) {
-        ask(userText, ignored -> {}, onSuccess, onError);
+        ask(userText, ignored -> {}, ignored -> {}, onSuccess, onError);
     }
 
     public static void ask(String userText, Consumer<String> onProgress,
-                           Consumer<String> onSuccess, Consumer<String> onError) {
+                           Consumer<String> onSpeechProgress, Consumer<String> onSuccess, Consumer<String> onError) {
         Thread worker = new Thread(() -> {
             try {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 if (localSelected) {
-                    String answer = askLocal(userText, onProgress);
+                    String answer = askLocal(userText, onProgress, onSpeechProgress);
                     if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
                     onSuccess.accept(answer.trim());
                     return;
@@ -120,7 +120,7 @@ public final class AIService {
         worker.start();
     }
 
-    private static String askLocal(String prompt, Consumer<String> onProgress) throws Exception {
+    private static String askLocal(String prompt, Consumer<String> onProgress, Consumer<String> onSpeechProgress) throws Exception {
         boolean deepMode = isComplexLocalRequest(prompt);
         boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ")
                 || prompt.contains("НАСТРОЙКИ ИГРЫ"));
@@ -170,8 +170,13 @@ public final class AIService {
             if (delta == null || delta.isEmpty()) return;
             streamedJson.append(delta);
             if (onProgress != null) {
-                String partial = extractPartialMessage(streamedJson.toString());
+                String accumulated = streamedJson.toString();
+                String partial = extractPartialMessage(accumulated);
                 if (!partial.isBlank()) onProgress.accept(partial);
+                // Only chat mode is spoken while generating. Inventory/settings messages
+                // remain silent until the executor has verified the requested action.
+                if (onSpeechProgress != null && isChatMode(accumulated) && !partial.isBlank())
+                    onSpeechProgress.accept(partial);
             }
         });
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
@@ -184,6 +189,11 @@ public final class AIService {
                     + "). Проверь настройки локальной модели и runtime llama.cpp.");
         }
         return content;
+    }
+
+    private static boolean isChatMode(String streamedJson) {
+        return java.util.regex.Pattern.compile("\\\"mode\\\"\\s*:\\s*\\\"chat\\\"")
+                .matcher(streamedJson == null ? "" : streamedJson).find();
     }
 
     private static boolean isComplexLocalRequest(String prompt) {
