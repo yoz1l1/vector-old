@@ -54,11 +54,30 @@ public final class GameAgent {
         if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
         context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
+        java.util.concurrent.atomic.AtomicReference<VoiceOutput.StreamingSession> speechSession =
+                new java.util.concurrent.atomic.AtomicReference<>();
         AIService.ask(context,
                 partial -> MinecraftClient.getInstance().execute(() -> {
                     if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(applyHonorific(partial));
                 }),
+                partial -> {
+                    if (!VectorConfig.ttsEnabled || partial == null || partial.isBlank()) return;
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session == null) {
+                        VoiceOutput.StreamingSession created = VoiceOutput.startStreaming();
+                        if (!speechSession.compareAndSet(null, created)) {
+                            created.cancel();
+                            session = speechSession.get();
+                        } else {
+                            session = created;
+                            MinecraftClient.getInstance().execute(VectorHud::markSpeechStarted);
+                        }
+                    }
+                    session.append(applyHonorific(partial));
+                },
                 answer -> MinecraftClient.getInstance().execute(() -> {
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session != null) session.finish();
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
@@ -71,6 +90,8 @@ public final class GameAgent {
                     }
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session != null) session.cancel();
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
                 }));
