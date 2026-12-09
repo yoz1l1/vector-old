@@ -190,7 +190,7 @@ public final class LocalQwenRuntime {
                             + ". Подробности: " + log);
                 }
                 if (isHealthy()) {
-                    status = "Qwen готова (mmap)";
+                    status = "Qwen готова";
                     return;
                 }
                 Thread.sleep(500L);
