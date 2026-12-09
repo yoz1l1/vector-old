@@ -48,6 +48,7 @@ public final class VoiceOutput {
     private static volatile SourceDataLine activeLine;
     private static volatile Process activeProcess;
     private static volatile Thread activeStreamWorker;
+    private static volatile Thread activeSynthesisWorker;
     private static volatile boolean installing;
 
     private VoiceOutput() {}
@@ -121,10 +122,14 @@ public final class VoiceOutput {
 
     public static final class StreamingSession {
         private static final String END = new String("VECTOR_STREAM_END");
+        private static final AudioChunk AUDIO_END = new AudioChunk(null, null, true);
+        private record AudioChunk(byte[] bytes, String phrase, boolean end) {}
         private final long generation;
         private final String voice;
         private final java.util.concurrent.BlockingQueue<String> queue =
                 new java.util.concurrent.ArrayBlockingQueue<>(3);
+        private final java.util.concurrent.BlockingQueue<AudioChunk> audioQueue =
+                new java.util.concurrent.ArrayBlockingQueue<>(2);
         private final StringBuilder pending = new StringBuilder();
         private String previous = "";
         private volatile boolean finished;
@@ -135,7 +140,7 @@ public final class VoiceOutput {
         }
 
         private void start() {
-            Thread worker = new Thread(() -> {
+            Thread synthesizer = new Thread(() -> {
                 try {
                     ensureInstalled(voice);
                     while (generation == GENERATION.get()) {
@@ -143,23 +148,49 @@ public final class VoiceOutput {
                         if (phrase == END) break;
                         byte[] audio = synthesize(phrase, generation, voice);
                         if (generation != GENERATION.get()) break;
-                        playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
-                                generation, phrase, progress -> VectorHud.setStreamingResponse(progress));
+                        audioQueue.put(new AudioChunk(audio, phrase, false));
+                    }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception e) {
+                    if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
+                } finally {
+                    if (generation == GENERATION.get()) {
+                        try { audioQueue.put(AUDIO_END); }
+                        catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    }
+                    if (activeSynthesisWorker == Thread.currentThread()) activeSynthesisWorker = null;
+                }
+            }, "VECTOR-Piper-Synth");
+            synthesizer.setDaemon(true);
+            activeSynthesisWorker = synthesizer;
+            synthesizer.start();
+
+            Thread playback = new Thread(() -> {
+                StringBuilder spoken = new StringBuilder();
+                try {
+                    while (generation == GENERATION.get()) {
+                        AudioChunk chunk = audioQueue.take();
+                        if (chunk.end()) break;
+                        String prefix = spoken.toString();
+                        playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
+                                generation, chunk.phrase(),
+                                progress -> VectorHud.setStreamingResponse(prefix + progress));
+                        if (spoken.length() > 0) spoken.append(' ');
+                        spoken.append(chunk.phrase());
                     }
                     if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
-                    if (generation == GENERATION.get()) {
-                        lastError = "Piper: " + safeMessage(e);
-                    }
+                    if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
                 } finally {
                     if (activeStreamWorker == Thread.currentThread()) activeStreamWorker = null;
                 }
-            }, "VECTOR-Piper-Stream");
-            worker.setDaemon(true);
-            activeStreamWorker = worker;
-            worker.start();
+            }, "VECTOR-Piper-Playback");
+            playback.setDaemon(true);
+            activeStreamWorker = playback;
+            playback.start();
         }
 
         /** Accepts cumulative Qwen text, queues only newly completed phrases. */
@@ -635,8 +666,11 @@ public final class VoiceOutput {
     public static void stop() {
         GENERATION.incrementAndGet();
         Thread streamWorker = activeStreamWorker;
+        Thread synthesisWorker = activeSynthesisWorker;
         activeStreamWorker = null;
+        activeSynthesisWorker = null;
         if (streamWorker != null) streamWorker.interrupt();
+        if (synthesisWorker != null) synthesisWorker.interrupt();
         Process process = activeProcess;
         activeProcess = null;
         if (process != null) process.destroyForcibly();
