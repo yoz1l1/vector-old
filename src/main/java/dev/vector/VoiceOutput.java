@@ -258,8 +258,8 @@ public final class VoiceOutput {
                 // Do not wait for sentence punctuation before starting speech.
                 // The first short clause is enough to begin synthesis while Qwen
                 // continues generating the rest of the answer.
-                int targetLength = firstPhraseQueued ? 120 : 48;
-                int minimumLength = firstPhraseQueued ? 72 : 30;
+                int targetLength = firstPhraseQueued ? 120 : 36;
+                int minimumLength = firstPhraseQueued ? 72 : 22;
                 if (boundary < 0 && pending.length() >= targetLength) {
                     int space = pending.lastIndexOf(" ", targetLength);
                     if (space >= minimumLength) boundary = space;
