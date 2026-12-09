@@ -25,6 +25,8 @@ public final class VectorHud {
     private VectorHud() {}
 
     public static void setRequest(String value) {
+        responseToken++;
+        scrollPosition = 0f;
         request = value == null ? "" : value;
         response = "";
         providerNotice = "";
@@ -102,6 +104,7 @@ public final class VectorHud {
 
     public static void clear() {
         responseToken++;
+        scrollPosition = 0f;
         request = "";
         response = "";
         shownAt = 0L;
