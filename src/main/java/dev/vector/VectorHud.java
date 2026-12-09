@@ -41,6 +41,11 @@ public final class VectorHud {
         speechStartedForRequest = true;
     }
 
+    /** Called after the streamed audio queue has fully drained. */
+    public static void markSpeechFinished() {
+        if (speechStartedForRequest) visibleUntil = System.currentTimeMillis() + 3000L;
+    }
+
     public static void setStreamingResponse(String value) {
         response = value == null ? "" : value;
         visibleUntil = Long.MAX_VALUE;
