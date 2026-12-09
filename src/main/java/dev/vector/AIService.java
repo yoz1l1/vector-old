@@ -186,7 +186,7 @@ public final class AIService {
 
     /** Extracts only the progressively generated JSON message field for the HUD. */
     private static String extractPartialMessage(String fragment) {
-        int key = fragment.indexOf("\\"message\\"");
+        int key = fragment.indexOf("\"message\"");
         if (key < 0) return "";
         int colon = fragment.indexOf(':', key + 9);
         if (colon < 0) return "";
