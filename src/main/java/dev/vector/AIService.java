@@ -151,10 +151,14 @@ public final class AIService {
         format.addProperty("type", "json_object");
         body.add("response_format", format);
 
+        StringBuilder streamedJson = new StringBuilder();
         JsonObject response = LocalQwenRuntime.chatCompletion(body, delta -> {
-            if (onProgress == null || delta == null || delta.isEmpty()) return;
-            String partial = extractPartialMessage(delta);
-            if (!partial.isBlank()) onProgress.accept(partial);
+            if (delta == null || delta.isEmpty()) return;
+            streamedJson.append(delta);
+            if (onProgress != null) {
+                String partial = extractPartialMessage(streamedJson.toString());
+                if (!partial.isBlank()) onProgress.accept(partial);
+            }
         });
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
         JsonObject message = choice.getAsJsonObject("message");
