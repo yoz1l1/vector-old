@@ -40,7 +40,11 @@ public final class VectorHud {
     }
 
     public static void setResponse(String value) {
-        response = VectorConfig.ttsEnabled ? "" : (value == null ? "" : value);
+        boolean errorReply = value != null && (value.startsWith("Ошибка")
+                || value.startsWith("Не удалось") || value.startsWith("Нейросеть"));
+        // Keep already-streamed text visible while Piper prepares the audio.
+        response = VectorConfig.ttsEnabled && !errorReply && !response.isBlank()
+                ? response : (value == null ? "" : value);
         if (shownAt == 0L) shownAt = System.currentTimeMillis();
         long token = ++responseToken;
         boolean processing = value != null && value.startsWith("Анализирую");
