@@ -41,10 +41,17 @@ public final class GameAgent {
         waiting = true;
         VectorHud.setRequest(request);
         VectorHud.setResponse("Анализирую запрос и инвентарь...");
-        String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + "\nЗАПРОС ИГРОКА: " + request + "\n\n" + inventorySnapshot(client)
-                + "\n\nОпредели: это обычный разговор, разрешённое действие с инвентарём или изменение доступной игровой настройки. "
-                + "Для разговора используй mode=chat, для инвентаря mode=inventory, для настроек mode=settings. "
-                + "Выполняй только действия из разрешённого списка системной инструкции.";
+        boolean inventoryRelated = isInventoryRelatedRequest(request);
+        String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
+                + "\nЗАПРОС ИГРОКА: " + request;
+        if (inventoryRelated) {
+            context += "\n\n" + inventorySnapshot(client)
+                    + "\nДля перемещения внутри личного инвентаря используй move_stack с screen_slot из снимка. "
+                    + "Для быстрого переноса между личным инвентарём и уже открытым контейнером используй quick_move. "
+                    + "Не выдумывай индексы слотов.";
+        }
+        context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
+                + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         AIService.ask(context,
                 answer -> MinecraftClient.getInstance().execute(() -> {
                     waiting = false;
@@ -64,13 +71,27 @@ public final class GameAgent {
                 }));
     }
 
+    private static boolean isInventoryRelatedRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        String[] terms = {
+                "инвентар", "предмет", "вещ", "слот", "хотбар", "сундук", "контейнер",
+                "шалкер", "сумк", "полож", "перелож", "перемест", "перенес", "достань",
+                "вытащи", "возьми", "убери", "сложи", "сортир", "экип", "надень",
+                "выброс", "держи", "в руку", "в руке", "стак", "брон"
+        };
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
     private static String inventorySnapshot(MinecraftClient client) {
         if (client.player == null) return "Инвентарь недоступен.";
         StringBuilder out = new StringBuilder("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ:\n");
         for (int i = 0; i < client.player.getInventory().size(); i++) {
             ItemStack stack = client.player.getInventory().getStack(i);
             if (stack.isEmpty()) continue;
-            appendStack(out, stack, "player_slot=" + i, true);
+            int screenSlot = findPlayerScreenSlot(client, i);
+            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, true);
         }
 
         if (client.player.currentScreenHandler != client.player.playerScreenHandler) {
@@ -332,12 +353,17 @@ public final class GameAgent {
                         throw new IllegalArgumentException("Слот пуст.");
                     click(client, screenSlot, 0, SlotActionType.QUICK_MOVE);
                 } else if ("move_stack".equals(type)) {
-                    requireOpenContainer(client);
                     int from = requireScreenSlot(client, action.get("from_screen_slot").getAsInt());
                     int to = requireScreenSlot(client, action.get("to_screen_slot").getAsInt());
                     if (from == to) throw new IllegalArgumentException("Исходный и целевой слоты совпадают.");
-                    if (client.player.currentScreenHandler.slots.get(from).getStack().isEmpty())
-                        throw new IllegalArgumentException("Исходный слот пуст.");
+                    Slot fromSlot = client.player.currentScreenHandler.slots.get(from);
+                    Slot toSlot = client.player.currentScreenHandler.slots.get(to);
+                    if (client.player.currentScreenHandler == client.player.playerScreenHandler
+                            && (fromSlot.inventory != client.player.getInventory()
+                            || toSlot.inventory != client.player.getInventory())) {
+                        throw new IllegalArgumentException("В личном инвентаре можно перемещать только собственные предметы.");
+                    }
+                    if (fromSlot.getStack().isEmpty()) throw new IllegalArgumentException("Исходный слот пуст.");
                     click(client, from, 0, SlotActionType.PICKUP);
                     click(client, to, 0, SlotActionType.PICKUP);
                     if (!client.player.currentScreenHandler.getCursorStack().isEmpty())
