@@ -318,7 +318,7 @@ public final class VectorScreen extends Screen {
 
         c.fill(rightX - 14, y - 2, rightX - 13, y + 248, 0x66527A91);
         c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
-        drawColumnLine(c, "ДВИЖОК", "PIPER TTS", rightX, 270, y + 27);
+        drawColumnLine(c, "ДВИЖОК", "PIPER TTS", rightX, 255, y + 27);
         drawButton(c, rightX, y + 46, 255, 28,
                 "ГОЛОС: " + VoiceOutput.getVoiceLabel(VectorConfig.ttsVoice), accent);
         drawButton(c, rightX, y + 82, 255, 28, "УСТАНОВИТЬ / ПРОВЕРИТЬ PIPER", accent);
@@ -579,8 +579,8 @@ public final class VectorScreen extends Screen {
     }
 
     private void setSliderValue(double mouseX) {
-        int x = "tts".equals(sliderTarget) ? panelX + 456 : panelX + 176;
-        int width = "tts".equals(sliderTarget) ? 270 : 300;
+        int x = "tts".equals(sliderTarget) ? panelX + 470 : panelX + 176;
+        int width = "tts".equals(sliderTarget) ? 255 : 300;
         float value = (float)Math.max(0.0, Math.min(1.0, (mouseX - x) / (double)width));
         if ("sound".equals(sliderTarget)) VectorConfig.soundVolume = value;
         else if ("opacity".equals(sliderTarget)) VectorConfig.backgroundOpacity = 95 - Math.round(value * 80f);
@@ -738,7 +738,7 @@ public final class VectorScreen extends Screen {
             return true;
         }
         if (tab == Tab.VOICE) {
-            int rightX = x + 280;
+            int rightX = x + 272;
             if (inside(mx, my, x, y + 76, x + 260, y + 104)) {
                 VectorConfig.voiceEnabled = !VectorConfig.voiceEnabled;
                 VectorConfig.save(); playUiSound(); return true;
