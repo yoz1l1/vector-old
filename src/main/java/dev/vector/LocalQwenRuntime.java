@@ -97,6 +97,13 @@ public final class LocalQwenRuntime {
             String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
             String executableName = os.contains("win") ? "llama-server.exe" : "llama-server";
             Path executable = runtimeDir.resolve(executableName);
+            if (!Files.isRegularFile(executable) && Files.isDirectory(runtimeDir)) {
+                try (var paths = Files.walk(runtimeDir)) {
+                    executable = paths.filter(path -> Files.isRegularFile(path)
+                            && path.getFileName().toString().equalsIgnoreCase(executableName))
+                            .findFirst().orElse(executable);
+                }
+            }
 
             if (!Files.isRegularFile(executable)) {
                 status = "Не найден " + executableName;
