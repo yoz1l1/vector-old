@@ -32,6 +32,7 @@ public final class LocalQwenInstaller {
     private static final String RUNTIME_SHA256 =
             "8ee63af57810d28f7368638889567e5b46a9f255d32b14759a9811da2381e07a";
     private static final long MODEL_MAX_BYTES = 3L * 1024L * 1024L * 1024L;
+    private static final long INSTALL_STORAGE_CAP = 5L * 1024L * 1024L * 1024L;
     private static final long RUNTIME_MAX_BYTES = 100L * 1024L * 1024L;
     private static final long EXTRACTED_RUNTIME_MAX_BYTES = 250L * 1024L * 1024L;
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
@@ -239,6 +240,10 @@ public final class LocalQwenInstaller {
             return paths.filter(path -> Files.isRegularFile(path)
                     && path.getFileName().toString().equalsIgnoreCase(name)).findFirst().orElse(null);
         }
+    }
+
+    private static long storageLimitBytes() {
+        return Math.min(INSTALL_STORAGE_CAP, VectorConfig.localStorageLimitBytes);
     }
 
     private static long directorySize(Path root) throws IOException {
