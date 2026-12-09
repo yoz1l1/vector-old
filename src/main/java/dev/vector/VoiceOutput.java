@@ -134,6 +134,7 @@ public final class VoiceOutput {
         private String previous = "";
         private volatile boolean finished;
         private volatile boolean synthesisFailed;
+        private boolean firstPhraseQueued;
 
         private StreamingSession(long generation, String voice) {
             this.generation = generation;
@@ -144,6 +145,9 @@ public final class VoiceOutput {
             Thread synthesizer = new Thread(() -> {
                 try {
                     ensureInstalled(voice);
+                    // Stage the executable and selected voice while Qwen is still
+                    // generating its first phrase, rather than delaying first playback.
+                    prepareAsciiRuntime(voice);
                     while (generation == GENERATION.get()) {
                         String phrase = queue.take();
                         if (phrase == END) break;
@@ -169,7 +173,6 @@ public final class VoiceOutput {
             synthesizer.start();
 
             Thread playback = new Thread(() -> {
-                StringBuilder spoken = new StringBuilder();
                 boolean completed = false;
                 try {
                     while (generation == GENERATION.get()) {
@@ -178,12 +181,10 @@ public final class VoiceOutput {
                             completed = true;
                             break;
                         }
-                                                // The HUD already displays Qwen's live text stream. Repainting it from
+                        // The HUD already displays Qwen's live text stream. Repainting it from
                         // playback progress caused the answer to appear a second time.
                         playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
                                 generation, chunk.phrase(), null);
-                        if (spoken.length() > 0) spoken.append(' ');
-                        spoken.append(chunk.phrase());
                     }
                     if (generation == GENERATION.get()) {
                         if (!synthesisFailed) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
@@ -254,16 +255,28 @@ public final class VoiceOutput {
                         break;
                     }
                 }
-                if (boundary < 0 && pending.length() >= 180) {
-                    int space = pending.lastIndexOf(" ", 180);
-                    if (space >= 90) boundary = space;
+                // Do not wait for sentence punctuation before starting speech.
+                // The first short clause is enough to begin synthesis while Qwen
+                // continues generating the rest of the answer.
+                int targetLength = firstPhraseQueued ? 120 : 48;
+                int minimumLength = firstPhraseQueued ? 72 : 30;
+                if (boundary < 0 && pending.length() >= targetLength) {
+                    int space = pending.lastIndexOf(" ", targetLength);
+                    if (space >= minimumLength) boundary = space;
+                    else if (pending.length() >= targetLength + 24) {
+                        int nextSpace = pending.indexOf(" ", targetLength);
+                        boundary = nextSpace >= 0 ? nextSpace : targetLength;
+                    }
                 }
                 if (boundary < 0 && all) boundary = pending.length();
                 if (boundary < 0) return;
                 String phrase = pending.substring(0, boundary).trim();
                 pending.delete(0, boundary);
                 while (pending.length() > 0 && Character.isWhitespace(pending.charAt(0))) pending.deleteCharAt(0);
-                if (!phrase.isBlank()) put(phrase);
+                if (!phrase.isBlank()) {
+                    put(phrase);
+                    firstPhraseQueued = true;
+                }
             }
         }
 
