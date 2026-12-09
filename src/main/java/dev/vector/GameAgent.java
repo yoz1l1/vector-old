@@ -46,6 +46,8 @@ public final class GameAgent {
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
+                    String savedReply = extractAssistantMessage(answer);
+                    if (!savedReply.isBlank()) VectorMemoryStore.recordTurn(request, savedReply);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -355,6 +357,16 @@ public final class GameAgent {
             VectorHud.setResponse("Не выполнено: " + (actionError.getMessage() == null
                     ? actionError.getClass().getSimpleName() : actionError.getMessage()));
         }
+    }
+
+    private static String extractAssistantMessage(String answer) {
+        try {
+            JsonObject root = JsonParser.parseString(answer).getAsJsonObject();
+            if (root.has("message") && root.get("message").isJsonPrimitive()) {
+                return root.get("message").getAsString().trim();
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     private static String applyHonorific(String message) {
