@@ -11,6 +11,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 
 /** Sends recognized text (never microphone audio) to the configured AI providers. */
 public final class AIService {
@@ -62,15 +63,20 @@ public final class AIService {
                 + SYSTEM_PROMPT;
     }
 
-    public static void ask(String userText, java.util.function.Consumer<String> onSuccess,
-                           java.util.function.Consumer<String> onError) {
+    public static void ask(String userText, Consumer<String> onSuccess,
+                           Consumer<String> onError) {
+        ask(userText, ignored -> {}, onSuccess, onError);
+    }
+
+    public static void ask(String userText, Consumer<String> onProgress,
+                           Consumer<String> onSuccess, Consumer<String> onError) {
         Thread worker = new Thread(() -> {
             try {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 if (localSelected) {
-                    String answer = askLocal(userText);
+                    String answer = askLocal(userText, onProgress);
                     if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
                     onSuccess.accept(answer.trim());
                     return;
@@ -103,15 +109,15 @@ public final class AIService {
         worker.start();
     }
 
-
-    private static String askLocal(String prompt) throws Exception {
+    private static String askLocal(String prompt, Consumer<String> onProgress) throws Exception {
+        boolean deepMode = isComplexLocalRequest(prompt);
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
-        body.addProperty("temperature", 0.2);
-        body.addProperty("max_tokens", 128);
-        body.addProperty("stream", false);
-        // Qwen3 can spend the completion budget in its reasoning channel.
-        // VECTOR needs compact JSON, so disable template thinking for this request.
+        body.addProperty("temperature", deepMode ? 0.25 : 0.2);
+        body.addProperty("max_tokens", deepMode ? 384 : 128);
+        body.addProperty("stream", true);
+        // Keep Qwen3's hidden reasoning disabled: the extended mode uses a larger
+        // answer budget and explicit planning instructions without exposing chain-of-thought.
         JsonObject templateOptions = new JsonObject();
         templateOptions.addProperty("enable_thinking", false);
         body.add("chat_template_kwargs", templateOptions);
@@ -124,11 +130,20 @@ public final class AIService {
         String systemText = custom.isBlank() ? LOCAL_SYSTEM_PROMPT
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
                 + "\n\n" + LOCAL_SYSTEM_PROMPT;
+        if (deepMode) {
+            systemText += "\n\nРЕЖИМ ПЛАНИРОВАНИЯ: запрос составной или требует анализа. Проверь исходные условия, "
+                    + "составь краткий внутренний план, учти зависимости между шагами и верни только итоговый JSON. "
+                    + "Не раскрывай внутренние рассуждения. Если данных недостаточно, задай один конкретный вопрос. "
+                    + "Не превышай необходимые действия и не выдумывай результаты.";
+        } else {
+            systemText += "\n\nБЫСТРЫЙ РЕЖИМ: отвечай сразу, без подробного анализа; для обычного вопроса достаточно "
+                    + "одного-двух коротких предложений. Для разрешённого простого действия верни компактный JSON.";
+        }
         system.addProperty("content", systemText);
         messages.add(system);
 
-        // Persistent history remains stored locally, but is not reread and tokenized
-        // for every request: low-latency voice commands need only the live context.
+        // History remains local on disk. Only the live request and relevant snapshot
+        // are sent, keeping prompt processing and RAM use bounded.
         addMessage(messages, "user", prompt);
         body.add("messages", messages);
 
@@ -136,21 +151,74 @@ public final class AIService {
         format.addProperty("type", "json_object");
         body.add("response_format", format);
 
-        JsonObject response = LocalQwenRuntime.chatCompletion(body);
+        JsonObject response = LocalQwenRuntime.chatCompletion(body, delta -> {
+            if (onProgress == null || delta == null || delta.isEmpty()) return;
+            String partial = extractPartialMessage(delta);
+            if (!partial.isBlank()) onProgress.accept(partial);
+        });
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
         JsonObject message = choice.getAsJsonObject("message");
         String content = message.has("content") && !message.get("content").isJsonNull()
                 ? message.get("content").getAsString() : "";
         if (content.isBlank()) {
             String finish = choice.has("finish_reason") ? choice.get("finish_reason").getAsString() : "unknown";
-            boolean reasoningOnly = message.has("reasoning_content")
-                    && !message.get("reasoning_content").isJsonNull()
-                    && !message.get("reasoning_content").getAsString().isBlank();
-            String detail = reasoningOnly ? " Модель вернула только reasoning_content." : "";
-            throw new java.io.IOException("Qwen не вернула финальный текст (finish_reason=" + finish + ")."
-                    + detail + " Проверь настройки локальной модели и runtime llama.cpp.");
+            throw new java.io.IOException("Qwen не вернула финальный текст (finish_reason=" + finish
+                    + "). Проверь настройки локальной модели и runtime llama.cpp.");
         }
         return content;
+    }
+
+    private static boolean isComplexLocalRequest(String prompt) {
+        String value = prompt == null ? "" : prompt.toLowerCase(java.util.Locale.ROOT);
+        String[] indicators = {
+                "составь план", "подготовь", "проанализируй", "сравни", "оптимизируй",
+                "по порядку", "несколько шагов", "чего не хватает", "найди различия",
+                "рассчитай", "разбери", "распредели", "отсортируй", "объясни подробно",
+                "почему", "стратег", "последовательно", "все предметы", "все ресурсы"
+        };
+        for (String indicator : indicators) if (value.contains(indicator)) return true;
+        return false;
+    }
+
+    /** Extracts only the progressively generated JSON message field for the HUD. */
+    private static String extractPartialMessage(String fragment) {
+        int key = fragment.indexOf("\\"message\\"");
+        if (key < 0) return "";
+        int colon = fragment.indexOf(':', key + 9);
+        if (colon < 0) return "";
+        int quote = colon + 1;
+        while (quote < fragment.length() && Character.isWhitespace(fragment.charAt(quote))) quote++;
+        if (quote >= fragment.length() || fragment.charAt(quote) != '"') return "";
+        StringBuilder out = new StringBuilder();
+        boolean escaped = false;
+        for (int i = quote + 1; i < fragment.length(); i++) {
+            char ch = fragment.charAt(i);
+            if (escaped) {
+                switch (ch) {
+                    case '"', '\\', '/' -> out.append(ch);
+                    case 'n' -> out.append('\n');
+                    case 'r' -> out.append('\r');
+                    case 't' -> out.append('\t');
+                    case 'b' -> out.append('\b');
+                    case 'f' -> out.append('\f');
+                    case 'u' -> {
+                        if (i + 4 < fragment.length()) {
+                            try { out.append((char) Integer.parseInt(fragment.substring(i + 1, i + 5), 16)); i += 4; }
+                            catch (NumberFormatException ignored) {}
+                        }
+                    }
+                    default -> out.append(ch);
+                }
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                break;
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     private static void addMessage(JsonArray messages, String role, String content) {
