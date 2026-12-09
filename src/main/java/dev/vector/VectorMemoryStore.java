@@ -1,0 +1,219 @@
+package dev.vector;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Disk-backed text memory for VECTOR. Raw microphone audio and generated WAV
+ * files are deliberately never accepted or persisted by this class.
+ */
+public final class VectorMemoryStore {
+    private static Path root;
+    private static Path historyFile;
+    private static Path memoriesFile;
+
+    private VectorMemoryStore() {}
+
+    public static synchronized void initialize(Path gameDirectory) {
+        root = gameDirectory.resolve("vector-data").resolve("memory");
+        historyFile = root.resolve("history.jsonl");
+        memoriesFile = root.resolve("memories.jsonl");
+        try {
+            Files.createDirectories(root);
+            if (!Files.exists(historyFile)) Files.createFile(historyFile);
+            if (!Files.exists(memoriesFile)) Files.createFile(memoriesFile);
+            pruneHistory();
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось инициализировать локальную память: " + exception.getMessage());
+        }
+    }
+
+    public static synchronized void recordTurn(String userText, String assistantText) {
+        if (!isInitialized() || userText == null || userText.isBlank()) return;
+        JsonObject entry = new JsonObject();
+        entry.addProperty("timestamp", System.currentTimeMillis());
+        entry.addProperty("user", userText.trim());
+        entry.addProperty("assistant", assistantText == null ? "" : assistantText.trim());
+        append(historyFile, entry);
+        pruneHistory();
+    }
+
+    /**
+     * Adds a durable text fact. Pinned memories are never automatically
+     * removed. When the configured memory budget is exhausted, new facts are
+     * rejected instead of silently deleting existing memories.
+     */
+    public static synchronized boolean addMemory(String category, String content,
+                                                  int importance, boolean pinned) {
+        if (!isInitialized() || content == null || content.isBlank()) return false;
+        String normalized = content.trim();
+        if (containsDuplicate(normalized)) return true;
+
+        JsonObject entry = new JsonObject();
+        entry.addProperty("timestamp", System.currentTimeMillis());
+        entry.addProperty("category", category == null || category.isBlank() ? "general" : category.trim());
+        entry.addProperty("content", normalized);
+        entry.addProperty("importance", Math.max(1, Math.min(5, importance)));
+        entry.addProperty("pinned", pinned);
+
+        long current = fileSize(memoriesFile);
+        long addition = (entry.toString() + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
+        if (current + addition > VectorConfig.memoryMaxBytes) {
+            System.err.println("[VECTOR] Долговременная память достигла лимита; запись не добавлена.");
+            return false;
+        }
+        append(memoriesFile, entry);
+        return true;
+    }
+
+    /** Returns the newest text turns, oldest first. */
+    public static synchronized List<JsonObject> recentHistory(int maxTurns) {
+        List<JsonObject> result = new ArrayList<>();
+        if (!isInitialized() || maxTurns <= 0) return result;
+        Deque<JsonObject> tail = new ArrayDeque<>();
+        try (BufferedReader reader = Files.newBufferedReader(historyFile, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                try {
+                    tail.addLast(JsonParser.parseString(line).getAsJsonObject());
+                    while (tail.size() > maxTurns) tail.removeFirst();
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось прочитать историю: " + exception.getMessage());
+        }
+        result.addAll(tail);
+        return result;
+    }
+
+    /** Finds relevant memory entries using lightweight keyword matching. */
+    public static synchronized List<JsonObject> searchMemories(String query, int limit) {
+        List<JsonObject> matches = new ArrayList<>();
+        if (!isInitialized() || query == null || query.isBlank() || limit <= 0) return matches;
+        String[] terms = query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
+        try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                try {
+                    JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+                    String content = entry.has("content") ? entry.get("content").getAsString().toLowerCase(Locale.ROOT) : "";
+                    int score = 0;
+                    for (String term : terms) {
+                        if (term.length() >= 3 && content.contains(term)) score++;
+                    }
+                    if (score > 0) {
+                        entry.addProperty("_matchScore", score);
+                        matches.add(entry);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось прочитать долговременную память: " + exception.getMessage());
+        }
+        matches.sort(Comparator
+                .comparingInt((JsonObject item) -> item.has("_matchScore") ? item.get("_matchScore").getAsInt() : 0).reversed()
+                .thenComparingInt(item -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed()
+                .thenComparingLong(item -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed());
+        if (matches.size() > limit) return new ArrayList<>(matches.subList(0, limit));
+        return matches;
+    }
+
+    public static Path getRoot() { return root; }
+
+    private static boolean containsDuplicate(String content) {
+        String normalized = content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                try {
+                    JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+                    if (entry.has("content") && normalized.equals(
+                            entry.get("content").getAsString().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim())) {
+                        return true;
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException ignored) {}
+        return false;
+    }
+
+    private static void append(Path file, JsonObject value) {
+        try {
+            Files.createDirectories(file.getParent());
+            try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                writer.write(value.toString());
+                writer.newLine();
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось сохранить локальные данные: " + exception.getMessage());
+        }
+    }
+
+    private static void pruneHistory() {
+        if (!isInitialized()) return;
+        long max = Math.max(1L, VectorConfig.historyMaxBytes);
+        long size = fileSize(historyFile);
+        if (size <= max) return;
+
+        Path temporary = historyFile.resolveSibling("history.tmp");
+        long target = (long) (max * 0.85);
+        long bytesToSkip = Math.max(0L, size - target);
+        long skipped = 0L;
+        boolean writing = false;
+        try (BufferedReader reader = Files.newBufferedReader(historyFile, StandardCharsets.UTF_8);
+             BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
+                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
+                if (!writing && skipped < bytesToSkip) {
+                    skipped += lineBytes;
+                    continue;
+                }
+                writing = true;
+                writer.write(line);
+                writer.newLine();
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось сжать историю: " + exception.getMessage());
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            return;
+        }
+        try {
+            try {
+                Files.move(temporary, historyFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, historyFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось обновить историю после сжатия: " + exception.getMessage());
+        }
+    }
+
+    private static long fileSize(Path file) {
+        try { return Files.exists(file) ? Files.size(file) : 0L; }
+        catch (IOException ignored) { return 0L; }
+    }
+
+    private static boolean isInitialized() {
+        return root != null && historyFile != null && memoriesFile != null;
+    }
+}
