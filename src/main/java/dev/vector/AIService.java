@@ -46,7 +46,15 @@ public final class AIService {
                            java.util.function.Consumer<String> onError) {
         Thread worker = new Thread(() -> {
             try {
-                if (!VectorConfig.aiEnabled) throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
+                boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
+                if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
+                    throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
+                if (localSelected) {
+                    String answer = askLocal(userText);
+                    if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
+                    onSuccess.accept(answer.trim());
+                    return;
+                }
                 String primary = "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? "gemini" : "groq";
                 String secondary = "groq".equals(primary) ? "gemini" : "groq";
                 if (apiKey(primary).isBlank() && !apiKey(secondary).isBlank()) primary = secondary;
@@ -73,6 +81,61 @@ public final class AIService {
         }, "VECTOR-AI-Request");
         worker.setDaemon(true);
         worker.start();
+    }
+
+
+    private static String askLocal(String prompt) throws Exception {
+        JsonObject body = new JsonObject();
+        body.addProperty("model", "qwen-local");
+        body.addProperty("temperature", 0.4);
+        body.addProperty("max_tokens", 512);
+        body.addProperty("stream", false);
+
+        JsonArray messages = new JsonArray();
+        JsonObject system = new JsonObject();
+        system.addProperty("role", "system");
+        StringBuilder systemText = new StringBuilder(buildSystemPrompt());
+        java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(prompt, 6);
+        if (!memories.isEmpty()) {
+            systemText.append("\\n\\nРелевантные долговременные воспоминания (используй как контекст, не выдумывай факты):");
+            for (JsonObject memory : memories) {
+                if (memory.has("content")) systemText.append("\\n- ").append(limitText(memory.get("content").getAsString(), 400));
+            }
+        }
+        system.addProperty("content", systemText.toString());
+        messages.add(system);
+
+        for (JsonObject turn : VectorMemoryStore.recentHistory(4)) {
+            if (turn.has("user")) addMessage(messages, "user", turn.get("user").getAsString());
+            if (turn.has("assistant")) {
+                String previous = turn.get("assistant").getAsString();
+                if (!previous.isBlank()) addMessage(messages, "assistant", previous);
+            }
+        }
+        addMessage(messages, "user", prompt);
+        body.add("messages", messages);
+
+        JsonObject format = new JsonObject();
+        format.addProperty("type", "json_object");
+        body.add("response_format", format);
+
+        JsonObject response = LocalQwenRuntime.chatCompletion(body);
+        return response.getAsJsonArray("choices").get(0).getAsJsonObject()
+                .getAsJsonObject("message").get("content").getAsString();
+    }
+
+    private static void addMessage(JsonArray messages, String role, String content) {
+        if (content == null || content.isBlank()) return;
+        JsonObject message = new JsonObject();
+        message.addProperty("role", role);
+        message.addProperty("content", limitText(content, 1200));
+        messages.add(message);
+    }
+
+    private static String limitText(String value, int maxChars) {
+        if (value == null) return "";
+        String clean = value.trim();
+        return clean.length() <= maxChars ? clean : clean.substring(0, maxChars);
     }
 
     private static String apiKey(String provider) {
