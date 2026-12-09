@@ -713,7 +713,7 @@ public final class VectorScreen extends Screen {
                 VectorClient.togglePromptDictation(text -> {
                     if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
                     promptDraft += text;
-                    if (promptDraft.length() > 4000) promptDraft = promptDraft.substring(promptDraft.length() - 12000);
+                    if (promptDraft.length() > 4000) promptDraft = promptDraft.substring(promptDraft.length() - 4000);
                     VectorConfig.customPrompt = promptDraft;
                     VectorConfig.save();
                 });
