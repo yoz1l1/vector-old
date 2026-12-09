@@ -51,7 +51,7 @@ public final class LocalQwenRuntime {
 
     public static String getMemoryModeStatus() {
         return process != null && process.isAlive()
-                ? "mmap включён; mlock не используется" : "mmap будет включён при запуске";
+                ? "Сервер использует режим загрузки по умолчанию; mlock не включён" : "Режим загрузки по умолчанию";
     }
     public static String getMappedMemoryInfo() {
         return "Веса читаются с SSD страницами; Windows может вытеснять неиспользуемые страницы из RAM.";
@@ -113,7 +113,7 @@ public final class LocalQwenRuntime {
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
                 lastActivityMillis = System.currentTimeMillis();
-                if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова (mmap)";
+                if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова";
             }
         }
     }
@@ -171,7 +171,6 @@ public final class LocalQwenRuntime {
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
-                    "--mmap",
                     "--n-gpu-layers", "0"
             );
             builder.directory(dataDir.toFile());
