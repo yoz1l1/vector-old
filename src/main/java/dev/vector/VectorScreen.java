@@ -34,7 +34,7 @@ public final class VectorScreen extends Screen {
 
     public VectorScreen() {
         super(Text.literal("V.E.C.T.O.R."));
-        modelDraft = "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? VectorConfig.geminiModel : VectorConfig.groqModel;
+        modelDraft = "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? VectorConfig.geminiModel : ("local".equalsIgnoreCase(VectorConfig.aiProvider) ? VectorConfig.localModelFile : VectorConfig.groqModel);
         loadPickerColor();
     }
 
@@ -325,7 +325,7 @@ public final class VectorScreen extends Screen {
     private void renderAI(DrawContext c, int x, int y, int accent) {
         drawLine(c, "ПОДКЛЮЧЕНИЕ", aiStatus(), x, y);
         drawButton(c, x, y + 27, 330, 27, "ОСНОВНАЯ СЕТЬ: " + VectorConfig.aiProvider.toUpperCase() + "  /  СМЕНИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("МОДЕЛЬ"), x, y + 66, 0xFFE2EDF4, false);
+        c.drawText(textRenderer, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "ФАЙЛ МОДЕЛИ (GGUF)" : "МОДЕЛЬ"), x, y + 66, 0xFFE2EDF4, false);
         drawInput(c, x, y + 80, 330, 25, modelDraft, modelFocused);
         c.drawText(textRenderer, Text.literal("GROQ API KEY"), x, y + 117, 0xFFE2EDF4, false);
         String groqLabel = groqKeyDraft.isEmpty() ? (VectorConfig.groqApiKey.isBlank() ? "Вставь ключ Groq" : "Ключ Groq сохранён") : "•".repeat(Math.min(groqKeyDraft.length(), 38));
@@ -336,14 +336,14 @@ public final class VectorScreen extends Screen {
         drawButton(c, x, y + 215, 158, 27, "СОХРАНИТЬ КЛЮЧИ", accent);
         drawButton(c, x + 170, y + 215, 160, 27, VectorConfig.aiEnabled ? "ОТКЛЮЧИТЬ ИИ" : "ВКЛЮЧИТЬ ИИ", accent);
         drawButton(c, x, y + 252, 330, 25, "АВТОПЕРЕКЛЮЧЕНИЕ: " + (VectorConfig.aiAutoFallback ? "ВКЛ" : "ВЫКЛ"), accent);
-        c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
+        c.drawText(textRenderer, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "Локальный llama.cpp: " + LocalQwenRuntime.getStatus() : "Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
     }
 
     private void renderModules(DrawContext c, int x, int y, int accent) {
         moduleY = y;
         drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
         drawModule(c, "GROQ AI", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);
+        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);\n        drawModule(c, "LOCAL QWEN", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled ? LocalQwenRuntime.getStatus() : "НЕ АКТИВНА", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled, accent);
         drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
         drawModule(c, "MOD ADAPTERS", "ТРЕБУЮТ ИНТЕГРАЦИИ", false, accent);
     }
@@ -736,7 +736,7 @@ public final class VectorScreen extends Screen {
                 if (!VectorConfig.groqApiKey.isBlank() || !VectorConfig.geminiApiKey.isBlank()) VectorConfig.aiEnabled=true;
                 VectorConfig.save(); groqKeyDraft=geminiKeyDraft=""; keyFocused=groqKeyFocused=geminiKeyFocused=modelFocused=false; playUiSound(); return true;
             }
-            if (inside(mx, my, x + 170, y + 215, x + 330, y + 242)) { VectorConfig.aiEnabled=!VectorConfig.aiEnabled; VectorConfig.save(); playUiSound(); return true; }
+            if (inside(mx, my, x + 170, y + 215, x + 330, y + 242)) { VectorConfig.aiEnabled=!VectorConfig.aiEnabled; if (VectorConfig.aiProvider.equals("local")) VectorConfig.localAiEnabled=VectorConfig.aiEnabled; VectorConfig.save(); playUiSound(); return true; }
             if (inside(mx, my, x, y + 252, x + 330, y + 277)) { VectorConfig.aiAutoFallback=!VectorConfig.aiAutoFallback; VectorConfig.save(); playUiSound(); return true; }
             return true;
         }
