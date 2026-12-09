@@ -36,6 +36,11 @@ public final class VectorHud {
         visibleUntil = shownAt + 5000L;
     }
 
+    /** Prevents finalization from starting a second TTS pass after streamed speech began. */
+    public static void markSpeechStarted() {
+        speechStartedForRequest = true;
+    }
+
     public static void setStreamingResponse(String value) {
         response = value == null ? "" : value;
         visibleUntil = Long.MAX_VALUE;
