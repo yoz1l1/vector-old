@@ -439,15 +439,7 @@ public final class VoiceOutput {
             }
             long totalFrames = audio.getFrameLength();
             long playedFrames = 0L;
-            String[] words = spokenText.trim().split("\\s+");
-            int[] wordEnds = new int[words.length];
-            int cursor = 0;
-            for (int i = 0; i < words.length; i++) {
-                int found = spokenText.indexOf(words[i], cursor);
-                cursor = (found < 0 ? cursor : found) + words[i].length();
-                wordEnds[i] = cursor;
-            }
-            int lastWord = -1;
+            int lastShownChar = -1;
             byte[] buffer = new byte[8192];
             int read;
             while ((read = audio.read(buffer, 0, buffer.length)) != -1) {
@@ -456,13 +448,12 @@ public final class VoiceOutput {
                 }
                 line.write(buffer, 0, read);
                 playedFrames += read / Math.max(1, format.getFrameSize());
-                if (totalFrames > 0 && words.length > 0 && onProgress != null) {
-                    int targetChar = (int)(playedFrames / (double) totalFrames * spokenText.length());
-                    int word = 0;
-                    while (word + 1 < wordEnds.length && wordEnds[word + 1] <= targetChar) word++;
-                    if (word != lastWord) {
-                        lastWord = word;
-                        onProgress.accept(spokenText.substring(0, wordEnds[word]));
+                if (totalFrames > 0 && onProgress != null) {
+                    int targetChar = Math.min(spokenText.length(),
+                            (int)(playedFrames / (double) totalFrames * spokenText.length()));
+                    if (targetChar > lastShownChar) {
+                        lastShownChar = targetChar;
+                        onProgress.accept(spokenText.substring(0, targetChar));
                     }
                 }
             }
