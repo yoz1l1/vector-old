@@ -51,7 +51,7 @@ public final class VectorConfig {
     // Local Qwen runtime settings. The local backend remains disabled until its
     // runtime and model have been installed and verified.
     public static boolean localAiEnabled = false;
-    public static String localModelFile = "Qwen3-4B-Instruct-Q4_K_M.gguf";
+    public static String localModelFile = "Qwen3-4B-Q4_K_M.gguf";
     public static int localContextTokens = 4096;
     public static int localIdleUnloadMinutes = 3;
     public static boolean localAdaptiveMemory = true;
