@@ -1,11 +1,14 @@
 package dev.vector;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -15,6 +18,7 @@ import java.nio.file.Path;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Owns the local llama.cpp server process. The server is bound to loopback only;
@@ -103,34 +107,96 @@ public final class LocalQwenRuntime {
     }
 
     public static JsonObject chatCompletion(JsonObject request) throws Exception {
+        return chatCompletion(request, ignored -> {});
+    }
+
+    /**
+     * Sends a chat request and forwards streamed content deltas as they arrive.
+     * The returned object is normalized to the non-streaming OpenAI response shape
+     * so the existing action validator remains the only execution path.
+     */
+    public static JsonObject chatCompletion(JsonObject request, Consumer<String> onToken) throws Exception {
         synchronized (LOCK) {
             ensureStarted();
             activeRequests++;
             lastActivityMillis = System.currentTimeMillis();
             status = "Qwen генерирует ответ";
         }
+        HttpURLConnection connection = null;
         try {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
-            HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "/v1/chat/completions").openConnection();
+            connection = (HttpURLConnection) new URL(BASE_URL + "/v1/chat/completions").openConnection();
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(5000);
-            connection.setReadTimeout(600000); // CPU inference can exceed 3 minutes on large prompts.
+            connection.setReadTimeout(600000);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setFixedLengthStreamingMode(data.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(data); }
+
             int code = connection.getResponseCode();
-            InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            if (stream != null) try (InputStream input = stream) { input.transferTo(bytes); }
-            String raw = bytes.toString(StandardCharsets.UTF_8);
-            connection.disconnect();
             if (code < 200 || code >= 300) {
+                InputStream errorStream = connection.getErrorStream();
+                ByteArrayOutputStream errorBytes = new ByteArrayOutputStream();
+                if (errorStream != null) try (InputStream input = errorStream) { input.transferTo(errorBytes); }
+                String raw = errorBytes.toString(StandardCharsets.UTF_8);
                 throw new IOException("Локальная Qwen вернула HTTP " + code + ": "
                         + raw.substring(0, Math.min(raw.length(), 500)));
             }
-            return JsonParser.parseString(raw).getAsJsonObject();
+
+            boolean streaming = request.has("stream") && request.get("stream").getAsBoolean();
+            if (!streaming) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                try (InputStream input = connection.getInputStream()) { input.transferTo(bytes); }
+                String raw = bytes.toString(StandardCharsets.UTF_8);
+                return JsonParser.parseString(raw).getAsJsonObject();
+            }
+
+            StringBuilder generated = new StringBuilder();
+            String finishReason = "stop";
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.startsWith("data:")) continue;
+                    String payload = line.substring(5).trim();
+                    if (payload.isEmpty()) continue;
+                    if ("[DONE]".equals(payload)) break;
+                    JsonObject chunk;
+                    try { chunk = JsonParser.parseString(payload).getAsJsonObject(); }
+                    catch (Exception malformedChunk) { continue; }
+                    if (!chunk.has("choices") || !chunk.get("choices").isJsonArray()
+                            || chunk.getAsJsonArray("choices").isEmpty()) continue;
+                    JsonObject streamedChoice = chunk.getAsJsonArray("choices").get(0).getAsJsonObject();
+                    if (streamedChoice.has("delta") && streamedChoice.get("delta").isJsonObject()) {
+                        JsonObject delta = streamedChoice.getAsJsonObject("delta");
+                        if (delta.has("content") && delta.get("content").isJsonPrimitive()) {
+                            String token = delta.get("content").getAsString();
+                            if (!token.isEmpty()) {
+                                generated.append(token);
+                                if (onToken != null) onToken.accept(token);
+                            }
+                        }
+                    }
+                    if (streamedChoice.has("finish_reason")
+                            && !streamedChoice.get("finish_reason").isJsonNull()) {
+                        finishReason = streamedChoice.get("finish_reason").getAsString();
+                    }
+                }
+            }
+
+            JsonObject message = new JsonObject();
+            message.addProperty("content", generated.toString());
+            JsonObject choice = new JsonObject();
+            choice.add("message", message);
+            choice.addProperty("finish_reason", finishReason);
+            JsonArray choices = new JsonArray();
+            choices.add(choice);
+            JsonObject normalized = new JsonObject();
+            normalized.add("choices", choices);
+            return normalized;
         } finally {
+            if (connection != null) connection.disconnect();
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
                 lastActivityMillis = System.currentTimeMillis();
@@ -185,6 +251,9 @@ public final class LocalQwenRuntime {
 
             Files.createDirectories(dataDir.resolve("logs"));
             Path log = dataDir.resolve("logs").resolve("llama-server.log");
+            // Leave CPU capacity for Minecraft, audio, and the operating system.
+            // Cap inference threads to avoid saturating high-core-count machines.
+            int cpuThreads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 1));
             ProcessBuilder builder = new ProcessBuilder(
                     executable.toAbsolutePath().toString(),
                     "--model", model.toAbsolutePath().toString(),
@@ -192,8 +261,8 @@ public final class LocalQwenRuntime {
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
-                    "--threads", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors() - 1)),
-                    "--threads-batch", Integer.toString(Math.max(1, Runtime.getRuntime().availableProcessors())),
+                    "--threads", Integer.toString(cpuThreads),
+                    "--threads-batch", Integer.toString(cpuThreads),
                     "--batch-size", "256",
                     "--ubatch-size", "128",
                     "--n-gpu-layers", "0"
