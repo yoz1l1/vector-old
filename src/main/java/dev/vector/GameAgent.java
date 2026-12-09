@@ -91,7 +91,7 @@ public final class GameAgent {
             ItemStack stack = client.player.getInventory().getStack(i);
             if (stack.isEmpty()) continue;
             int screenSlot = findPlayerScreenSlot(client, i);
-            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, true);
+            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, isServerBag(stack));
         }
 
         if (client.player.currentScreenHandler != client.player.playerScreenHandler) {
@@ -104,7 +104,7 @@ public final class GameAgent {
                     if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, true);
                     continue;
                 }
-                if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, true);
+                if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, isServerBag(stack));
                 containerSlot++;
             }
             if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
