@@ -39,6 +39,8 @@ public final class LocalQwenRuntime {
 
     static {
         IDLE_MONITOR.scheduleAtFixedRate(LocalQwenRuntime::unloadIfIdle, 5, 5, TimeUnit.SECONDS);
+        // Fallback for abnormal Minecraft shutdowns where CLIENT_STOPPING is not delivered.
+        Runtime.getRuntime().addShutdownHook(new Thread(LocalQwenRuntime::shutdown, "VECTOR-Qwen-Shutdown"));
     }
 
     private LocalQwenRuntime() {}
@@ -82,6 +84,13 @@ public final class LocalQwenRuntime {
 
     private static void ensureStarted() throws Exception {
         synchronized (LOCK) {
+            if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vector")) {
+                throw new IOException("VECTOR не загружен; локальный ИИ запускать нельзя");
+            }
+            if (!VectorConfig.aiEnabled || !VectorConfig.localAiEnabled
+                    || !"local".equalsIgnoreCase(VectorConfig.aiProvider)) {
+                throw new IOException("Локальный ИИ VECTOR отключён в настройках");
+            }
             if (process != null && process.isAlive()) {
                 if (isHealthy()) {
                     status = "Qwen активна";
