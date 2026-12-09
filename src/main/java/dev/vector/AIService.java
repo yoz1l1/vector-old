@@ -97,9 +97,9 @@ public final class AIService {
         StringBuilder systemText = new StringBuilder(buildSystemPrompt());
         java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(prompt, 6);
         if (!memories.isEmpty()) {
-            systemText.append("\\n\\nРелевантные долговременные воспоминания (используй как контекст, не выдумывай факты):");
+            systemText.append("\n\nРелевантные долговременные воспоминания (используй как контекст, не выдумывай факты):");
             for (JsonObject memory : memories) {
-                if (memory.has("content")) systemText.append("\\n- ").append(limitText(memory.get("content").getAsString(), 400));
+                if (memory.has("content")) systemText.append("\n- ").append(limitText(memory.get("content").getAsString(), 400));
             }
         }
         system.addProperty("content", systemText.toString());
