@@ -46,8 +46,8 @@ public final class LocalQwenRuntime {
     public static String getStatus() { return status; }
 
     public static JsonObject chatCompletion(JsonObject request) throws Exception {
-        ensureStarted();
         synchronized (LOCK) {
+            ensureStarted();
             activeRequests++;
             lastActivityMillis = System.currentTimeMillis();
         }
