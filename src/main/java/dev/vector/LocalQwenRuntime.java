@@ -36,7 +36,7 @@ public final class LocalQwenRuntime {
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
     private static volatile String status = "Qwen не загружена";
-    // Keep mmap-backed server warm; Windows may reclaim clean mapped pages while idle.
+    // Keep the local server warm briefly so repeated requests avoid another model load.
     private static final long MIN_MAPPED_WARM_MINUTES = 15L;
 
     static {
@@ -54,7 +54,7 @@ public final class LocalQwenRuntime {
                 ? "Сервер использует режим загрузки по умолчанию; mlock не включён" : "Режим загрузки по умолчанию";
     }
     public static String getMappedMemoryInfo() {
-        return "Веса читаются с SSD страницами; Windows может вытеснять неиспользуемые страницы из RAM.";
+        return "Используются стандартные параметры загрузки llama.cpp; фактическое потребление RAM зависит от системы и модели.";
     }
     public static String getModelFileStatus() {
         try {
@@ -129,7 +129,7 @@ public final class LocalQwenRuntime {
             }
             if (process != null && process.isAlive()) {
                 if (isHealthy()) {
-                    status = activeRequests > 0 ? "Qwen генерирует ответ" : "Qwen готова (mmap)";
+                    status = activeRequests > 0 ? "Qwen генерирует ответ" : "Qwen готова";
                     return;
                 }
                 stopProcess();
