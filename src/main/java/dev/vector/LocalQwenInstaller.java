@@ -41,6 +41,11 @@ public final class LocalQwenInstaller {
 
     public static String getStatus() { return status; }
     public static boolean isRunning() { return RUNNING.get(); }
+    public static boolean isInstalled() {
+        Path dataDir = FabricLoader.getInstance().getGameDir().resolve("vector-data");
+        return Files.isRegularFile(dataDir.resolve("runtime").resolve("llama-server.exe"))
+                && isVerifiedModel(dataDir.resolve("models").resolve(MODEL_FILE));
+    }
 
     public static boolean startInstall() {
         if (!RUNNING.compareAndSet(false, true)) return false;
