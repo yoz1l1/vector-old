@@ -67,12 +67,14 @@ public final class LocalQwenRuntime {
         } catch (Exception ignored) { return "Размер GGUF: недоступен"; }
     }
     public static long getUnloadAfterMinutes() {
-        return Math.max(MIN_MAPPED_WARM_MINUTES, VectorConfig.localIdleUnloadMinutes);
+        return VectorConfig.localAdaptiveMemory
+                ? Math.max(MIN_MAPPED_WARM_MINUTES, VectorConfig.localIdleUnloadMinutes) : 0L;
     }
     public static String getIdleStatus() {
         Process current = process;
         if (current == null || !current.isAlive()) return "Сервер остановлен";
         if (activeRequests > 0) return "Выполняется запрос";
+        if (!VectorConfig.localAdaptiveMemory) return "Автовыгрузка отключена";
         long elapsed = Math.max(0L, System.currentTimeMillis() - lastActivityMillis);
         long remaining = Math.max(0L, TimeUnit.MINUTES.toMillis(getUnloadAfterMinutes()) - elapsed);
         return String.format(java.util.Locale.ROOT, "До полной выгрузки: %02d:%02d",
