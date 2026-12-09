@@ -114,7 +114,7 @@ public final class GameAgent {
         if (!value.contains("инвентар")) return false;
         String[] actionTerms = {"полож", "перелож", "перемест", "перенес", "достань", "вытащи",
                 "возьми", "убери", "сложи", "сортир", "экип", "надень", "выброс",
-                "в руку", "самый", "дорог", "гос", "цен", "шалкер", "сумк", "сундук", "контейнер"};
+                "в руку", "самый", "дорог", "гос", "цен", "свобод", "мест", "шалкер", "сумк", "сундук", "контейнер"};
         for (String term : actionTerms) if (value.contains(term)) return false;
         return value.contains("что") || value.contains("какие") || value.contains("покажи")
                 || value.contains("перечисли") || value.contains("сколько");
@@ -142,7 +142,7 @@ public final class GameAgent {
                 remaining++;
             }
         }
-        if (stacks == 0) return "Инвентарь пуст. По крайней мере, в этот раз всё под контролем.";
+        if (stacks == 0) return "Инвентарь пуст.";
         if (remaining > 0) out.append(" и ещё ").append(remaining).append(" стеков");
         out.append(". Всего ").append(totalItems).append(" предметов в ").append(stacks).append(" занятых слотах.");
         return out.toString();
