@@ -91,9 +91,10 @@ public final class LocalQwenInstaller {
         }
 
         if (!isVerifiedModel(model)) {
-            long baseline = directorySize(dataDir);
             Path temp = modelsDir.resolve(MODEL_FILE + ".part");
             Files.deleteIfExists(temp);
+            Files.deleteIfExists(model);
+            long baseline = directorySize(dataDir);
             status = "Загрузка Qwen: 0%";
             try {
                 download(MODEL_URL, temp, MODEL_MAX_BYTES, baseline, dataDir,
