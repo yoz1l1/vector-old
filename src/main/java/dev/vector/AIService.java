@@ -90,6 +90,12 @@ public final class AIService {
         body.addProperty("temperature", 0.4);
         body.addProperty("max_tokens", 192);
         body.addProperty("stream", false);
+        // Qwen3 can spend the completion budget in its reasoning channel.
+        // VECTOR needs compact JSON, so disable template thinking for this request.
+        JsonObject templateOptions = new JsonObject();
+        templateOptions.addProperty("enable_thinking", false);
+        body.add("chat_template_kwargs", templateOptions);
+        body.addProperty("reasoning_effort", "none");
 
         JsonArray messages = new JsonArray();
         JsonObject system = new JsonObject();
@@ -120,8 +126,20 @@ public final class AIService {
         body.add("response_format", format);
 
         JsonObject response = LocalQwenRuntime.chatCompletion(body);
-        return response.getAsJsonArray("choices").get(0).getAsJsonObject()
-                .getAsJsonObject("message").get("content").getAsString();
+        JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
+        JsonObject message = choice.getAsJsonObject("message");
+        String content = message.has("content") && !message.get("content").isJsonNull()
+                ? message.get("content").getAsString() : "";
+        if (content.isBlank()) {
+            String finish = choice.has("finish_reason") ? choice.get("finish_reason").getAsString() : "unknown";
+            boolean reasoningOnly = message.has("reasoning_content")
+                    && !message.get("reasoning_content").isJsonNull()
+                    && !message.get("reasoning_content").getAsString().isBlank();
+            String detail = reasoningOnly ? " Модель вернула только reasoning_content." : "";
+            throw new java.io.IOException("Qwen не вернула финальный текст (finish_reason=" + finish + ")."
+                    + detail + " Проверь настройки локальной модели и runtime llama.cpp.");
+        }
+        return content;
     }
 
     private static void addMessage(JsonArray messages, String role, String content) {
