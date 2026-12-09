@@ -124,7 +124,7 @@ public final class AIService {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", deepMode ? 0.25 : 0.2);
-        body.addProperty("max_tokens", deepMode ? 384 : 160);
+        body.addProperty("max_tokens", deepMode ? 256 : 96);
         body.addProperty("stream", true);
         // Keep Qwen3's hidden reasoning disabled: the extended mode uses a larger
         // answer budget and explicit planning instructions without exposing chain-of-thought.
@@ -144,13 +144,13 @@ public final class AIService {
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
                 + "\n\n" + basePrompt;
         if (deepMode) {
-            systemText += "\n\nРЕЖИМ ПЛАНИРОВАНИЯ: запрос составной или требует анализа. Проверь исходные условия, "
-                    + "составь краткий внутренний план, учти зависимости между шагами и верни только итоговый JSON. "
-                    + "Не раскрывай внутренние рассуждения. Если данных недостаточно, задай один конкретный вопрос. "
-                    + "Не превышай необходимые действия и не выдумывай результаты.";
+            systemText += "\n\nРЕЖИМ СОСТАВНОЙ ЗАДАЧИ: проверь только необходимые условия и зависимости. "
+                    + "Не генерируй длинные рассуждения и не раскрывай внутренний ход мыслей. "
+                    + "Верни краткий исполнимый JSON-план либо один уточняющий вопрос. "
+                    + "Не выдумывай результаты и не добавляй необязательные шаги.";
         } else {
-            systemText += "\n\nБЫСТРЫЙ РЕЖИМ: отвечай сразу, без подробного анализа; для обычного вопроса достаточно "
-                    + "одного-двух коротких предложений. Для разрешённого простого действия верни компактный JSON.";
+            systemText += "\n\nБЫСТРЫЙ РЕЖИМ: отвечай немедленно, без анализа вариантов. "
+                    + "Обычный ответ — одна короткая фраза. Для разрешённого простого действия верни компактный JSON.";
         }
         system.addProperty("content", systemText);
         messages.add(system);
@@ -187,11 +187,14 @@ public final class AIService {
 
     private static boolean isComplexLocalRequest(String prompt) {
         String value = prompt == null ? "" : prompt.toLowerCase(java.util.Locale.ROOT);
+        // Only explicit multi-step/planning requests use the slower budget.
+        // Words such as "почему", "объясни" or "сравни" alone are not enough:
+        // they often occur in ordinary conversation.
         String[] indicators = {
-                "составь план", "подготовь", "проанализируй", "сравни", "оптимизируй",
-                "по порядку", "несколько шагов", "чего не хватает", "найди различия",
-                "рассчитай", "разбери", "распредели", "отсортируй", "объясни подробно",
-                "почему", "стратег", "последовательно", "все предметы", "все ресурсы"
+                "составь план", "подготовь по шагам", "выполни последовательно",
+                "сделай несколько действий", "несколько этапов", "спланируй",
+                "разбей на шаги", "сначала проверь", "после этого перемести",
+                "подготовь инвентарь", "организуй инвентарь", "распредели все ресурсы"
         };
         for (String indicator : indicators) if (value.contains(indicator)) return true;
         return false;
