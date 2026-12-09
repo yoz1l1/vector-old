@@ -178,9 +178,15 @@ public final class LocalQwenRuntime {
     }
 
     private static void unloadIfIdle() {
-        if (!VectorConfig.localAiEnabled || !VectorConfig.localAdaptiveMemory) return;
         synchronized (LOCK) {
             if (process == null || !process.isAlive() || activeRequests > 0) return;
+            if (!VectorConfig.aiEnabled || !VectorConfig.localAiEnabled
+                    || !"local".equalsIgnoreCase(VectorConfig.aiProvider)) {
+                stopProcess();
+                status = "Qwen остановлена: локальный ИИ отключён";
+                return;
+            }
+            if (!VectorConfig.localAdaptiveMemory) return;
             long idleMillis = Math.max(1, VectorConfig.localIdleUnloadMinutes) * 60_000L;
             if (System.currentTimeMillis() - lastActivityMillis >= idleMillis) {
                 stopProcess();
