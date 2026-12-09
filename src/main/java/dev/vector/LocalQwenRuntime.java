@@ -98,10 +98,11 @@ public final class LocalQwenRuntime {
             String executableName = os.contains("win") ? "llama-server.exe" : "llama-server";
             Path executable = runtimeDir.resolve(executableName);
             if (!Files.isRegularFile(executable) && Files.isDirectory(runtimeDir)) {
+                Path fallbackExecutable = executable;
                 try (var paths = Files.walk(runtimeDir)) {
                     executable = paths.filter(path -> Files.isRegularFile(path)
                             && path.getFileName().toString().equalsIgnoreCase(executableName))
-                            .findFirst().orElse(executable);
+                            .findFirst().orElse(fallbackExecutable);
                 }
             }
 
