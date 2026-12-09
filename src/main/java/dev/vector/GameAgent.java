@@ -63,12 +63,13 @@ public final class GameAgent {
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         java.util.concurrent.atomic.AtomicReference<VoiceOutput.StreamingSession> speechSession =
                 new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean speechStarted = new java.util.concurrent.atomic.AtomicBoolean();
         AIService.ask(context,
                 partial -> MinecraftClient.getInstance().execute(() -> {
                     if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(partial);
                 }),
                 partial -> {
-                    if (!VectorConfig.ttsEnabled || partial == null || partial.isBlank()) return;
+                    if (!VectorConfig.ttsEnabled || partial == null) return;
                     VoiceOutput.StreamingSession session = speechSession.get();
                     if (session == null) {
                         VoiceOutput.StreamingSession created = VoiceOutput.startStreaming();
@@ -77,10 +78,13 @@ public final class GameAgent {
                             session = speechSession.get();
                         } else {
                             session = created;
-                            MinecraftClient.getInstance().execute(VectorHud::markSpeechStarted);
                         }
                     }
-                    session.append(partial);
+                    if (!partial.isBlank()) {
+                        if (speechStarted.compareAndSet(false, true))
+                            MinecraftClient.getInstance().execute(VectorHud::markSpeechStarted);
+                        session.append(partial);
+                    }
                 },
                 answer -> MinecraftClient.getInstance().execute(() -> {
                     VoiceOutput.StreamingSession session = speechSession.get();
