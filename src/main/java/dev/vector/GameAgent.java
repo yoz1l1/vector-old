@@ -44,7 +44,7 @@ public final class GameAgent {
         if (isSimpleInventoryOverviewRequest(request)) {
             String overview = buildInventoryOverview(client);
             waiting = false;
-            VectorMemoryStore.recordTurn(request, overview);
+            recordTurnAsync(request, overview);
             VectorHud.setResponse(overview);
             return;
         }
@@ -93,7 +93,7 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank()) VectorMemoryStore.recordTurn(request, savedReply);
+                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -106,6 +106,12 @@ public final class GameAgent {
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
                 }));
+    }
+
+    private static void recordTurnAsync(String request, String reply) {
+        Thread worker = new Thread(() -> VectorMemoryStore.recordTurn(request, reply), "VECTOR-Memory-Write");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private static boolean isSimpleInventoryOverviewRequest(String request) {
