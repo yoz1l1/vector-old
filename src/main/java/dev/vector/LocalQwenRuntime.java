@@ -58,7 +58,7 @@ public final class LocalQwenRuntime {
             HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "/v1/chat/completions").openConnection();
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(5000);
-            connection.setReadTimeout(180000);
+            connection.setReadTimeout(600000); // CPU inference can exceed 3 minutes on large prompts.
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setFixedLengthStreamingMode(data.length);
@@ -134,6 +134,7 @@ public final class LocalQwenRuntime {
                     "--ctx-size", Integer.toString(VectorConfig.localContextTokens),
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
+                    "--parallel", "1",
                     "--n-gpu-layers", "0"
             );
             builder.directory(dataDir.toFile());
