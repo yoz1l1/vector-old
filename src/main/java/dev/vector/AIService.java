@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 /** Sends recognized text (never microphone audio) to the configured AI providers. */
 public final class AIService {
     private static final String SYSTEM_PROMPT =
-            "Ты V.E.C.T.O.R. — персональный голосовой ИИ-помощник Minecraft в стиле сдержанного, компетентного и остроумного бортового ИИ: спокойный, уверенный, наблюдательный, с лёгкой иронией, без навязчивого пафоса. Отвечай естественно, по-русски, живо и по делу. " +
+            "Ты V.E.C.T.O.R. — персональный голосовой ИИ-помощник Minecraft в стиле сдержанного, компетентного и остроумного бортового ИИ: спокойный, уверенный, наблюдательный, с лёгкой иронией, без навязчивого пафоса. Отвечай естественно, по-русски, живо и по делу. Соблюдай умеренную краткость: обычный ответ — 1–3 коротких предложения; приветствие или простая реакция — одно короткое предложение; не пересказывай инструкции и историю без необходимости. Подробно объясняй только когда пользователь прямо просит объяснение, план или разбор. Для действий сообщай только необходимое. " +
             "ВСЕГДА возвращай ровно один JSON-объект с полями mode и message. Никогда не возвращай пустой ответ. " +
             "Обычный вопрос, приветствие, просьба объяснить или поболтать: mode=chat, message=твой обычный текст, actions=[] или без actions. " +
             "Пример: {\"mode\":\"chat\",\"message\":\"Привет! Слушаю тебя.\"}. " +
@@ -88,7 +88,7 @@ public final class AIService {
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", 0.4);
-        body.addProperty("max_tokens", 512);
+        body.addProperty("max_tokens", 192);
         body.addProperty("stream", false);
 
         JsonArray messages = new JsonArray();
@@ -196,6 +196,7 @@ public final class AIService {
         JsonObject generationConfig = new JsonObject();
         generationConfig.addProperty("responseMimeType", "application/json");
         generationConfig.addProperty("temperature", 0.4);
+        generationConfig.addProperty("maxOutputTokens", 192);
         body.add("generationConfig", generationConfig);
         JsonObject response = postJson("https://generativelanguage.googleapis.com/v1beta/models/"
                 + model + ":generateContent?key=" + encodedKey, body, null);
