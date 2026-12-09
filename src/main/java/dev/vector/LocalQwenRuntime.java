@@ -36,6 +36,8 @@ public final class LocalQwenRuntime {
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
     private static volatile String status = "Qwen не загружена";
+    // Keep mmap-backed server warm; Windows may reclaim clean mapped pages while idle.
+    private static final long MIN_MAPPED_WARM_MINUTES = 15L;
 
     static {
         IDLE_MONITOR.scheduleAtFixedRate(LocalQwenRuntime::unloadIfIdle, 5, 5, TimeUnit.SECONDS);
@@ -47,11 +49,42 @@ public final class LocalQwenRuntime {
 
     public static String getStatus() { return status; }
 
+    public static String getMemoryModeStatus() {
+        return process != null && process.isAlive()
+                ? "mmap включён; mlock не используется" : "mmap будет включён при запуске";
+    }
+    public static String getMappedMemoryInfo() {
+        return "Веса читаются с SSD страницами; Windows может вытеснять неиспользуемые страницы из RAM.";
+    }
+    public static String getModelFileStatus() {
+        try {
+            Path model = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir()
+                    .resolve("vector-data").resolve("models")
+                    .resolve(Path.of(VectorConfig.localModelFile).getFileName());
+            if (!Files.isRegularFile(model)) return "Файл GGUF: не найден";
+            double gb = Files.size(model) / (1024.0 * 1024.0 * 1024.0);
+            return String.format(java.util.Locale.ROOT, "%.2f ГБ на диске (не равно RAM)", gb);
+        } catch (Exception ignored) { return "Размер GGUF: недоступен"; }
+    }
+    public static long getUnloadAfterMinutes() {
+        return Math.max(MIN_MAPPED_WARM_MINUTES, VectorConfig.localIdleUnloadMinutes);
+    }
+    public static String getIdleStatus() {
+        Process current = process;
+        if (current == null || !current.isAlive()) return "Сервер остановлен";
+        if (activeRequests > 0) return "Выполняется запрос";
+        long elapsed = Math.max(0L, System.currentTimeMillis() - lastActivityMillis);
+        long remaining = Math.max(0L, TimeUnit.MINUTES.toMillis(getUnloadAfterMinutes()) - elapsed);
+        return String.format(java.util.Locale.ROOT, "До полной выгрузки: %02d:%02d",
+                TimeUnit.MILLISECONDS.toMinutes(remaining), TimeUnit.MILLISECONDS.toSeconds(remaining) % 60L);
+    }
+
     public static JsonObject chatCompletion(JsonObject request) throws Exception {
         synchronized (LOCK) {
             ensureStarted();
             activeRequests++;
             lastActivityMillis = System.currentTimeMillis();
+            status = "Qwen генерирует ответ";
         }
         try {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
@@ -78,6 +111,7 @@ public final class LocalQwenRuntime {
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
                 lastActivityMillis = System.currentTimeMillis();
+                if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова (mmap)";
             }
         }
     }
@@ -93,7 +127,7 @@ public final class LocalQwenRuntime {
             }
             if (process != null && process.isAlive()) {
                 if (isHealthy()) {
-                    status = "Qwen активна";
+                    status = activeRequests > 0 ? "Qwen генерирует ответ" : "Qwen готова (mmap)";
                     return;
                 }
                 stopProcess();
@@ -135,6 +169,7 @@ public final class LocalQwenRuntime {
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
+                    "--mmap",
                     "--n-gpu-layers", "0"
             );
             builder.directory(dataDir.toFile());
@@ -154,7 +189,7 @@ public final class LocalQwenRuntime {
                             + ". Подробности: " + log);
                 }
                 if (isHealthy()) {
-                    status = "Qwen активна";
+                    status = "Qwen готова (mmap)";
                     return;
                 }
                 Thread.sleep(500L);
@@ -188,10 +223,10 @@ public final class LocalQwenRuntime {
                 return;
             }
             if (!VectorConfig.localAdaptiveMemory) return;
-            long idleMillis = Math.max(1, VectorConfig.localIdleUnloadMinutes) * 60_000L;
+            long idleMillis = TimeUnit.MINUTES.toMillis(getUnloadAfterMinutes());
             if (System.currentTimeMillis() - lastActivityMillis >= idleMillis) {
                 stopProcess();
-                status = "Qwen выгружена после бездействия";
+                status = "Qwen выгружена после длительного бездействия";
             }
         }
     }
