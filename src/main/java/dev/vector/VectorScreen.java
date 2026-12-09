@@ -186,7 +186,7 @@ public final class VectorScreen extends Screen {
                 VectorClient.isPromptRecording() ? "ОСТАНОВИТЬ ЗАПИСЬ" : "МИКРОФОН · ДИКТОВКА", accent);
         drawButton(c, x + 182, boxY + 244, 150, 29, "СОХРАНИТЬ", accent);
         drawButton(c, x + 344, boxY + 244, 150, 29, "ОЧИСТИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("До 12 000 символов · Ctrl+V — вставить. Инструкции не снимают системные запреты."), x, boxY + 284, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal("До 4 000 символов · Ctrl+V — вставить. Инструкции не снимают системные запреты."), x, boxY + 284, 0xFF91A9B8, false);
     }
 
     private void renderOverview(DrawContext c, int x, int y, int accent) {
@@ -713,7 +713,7 @@ public final class VectorScreen extends Screen {
                 VectorClient.togglePromptDictation(text -> {
                     if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
                     promptDraft += text;
-                    if (promptDraft.length() > 12000) promptDraft = promptDraft.substring(promptDraft.length() - 12000);
+                    if (promptDraft.length() > 4000) promptDraft = promptDraft.substring(promptDraft.length() - 12000);
                     VectorConfig.customPrompt = promptDraft;
                     VectorConfig.save();
                 });
@@ -885,7 +885,7 @@ public final class VectorScreen extends Screen {
     }
 
     @Override public boolean charTyped(char chr, int modifiers) {
-        if (tab == Tab.PROMPT && promptFocused && !Character.isISOControl(chr) && promptDraft.length() < 12000) {
+        if (tab == Tab.PROMPT && promptFocused && !Character.isISOControl(chr) && promptDraft.length() < 4000) {
             promptDraft += chr;
             return true;
         }
@@ -907,7 +907,7 @@ public final class VectorScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) { promptFocused = false; return true; }
             if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_V && client != null) {
                 String clip = client.keyboard.getClipboard();
-                if (clip != null) { int left = 12000 - promptDraft.length(); if (left > 0) promptDraft += clip.substring(0, Math.min(left, clip.length())); }
+                if (clip != null) { int left = 4000 - promptDraft.length(); if (left > 0) promptDraft += clip.substring(0, Math.min(left, clip.length())); }
                 return true;
             }
             if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_A) { promptDraft = ""; return true; }
