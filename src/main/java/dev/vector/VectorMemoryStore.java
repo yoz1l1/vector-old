@@ -129,8 +129,10 @@ public final class VectorMemoryStore {
         }
         matches.sort(Comparator
                 .comparingInt((JsonObject item) -> item.has("_matchScore") ? item.get("_matchScore").getAsInt() : 0).reversed()
-                .thenComparingInt(item -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed()
-                .thenComparingLong(item -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed());
+                .thenComparing(Comparator.comparingInt(
+                        (JsonObject item) -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed())
+                .thenComparing(Comparator.comparingLong(
+                        (JsonObject item) -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed()));
         if (matches.size() > limit) return new ArrayList<>(matches.subList(0, limit));
         return matches;
     }
