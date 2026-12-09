@@ -20,12 +20,14 @@ public final class VectorHud {
     private static volatile long shownAt;
     private static volatile String providerNotice = "";
     private static volatile long responseToken;
+    private static volatile boolean speechStartedForRequest;
     private static float scrollPosition;
 
     private VectorHud() {}
 
     public static void setRequest(String value) {
         responseToken++;
+        speechStartedForRequest = false;
         scrollPosition = 0f;
         request = value == null ? "" : value;
         response = "";
@@ -42,17 +44,18 @@ public final class VectorHud {
     public static void setResponse(String value) {
         boolean errorReply = value != null && (value.startsWith("Ошибка")
                 || value.startsWith("Не удалось") || value.startsWith("Нейросеть"));
-        // Keep already-streamed text visible while Piper prepares the audio.
-        response = VectorConfig.ttsEnabled && !errorReply && !response.isBlank()
-                ? response : (value == null ? "" : value);
+        // The streamed text is already visible. Finalization must not replace it
+        // with a second unprefixed variant or start speech more than once.
+        if (value != null && !value.isBlank() && (response.isBlank() || errorReply)) response = value;
         if (shownAt == 0L) shownAt = System.currentTimeMillis();
         long token = ++responseToken;
         boolean processing = value != null && value.startsWith("Анализирую");
         visibleUntil = (VectorConfig.ttsEnabled || processing)
                 ? Long.MAX_VALUE : System.currentTimeMillis() + 3000L;
         if (value != null && !value.isBlank() && !processing) {
-            if (VectorConfig.voiceSounds) playVoiceSound();
-            if (VectorConfig.ttsEnabled) {
+            if (VectorConfig.voiceSounds && !speechStartedForRequest) playVoiceSound();
+            if (VectorConfig.ttsEnabled && !speechStartedForRequest) {
+                speechStartedForRequest = true;
                 VoiceOutput.speak(value, () -> {
                     if (responseToken == token) {
                         // Keep the finished dialogue visible briefly, then let
