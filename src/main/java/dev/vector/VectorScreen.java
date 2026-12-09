@@ -166,7 +166,7 @@ public final class VectorScreen extends Screen {
 
     private void renderPrompt(DrawContext c, int x, int y, int accent) {
         c.drawText(textRenderer, Text.literal("ПОВЕДЕНИЕ И ПРАВИЛА VECTOR"), x, y, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Добавь свои инструкции. Они будут передаваться модели вместе с базовыми правилами."), x, y + 17, 0xFFB8CCD9, false);
+        c.drawText(textRenderer, Text.literal("Настрой стиль и сценарии действий. Код мода всё равно проверяет каждую команду."), x, y + 17, 0xFFB8CCD9, false);
         int boxY = y + 42;
         drawRounded(c, x, boxY, 520, 232, 10, 0xAA0A151F);
         drawRounded(c, x + 1, boxY + 1, 518, 230, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
@@ -186,7 +186,7 @@ public final class VectorScreen extends Screen {
                 VectorClient.isPromptRecording() ? "ОСТАНОВИТЬ ЗАПИСЬ" : "МИКРОФОН · ДИКТОВКА", accent);
         drawButton(c, x + 182, boxY + 244, 150, 29, "СОХРАНИТЬ", accent);
         drawButton(c, x + 344, boxY + 244, 150, 29, "ОЧИСТИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("Голос распознаётся локально через Vosk. Ctrl+V — вставить текст."), x, boxY + 284, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal("До 12 000 символов · Ctrl+V — вставить. Инструкции не снимают системные запреты."), x, boxY + 284, 0xFF91A9B8, false);
     }
 
     private void renderOverview(DrawContext c, int x, int y, int accent) {

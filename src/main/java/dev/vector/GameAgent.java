@@ -40,7 +40,6 @@ public final class GameAgent {
         }
         waiting = true;
         VectorHud.setRequest(request);
-        VectorHud.setResponse("Анализирую запрос и инвентарь...");
         if (isSimpleInventoryOverviewRequest(request)) {
             String overview = buildInventoryOverview(client);
             waiting = false;
@@ -56,6 +55,9 @@ public final class GameAgent {
             context += "\n\n" + inventorySnapshot(client, request)
                     + "\nДля перемещения внутри личного инвентаря используй move_stack с screen_slot из снимка. "
                     + "Для быстрого переноса между личным инвентарём и уже открытым контейнером используй quick_move. "
+                    + "Чтобы взять найденный предмет в основную руку, используй swap_to_hand с slot, равным его player_slot. "
+                    + "Если предмет уже находится в хотбаре, можно использовать select_slot с его индексом 0..8. "
+                    + "Не отвечай инструкцией для игрока, если запрос можно выполнить разрешённым действием. "
                     + "Не выдумывай индексы слотов.";
         }
         if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
@@ -65,9 +67,12 @@ public final class GameAgent {
                 new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicBoolean speechStarted = new java.util.concurrent.atomic.AtomicBoolean();
         AIService.ask(context,
-                partial -> MinecraftClient.getInstance().execute(() -> {
-                    if (partial != null && !partial.isBlank()) VectorHud.setStreamingResponse(partial);
-                }),
+                partial -> {
+                    // With TTS enabled, the HUD is driven by actual audio playback progress.
+                    // Without TTS, keep the normal live text stream.
+                    if (!VectorConfig.ttsEnabled && partial != null && !partial.isBlank())
+                        MinecraftClient.getInstance().execute(() -> VectorHud.setStreamingResponse(partial));
+                },
                 partial -> {
                     if (!VectorConfig.ttsEnabled || partial == null) return;
                     VoiceOutput.StreamingSession session = speechSession.get();

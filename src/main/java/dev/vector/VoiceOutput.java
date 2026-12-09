@@ -175,16 +175,18 @@ public final class VoiceOutput {
             Thread playback = new Thread(() -> {
                 boolean completed = false;
                 try {
+                    StringBuilder spoken = new StringBuilder();
                     while (generation == GENERATION.get()) {
                         AudioChunk chunk = audioQueue.take();
                         if (chunk.end()) {
                             completed = true;
                             break;
                         }
-                        // The HUD already displays Qwen's live text stream. Repainting it from
-                        // playback progress caused the answer to appear a second time.
+                        String prefix = spoken.toString();
                         playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
-                                generation, chunk.phrase(), null);
+                                generation, chunk.phrase(),
+                                progress -> VectorHud.setStreamingResponse(prefix + progress));
+                        spoken.append(chunk.phrase()).append(" ");
                     }
                     if (generation == GENERATION.get()) {
                         if (!synthesisFailed) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";

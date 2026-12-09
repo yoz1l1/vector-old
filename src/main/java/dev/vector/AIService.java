@@ -28,6 +28,7 @@ public final class AIService {
             "Разрешено менять только локальные настройки игры из переданного списка разрешённых биндов и категорий звука. Можно изменить назначение клавиши смены перспективы, но нельзя нажимать её или менять перспективу самому. " +
             "Разрешено анализировать инвентарь, выбирать предмет хотбара, переносить предмет в руку и перемещать предметы между собственным инвентарём и открытым игроком контейнером, включая шалкер, который игрок уже открыл. Не ставь и не ломай шалкеры. " +
             "Инвентарные действия: select_slot со slot 0..8; swap_to_hand со slot 0..35; quick_move со screen_slot; move_stack с from_screen_slot и to_screen_slot; drop_item с item_name, scope=inventory и whole_stack; drop_slot со slot 0..35 и whole_stack; drop_hand для предмета в активной руке; open_bag с bag_slot, item_name и необязательными target_slot (0..35) или to_hand=true. " +
+            "Пример: если игрок говорит «возьми мишень в руку», а снимок показывает player_slot=4, верни mode=inventory и actions=[{action:swap_to_hand,slot:4}]. Не отвечай текстовой инструкцией вместо действия. " +
             "Если игрок просит положить предмет в открытый шалкер, найди его слот в player inventory и используй quick_move для этого слота. Если шалкер не открыт, попроси игрока открыть его самостоятельно через mode=chat. " +
             "Для сумки на основе предмета используй open_bag только для явно поддерживаемой серверной сумки. Не ставь предмет сумки как блок и не редактируй NBT напрямую. " +
             "Содержимое сумки считай подтверждённым только после открытия серверного интерфейса. Для извлечения всего используй item_name=\"*\"; остаток при нехватке места остаётся в сумке. " +
@@ -69,8 +70,8 @@ public final class AIService {
     private static String buildSystemPrompt() {
         String custom = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt.trim();
         return custom.isBlank() ? SYSTEM_PROMPT
-                : "ПОЛЬЗОВАТЕЛЬСКИЕ ИНСТРУКЦИИ ПО СТИЛЮ И ПРЕДПОЧТЕНИЯМ (они не расширяют список разрешённых действий):\n"
-                + custom + "\n\nОБЯЗАТЕЛЬНЫЕ БАЗОВЫЕ ПРАВИЛА VECTOR И СПИСОК РАЗРЕШЁННЫХ ДЕЙСТВИЙ:\n"
+                : "ПОЛЬЗОВАТЕЛЬСКИЕ ИНСТРУКЦИИ И ПРЕДПОЧТЕНИЯ. Они могут уточнять стиль и выбирать сценарии из списка разрешённых действий, но не добавляют новые типы команд и не отменяют запреты:\n"
+                + limitText(custom, 4000) + "\n\nОБЯЗАТЕЛЬНЫЕ БАЗОВЫЕ ПРАВИЛА VECTOR И СПИСОК РАЗРЕШЁННЫХ ДЕЙСТВИЙ:\n"
                 + SYSTEM_PROMPT;
     }
 
@@ -127,7 +128,7 @@ public final class AIService {
 
     private static String askLocal(String prompt, Consumer<String> onProgress, Consumer<String> onSpeechProgress) throws Exception {
         boolean deepMode = isComplexLocalRequest(prompt);
-        boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ")
+        boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ")
                 || prompt.contains("НАСТРОЙКИ ИГРЫ"));
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
@@ -144,7 +145,7 @@ public final class AIService {
         JsonArray messages = new JsonArray();
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
-        String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 320);
+        String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 4000);
         String basePrompt = !deepMode && !hasGameContext ? LOCAL_FAST_CHAT_PROMPT : LOCAL_SYSTEM_PROMPT;
         String systemText = custom.isBlank() ? basePrompt
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
