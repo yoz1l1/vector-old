@@ -44,9 +44,14 @@ public final class LocalQwenInstaller {
     public static boolean isRunning() { return RUNNING.get(); }
     public static boolean isInstalled() {
         Path dataDir = FabricLoader.getInstance().getGameDir().resolve("vector-data");
+        Path model = dataDir.resolve("models").resolve(MODEL_FILE);
+        Path marker = dataDir.resolve(".qwen-installed");
         try {
-            return findExecutable(dataDir.resolve("runtime"), "llama-server.exe") != null
-                    && isVerifiedModel(dataDir.resolve("models").resolve(MODEL_FILE));
+            if (!Files.isRegularFile(marker) || !Files.isRegularFile(model)
+                    || Files.size(model) < 2_000_000_000L) return false;
+            String expected = MODEL_SHA256 + "\n" + RUNTIME_SHA256;
+            if (!Files.readString(marker).equals(expected)) return false;
+            return findExecutable(dataDir.resolve("runtime"), "llama-server.exe") != null;
         } catch (IOException ignored) {
             return false;
         }
@@ -77,6 +82,8 @@ public final class LocalQwenInstaller {
         Path model = modelsDir.resolve(MODEL_FILE);
         Files.createDirectories(dataDir);
         Files.createDirectories(modelsDir);
+        Path installMarker = dataDir.resolve(".qwen-installed");
+        Files.deleteIfExists(installMarker);
 
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
@@ -109,6 +116,7 @@ public final class LocalQwenInstaller {
         }
 
         if (!isVerifiedModel(model)) throw new IOException("SHA-256 модели не совпал");
+        Files.writeString(installMarker, MODEL_SHA256 + "\n" + RUNTIME_SHA256);
         VectorConfig.localModelFile = MODEL_FILE;
         VectorConfig.aiProvider = "local";
         VectorConfig.localAiEnabled = true;
@@ -237,6 +245,7 @@ public final class LocalQwenInstaller {
     }
 
     private static Path findExecutable(Path root, String name) throws IOException {
+        if (!Files.isDirectory(root)) return null;
         try (var paths = Files.walk(root)) {
             return paths.filter(path -> Files.isRegularFile(path)
                     && path.getFileName().toString().equalsIgnoreCase(name)).findFirst().orElse(null);
