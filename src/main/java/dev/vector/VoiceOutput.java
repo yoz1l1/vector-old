@@ -249,17 +249,23 @@ public final class VoiceOutput {
             while (pending.length() > 0) {
                 int boundary = -1;
                 for (int i = 0; i < pending.length(); i++) {
-                    char c = pending.charAt(i);
-                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ';') {
+                    char ch = pending.charAt(i);
+                    // Prefer a natural pause. A comma is useful for speech only
+                    // after a complete opening clause, not after a few words.
+                    if (ch == ',' && i >= 38) {
+                        boundary = i + 1;
+                        break;
+                    }
+                    if (ch == '.' || ch == '!' || ch == '?' || ch == '\n' || ch == ';' || ch == ':') {
                         boundary = i + 1;
                         break;
                     }
                 }
-                // Do not wait for sentence punctuation before starting speech.
-                // The first short clause is enough to begin synthesis while Qwen
-                // continues generating the rest of the answer.
-                int targetLength = firstPhraseQueued ? 120 : 36;
-                int minimumLength = firstPhraseQueued ? 72 : 22;
+                // Avoid chopping the first sentence into an unnatural fragment.
+                // Start on a word boundary once a meaningful clause has arrived;
+                // subsequent chunks are larger to preserve conversational rhythm.
+                int targetLength = firstPhraseQueued ? 120 : 54;
+                int minimumLength = firstPhraseQueued ? 72 : 34;
                 if (boundary < 0 && pending.length() >= targetLength) {
                     int space = pending.lastIndexOf(" ", targetLength);
                     if (space >= minimumLength) boundary = space;
