@@ -48,6 +48,18 @@ public final class VectorConfig {
     public static String aiModel = "openai/gpt-oss-120b";
     public static String customPrompt = "";
 
+    // Local Qwen runtime settings. The local backend remains disabled until its
+    // runtime and model have been installed and verified.
+    public static boolean localAiEnabled = false;
+    public static String localModelFile = "Qwen3-4B-Instruct-Q4_K_M.gguf";
+    public static int localContextTokens = 4096;
+    public static int localIdleUnloadMinutes = 3;
+    public static boolean localAdaptiveMemory = true;
+    public static long localStorageLimitBytes = 5L * 1024L * 1024L * 1024L;
+    public static long historyMaxBytes = 400L * 1024L * 1024L;
+    public static long memoryMaxBytes = 300L * 1024L * 1024L;
+    public static boolean saveVoiceAudio = false;
+
     private VectorConfig() {}
 
     public static void load(Path configDir) {
@@ -93,6 +105,16 @@ public final class VectorConfig {
             aiAutoFallback = getBoolean(json, "aiAutoFallback", true);
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
             customPrompt = getString(json, "customPrompt", "");
+            localAiEnabled = getBoolean(json, "localAiEnabled", false);
+            localModelFile = getString(json, "localModelFile", "Qwen3-4B-Instruct-Q4_K_M.gguf");
+            localContextTokens = clamp(getInt(json, "localContextTokens", 4096), 2048, 8192);
+            localIdleUnloadMinutes = clamp(getInt(json, "localIdleUnloadMinutes", 3), 1, 60);
+            localAdaptiveMemory = getBoolean(json, "localAdaptiveMemory", true);
+            localStorageLimitBytes = clamp(getLong(json, "localStorageLimitBytes", 5L * 1024L * 1024L * 1024L),
+                    512L * 1024L * 1024L, 20L * 1024L * 1024L * 1024L);
+            historyMaxBytes = clamp(getLong(json, "historyMaxBytes", 400L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
+            memoryMaxBytes = clamp(getLong(json, "memoryMaxBytes", 300L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
+            saveVoiceAudio = getBoolean(json, "saveVoiceAudio", false);
         } catch (Exception exception) {
             System.err.println("[VECTOR] Не удалось прочитать config.json: " + exception.getMessage());
         }
@@ -133,12 +155,34 @@ public final class VectorConfig {
         json.addProperty("aiAutoFallback", aiAutoFallback);
         json.addProperty("aiModel", aiModel);
         json.addProperty("customPrompt", customPrompt);
+        json.addProperty("localAiEnabled", localAiEnabled);
+        json.addProperty("localModelFile", localModelFile);
+        json.addProperty("localContextTokens", localContextTokens);
+        json.addProperty("localIdleUnloadMinutes", localIdleUnloadMinutes);
+        json.addProperty("localAdaptiveMemory", localAdaptiveMemory);
+        json.addProperty("localStorageLimitBytes", localStorageLimitBytes);
+        json.addProperty("historyMaxBytes", historyMaxBytes);
+        json.addProperty("memoryMaxBytes", memoryMaxBytes);
+        json.addProperty("saveVoiceAudio", saveVoiceAudio);
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(json), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить config.json: " + exception.getMessage());
         }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static long clamp(long value, long min, long max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static long getLong(JsonObject json, String key, long fallback) {
+        try { return json.has(key) ? json.get(key).getAsLong() : fallback; }
+        catch (Exception ignored) { return fallback; }
     }
 
     private static String normalizeSound(String value, String fallback) {
