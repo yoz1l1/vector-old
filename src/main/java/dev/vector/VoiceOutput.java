@@ -231,6 +231,7 @@ public final class VoiceOutput {
             pending.setLength(0);
             queue.clear();
             queue.offer(END);
+            if (generation == GENERATION.get()) VoiceOutput.stop();
         }
 
         private void enqueueCompleted(boolean all) {
