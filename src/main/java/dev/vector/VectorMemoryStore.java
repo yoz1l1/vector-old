@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.io.RandomAccessFile;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -83,23 +84,45 @@ public final class VectorMemoryStore {
         return true;
     }
 
-    /** Returns the newest text turns, oldest first. */
+    /** Returns the newest text turns, oldest first, reading only the file tail. */
     public static synchronized List<JsonObject> recentHistory(int maxTurns) {
         List<JsonObject> result = new ArrayList<>();
         if (!isInitialized() || maxTurns <= 0) return result;
-        Deque<JsonObject> tail = new ArrayDeque<>();
-        try (BufferedReader reader = Files.newBufferedReader(historyFile, StandardCharsets.UTF_8)) {
-            String line;
-            while ((line = reader.readLine()) != null) {
+        try (RandomAccessFile file = new RandomAccessFile(historyFile.toFile(), "r")) {
+            long position = file.length();
+            int newlineCount = 0;
+            byte[] chunk = new byte[8192];
+            while (position > 0 && newlineCount <= maxTurns) {
+                int count = (int) Math.min(chunk.length, position);
+                position -= count;
+                file.seek(position);
+                file.readFully(chunk, 0, count);
+                for (int i = count - 1; i >= 0; i--) {
+                    if (chunk[i] == '\\n') newlineCount++;
+                }
+            }
+
+            long tailLength = file.length() - position;
+            if (tailLength <= 0 || tailLength > Integer.MAX_VALUE) return result;
+            byte[] tail = new byte[(int) tailLength];
+            file.seek(position);
+            file.readFully(tail);
+            String text = new String(tail, StandardCharsets.UTF_8);
+            if (position > 0) {
+                int firstLineBreak = text.indexOf('\\n');
+                if (firstLineBreak >= 0) text = text.substring(firstLineBreak + 1);
+            }
+            String[] lines = text.split("\\R");
+            int first = Math.max(0, lines.length - maxTurns);
+            for (int i = first; i < lines.length; i++) {
+                if (lines[i].isBlank()) continue;
                 try {
-                    tail.addLast(JsonParser.parseString(line).getAsJsonObject());
-                    while (tail.size() > maxTurns) tail.removeFirst();
+                    result.add(JsonParser.parseString(lines[i]).getAsJsonObject());
                 } catch (Exception ignored) {}
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось прочитать историю: " + exception.getMessage());
         }
-        result.addAll(tail);
         return result;
     }
 
