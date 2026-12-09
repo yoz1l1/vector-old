@@ -47,6 +47,8 @@ public final class VectorClient implements ClientModInitializer {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
         VectorMemoryStore.initialize(FabricLoader.getInstance().getGameDir());
         VoiceOutput.refreshVoices();
+        // Load the selected local model in the background before the first request.
+        LocalQwenRuntime.warmupAsync();
 
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.vector.push_to_talk",
