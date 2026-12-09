@@ -161,6 +161,12 @@ public final class GameAgent {
         return false;
     }
 
+    private static boolean mentionsExternalContainer(String value) {
+        String[] terms = {"сундук", "контейнер", "шалкер", "сумк", "мешок"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
     private static boolean isContainerRelatedRequest(String value) {
         String[] terms = {"сундук", "контейнер", "шалкер", "сумк", "перелож", "перемест",
                 "перенес", "полож", "достань", "вытащи", "возьми из", "забери из"};
@@ -190,7 +196,9 @@ public final class GameAgent {
         if (client.player == null) return "Инвентарь недоступен.";
         String value = request == null ? "" : request.toLowerCase(java.util.Locale.ROOT);
         boolean inspectBags = value.contains("сумк") || value.contains("шалкер") || value.contains("мешок");
-        boolean inspectContainer = isContainerRelatedRequest(value);
+        boolean mentionsContainer = mentionsExternalContainer(value);
+        boolean inspectContainer = isContainerRelatedRequest(value)
+                && (mentionsContainer || client.player.currentScreenHandler != client.player.playerScreenHandler);
         StringBuilder out = new StringBuilder(inspectBags
                 ? "ИНВЕНТАРЬ И СОДЕРЖИМОЕ УКАЗАННЫХ СУМОК:\n"
                 : "ЛИЧНЫЙ ИНВЕНТАРЬ ИГРОКА:\n");
@@ -215,7 +223,7 @@ public final class GameAgent {
                 containerSlot++;
             }
             if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
-        } else if (inspectContainer) {
+        } else if (mentionsContainer) {
             out.append("\nКонтейнер не открыт. Я не открываю сундуки самостоятельно.\n");
         }
         out.append("Выбранный слот хотбара: ").append(client.player.getInventory().selectedSlot).append('\n');
