@@ -156,7 +156,7 @@ public final class LocalQwenInstaller {
         if (code < 200 || code >= 300) throw new IOException("HTTP " + code + " при загрузке");
         long contentLength = connection.getContentLengthLong();
         if (contentLength > maxBytes) throw new IOException("Файл превышает допустимый размер");
-        if (contentLength > 0 && baseline + contentLength > VectorConfig.localStorageLimitBytes) {
+        if (contentLength > 0 && baseline + contentLength > storageLimitBytes()) {
             throw new IOException("Недостаточно места в лимите VECTOR 5 ГБ");
         }
 
@@ -169,7 +169,7 @@ public final class LocalQwenInstaller {
             int read;
             while ((read = input.read(buffer)) != -1) {
                 total += read;
-                if (total > maxBytes || baseline + total > VectorConfig.localStorageLimitBytes) {
+                if (total > maxBytes || baseline + total > storageLimitBytes()) {
                     throw new IOException("Превышен лимит размера или хранилища");
                 }
                 output.write(buffer, 0, read);
@@ -209,7 +209,7 @@ public final class LocalQwenInstaller {
                         while ((read = zip.read(buffer)) != -1) {
                             expanded += read;
                             if (expanded > EXTRACTED_RUNTIME_MAX_BYTES
-                                    || baseline + expanded > VectorConfig.localStorageLimitBytes) {
+                                    || baseline + expanded > storageLimitBytes()) {
                                 throw new IOException("Распакованный runtime превышает лимит хранилища");
                             }
                             stream.write(buffer, 0, read);
@@ -243,7 +243,7 @@ public final class LocalQwenInstaller {
     }
 
     private static long storageLimitBytes() {
-        return Math.min(INSTALL_STORAGE_CAP, VectorConfig.localStorageLimitBytes);
+        return Math.min(INSTALL_STORAGE_CAP, storageLimitBytes());
     }
 
     private static long directorySize(Path root) throws IOException {
