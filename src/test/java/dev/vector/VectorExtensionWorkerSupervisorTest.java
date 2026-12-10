@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -66,6 +67,33 @@ class VectorExtensionWorkerSupervisorTest {
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.CLOSED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
                         "heartbeat", "worker_test", null, new com.google.gson.JsonObject()), 9L));
+    }
+
+    @Test
+    void launchesRealStandaloneWorkerAndCompletesHandshakeAndShutdown() throws Exception {
+        assertTimeoutPreemptively(Duration.ofSeconds(12), () -> {
+            var supervisor = new VectorExtensionWorkerSupervisor(
+                    new VectorExtensionWorkerProcessLauncher(gameDirectory));
+            assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                    supervisor.start("worker_test", System.nanoTime()));
+
+            long handshakeDeadline = System.nanoTime() + 5_000_000_000L;
+            while (supervisor.getState("worker_test") == VectorExtensionWorkerSession.State.HANDSHAKING
+                    && System.nanoTime() < handshakeDeadline) {
+                supervisor.tick(System.nanoTime());
+                Thread.sleep(10L);
+            }
+            assertEquals(VectorExtensionWorkerSession.State.READY, supervisor.getState("worker_test"));
+            assertTrue(supervisor.stop("worker_test", System.nanoTime()));
+
+            long stopDeadline = System.nanoTime() + 5_000_000_000L;
+            while (supervisor.getState("worker_test") != null && System.nanoTime() < stopDeadline) {
+                supervisor.tick(System.nanoTime());
+                Thread.sleep(10L);
+            }
+            assertNull(supervisor.getState("worker_test"));
+            assertEquals(0, supervisor.getScheduledRestartCount());
+        });
     }
 
     @Test
