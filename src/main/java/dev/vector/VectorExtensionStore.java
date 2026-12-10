@@ -191,7 +191,7 @@ public final class VectorExtensionStore {
             }
             manifest.add("permissions", permissions);
 
-            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) {
+            if (!VectorPermissionStore.updateExtensionPermissions(id, permissionDescriptions.keySet())) {
                 return false;
             }
             permissionsChanged = true;
