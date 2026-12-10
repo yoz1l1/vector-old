@@ -113,11 +113,17 @@ public final class VectorAutomationModuleStore {
 
     private static JsonObject parseObject(String response) throws IOException {
         if (response == null || response.isBlank()) throw new IOException("ИИ вернул пустой ответ.");
-        int start = response.indexOf('{');
-        int end = response.lastIndexOf('}');
-        if (start < 0 || end <= start) throw new IOException("ИИ не вернул JSON-объект.");
+        String json = response.trim();
+        if (json.length() > MAX_SPEC_BYTES || !json.startsWith("{") || !json.endsWith("}")) {
+            throw new IOException("Ответ конструктора должен быть одним JSON-объектом размером не более "
+                    + MAX_SPEC_BYTES + " символов, без Markdown и дополнительного текста.");
+        }
         try {
-            return JsonParser.parseString(response.substring(start, end + 1)).getAsJsonObject();
+            var parsed = JsonParser.parseString(json);
+            if (!parsed.isJsonObject()) throw new IOException("Корнем ответа должен быть JSON-объект.");
+            return parsed.getAsJsonObject();
+        } catch (IOException exception) {
+            throw exception;
         } catch (RuntimeException exception) {
             throw new IOException("Некорректный JSON: " + exception.getMessage(), exception);
         }
