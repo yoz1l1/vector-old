@@ -2,7 +2,6 @@ package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
-import net.minecraft.item.ItemStack;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +35,8 @@ public final class VectorAutomationRuntime {
 
     /** Must be called on END_CLIENT_TICK. */
     public static synchronized void tick(MinecraftClient client) {
-        if (client == null || client.player == null) return;
+        VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
+        if (snapshot == null || client.player == null) return;
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
@@ -72,16 +72,7 @@ public final class VectorAutomationRuntime {
                 }
             }
 
-            boolean triggered;
-            if ("hunger_below".equals(rule.trigger)) {
-                triggered = client.player.getHungerManager().getFoodLevel() < rule.threshold;
-            } else if ("health_below".equals(rule.trigger)) {
-                triggered = client.player.getHealth() < rule.threshold;
-            } else {
-                triggered = "durability_below".equals(rule.trigger)
-                        && hasEquippedItemBelowDurability(client, rule.threshold);
-            }
-            if (!triggered) continue;
+            if (!snapshot.matchesTrigger(rule.trigger, rule.threshold)) continue;
 
             long now = System.currentTimeMillis();
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
@@ -112,22 +103,4 @@ public final class VectorAutomationRuntime {
         return false;
     }
 
-    private static boolean hasEquippedItemBelowDurability(MinecraftClient client, int thresholdPercent) {
-        if (client.player == null) return false;
-        if (isBelowDurability(client.player.getMainHandStack(), thresholdPercent)
-                || isBelowDurability(client.player.getOffHandStack(), thresholdPercent)) return true;
-        for (ItemStack armorPiece : client.player.getArmorItems()) {
-            if (isBelowDurability(armorPiece, thresholdPercent)) return true;
-        }
-        return false;
-    }
 
-    private static boolean isBelowDurability(ItemStack stack, int thresholdPercent) {
-        if (stack == null || stack.isEmpty() || !stack.isDamageable()) return false;
-        int maximum = stack.getMaxDamage();
-        if (maximum <= 0) return false;
-        int remainingPercent = (maximum - stack.getDamage()) * 100 / maximum;
-        return remainingPercent < thresholdPercent;
-    }
-
-}
