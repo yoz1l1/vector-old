@@ -31,7 +31,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 Text.literal("Опиши нужную функцию"));
         requestField.setMaxLength(1000);
         requestField.setPlaceholder(Text.literal("Например: предупреждать, когда мало еды"));
-        addSelectableChild(requestField);
+        addDrawableChild(requestField);
         setInitialFocus(requestField);
 
         createButton = ButtonWidget.builder(Text.literal("СОЗДАТЬ ЧЕРНОВИК"), button -> generateProposal())
@@ -107,13 +107,13 @@ public final class VectorExtensionBuilderScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context);
-        context.drawCenteredTextWithShadow(textRenderer, "КОНСТРУКТОР РАСШИРЕНИЙ",
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("КОНСТРУКТОР РАСШИРЕНИЙ"),
                 width / 2, height / 2 - 78, 0xFF8BE0FF);
         context.drawCenteredTextWithShadow(textRenderer,
-                "Опиши функцию обычным языком. VECTOR подготовит документ для проверки.",
+                Text.literal("Опиши функцию обычным языком. VECTOR подготовит документ для проверки."),
                 width / 2, height / 2 - 55, 0xFFE0EAF0);
         context.drawCenteredTextWithShadow(textRenderer,
-                "Черновик не исполняется и не устанавливается автоматически.",
+                Text.literal("Черновик не исполняется и не устанавливается автоматически."),
                 width / 2, height / 2 + 10, 0xFFFFD18A);
         super.render(context, mouseX, mouseY, delta);
     }
