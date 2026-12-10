@@ -610,14 +610,21 @@ public final class VectorExtensionStore {
                 || !manifest.getAsJsonPrimitive("version").isString()
                 || manifest.get("version").getAsString().isBlank()
                 || !manifest.has("status") || !manifest.get("status").isJsonPrimitive()
-                || !"pending_approval".equals(manifest.get("status").getAsString())) return false;
+                || !manifest.getAsJsonPrimitive("status").isString()
+                || !"pending_approval".equals(manifest.get("status").getAsString())
+                || manifest.get("displayName").getAsString().length() > 48
+                || manifest.get("version").getAsString().length() > 64) return false;
 
         JsonObject entries = registry.getAsJsonObject("extensions");
         JsonObject entry = entries.getAsJsonObject(id);
         if (entry == null || !entry.has("status") || !entry.get("status").isJsonPrimitive()
                 || !"pending_approval".equals(entry.get("status").getAsString())
                 || !entry.has("version") || !entry.get("version").isJsonPrimitive()
+                || !entry.getAsJsonPrimitive("version").isString()
                 || !entry.get("version").getAsString().equals(manifest.get("version").getAsString())
+                || !entry.has("manifest") || !entry.get("manifest").isJsonPrimitive()
+                || !entry.getAsJsonPrimitive("manifest").isString()
+                || !("extensions/" + id + "/manifest.json").equals(entry.get("manifest").getAsString())) {
                 || !entry.has("manifest") || !entry.get("manifest").isJsonPrimitive()
                 || !("extensions/" + id + "/manifest.json").equals(entry.get("manifest").getAsString())) {
             return false;
@@ -626,6 +633,7 @@ public final class VectorExtensionStore {
         JsonObject permissionRecord = VectorPermissionStore.snapshotExtensionRecord(id);
         if (permissionRecord == null || !permissionRecord.has("enabled")
                 || !permissionRecord.get("enabled").isJsonPrimitive()
+                || !permissionRecord.getAsJsonPrimitive("enabled").isBoolean()
                 || !permissionRecord.has("permissions") || !permissionRecord.get("permissions").isJsonObject()) {
             return false;
         }
