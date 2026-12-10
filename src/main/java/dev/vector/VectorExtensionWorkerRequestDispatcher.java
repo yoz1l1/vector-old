@@ -81,22 +81,25 @@ public final class VectorExtensionWorkerRequestDispatcher {
                         && VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId);
                 String error = "Не удалось изменить подписку: требуется установленное и включённое расширение, "
                         + "разрешение player_status_read и корректный пакет.";
-                if (allowed) {
-                    try {
-                        snapshotSubscriptionHandler.accept("subscribe".equals(operation));
-                    } catch (RuntimeException exception) {
-                        allowed = false;
-                        error = "Не удалось обновить подписку на player_snapshot.";
-                    }
-                }
                 JsonObject subscriptionPayload = new JsonObject();
                 subscriptionPayload.addProperty("allowed", allowed);
                 if (allowed) subscriptionPayload.addProperty("capability", "player_snapshot_subscribe");
                 else subscriptionPayload.addProperty("error", error);
+                boolean responseQueued = false;
                 try {
                     responseSink.accept(new VectorExtensionWorkerProtocol.Message(
                             "capability_result", trustedExtensionId, request.requestId, subscriptionPayload));
+                    responseQueued = true;
                 } catch (RuntimeException ignored) { }
+                // Do not activate a data stream unless its acknowledgement was accepted
+                // by the host transport queue.
+                if (allowed && responseQueued) {
+                    try {
+                        snapshotSubscriptionHandler.accept("subscribe".equals(operation));
+                    } catch (RuntimeException ignored) {
+                        // The supervisor callback is an in-memory state update and should not fail.
+                    }
+                }
                 continue;
             }
 
