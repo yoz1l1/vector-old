@@ -36,6 +36,16 @@ public final class VectorExtensionWorkerRequestDispatcher {
      * Processes at most MAX_MESSAGES_PER_DISPATCH to avoid monopolizing a client tick.
      * Each response is returned to the caller for transport to the worker.
      */
+    private static String safeCapabilityName(VectorExtensionWorkerProtocol.Message request) {
+        if (request.payload == null || !request.payload.has("capability")
+                || !request.payload.get("capability").isJsonPrimitive()
+                || !request.payload.getAsJsonPrimitive("capability").isString()) {
+            return "неизвестная возможность";
+        }
+        String capability = request.payload.get("capability").getAsString();
+        return capability.matches("[a-z][a-z0-9_]{0,47}") ? capability : "некорректный идентификатор";
+    }
+
     public int dispatchPending(long nowNanos, Consumer<String> hudNotifier,
                                Consumer<VectorExtensionWorkerProtocol.Message> responseSink) {
         Objects.requireNonNull(hudNotifier, "hudNotifier");
@@ -53,6 +63,11 @@ public final class VectorExtensionWorkerRequestDispatcher {
                     VectorExtensionCapabilityBroker.authorize(trustedExtensionId, request);
             boolean allowed = decision.allowed;
             String error = decision.reason;
+            if (!allowed) {
+                VectorExtensionManager.log(trustedExtensionId,
+                        "Запрос возможности отклонён: " + safeCapabilityName(request)
+                                + ". Причина: " + (error == null ? "неизвестная ошибка" : error));
+            }
 
             if (allowed) {
                 try {
