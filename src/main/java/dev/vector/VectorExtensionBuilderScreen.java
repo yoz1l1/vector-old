@@ -118,8 +118,10 @@ public final class VectorExtensionBuilderScreen extends Screen {
 
         String prompt = "Создай декларативный модуль для VECTOR. Верни строго один JSON-объект без Markdown и пояснений. "
                 + VectorExtensionSdk.getModelContract() + " "
+                + "Выбери permissions из закрытого каталога: " + VectorExtensionSdk.getPermissionCatalog() + ". "
+                + "Включай только реально нужные разрешения; не добавляй неизвестные ID. Каждое выбранное разрешение появится отдельным переключателем во вкладке ДОСТУП и будет выключено по умолчанию. "
                 + "Формат строго такой: "
-                + "{\"displayName\":\"Название\",\"trigger\":{\"type\":\"durability_below\","
+                + "{\"displayName\":\"Название\",\"permissions\":[\"hud_notify\",\"player_status_read\"],\"trigger\":{\"type\":\"durability_below\","
                 + "\"threshold\":20,\"cooldownSeconds\":120},"
                 + "\"action\":{\"type\":\"notify\",\"message\":\"Пора поесть.\"}}. "
                 + "Не добавляй другие поля. Не генерируй код, команды, клики, атаки, управление камерой, "
@@ -178,7 +180,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 Text.literal("Опиши функцию обычным языком. VECTOR подготовит документ для проверки."),
                 width / 2, height / 2 - 55, 0xFFE0EAF0);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Чтение: игрок, мир, инвентарь. Действия: HUD-уведомление и обычный текст в чат."),
+                Text.literal("ИИ выбирает разрешения из каталога SDK; каждое можно отдельно включить во вкладке ДОСТУП."),
                 width / 2, height / 2 + 54, 0xFFFFD18A);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Любой модуль сначала ожидает твоего одобрения и выдачи разрешений."),
