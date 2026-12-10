@@ -62,6 +62,18 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
+    void ignoresNonCapabilityMessagesWithoutConstructingInvalidResponses() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(new VectorExtensionWorkerProtocol.Message(
+                        "heartbeat", "worker_test", null, new JsonObject()), 1L));
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher("worker_test", queue);
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        assertEquals(1, dispatcher.dispatchPending(2L, ignored -> fail("No notification expected"), responses::add));
+        assertTrue(responses.isEmpty());
+    }
+
+    @Test
     void boundsWorkPerTick() {
         var queue = new VectorExtensionWorkerMessageQueue();
         for (int i = 0; i < VectorExtensionWorkerRequestDispatcher.MAX_MESSAGES_PER_DISPATCH + 2; i++) {
