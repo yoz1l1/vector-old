@@ -100,6 +100,9 @@ public final class VectorAutomationModuleStore {
 
     public static synchronized Rule loadRule(String id) throws IOException {
         if (!VectorExtensionStore.isRegistered(id)) throw new IOException("Расширение не зарегистрировано.");
+        if (!VectorExtensionStore.verifyPackageIntegrity(id)) {
+            throw new IOException("Контрольная сумма пакета не совпадает; файл автоматизации мог быть изменён.");
+        }
         Path file = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json").normalize();
         if (!file.startsWith(VectorExtensionStore.getExtensionsDirectory()) || !Files.isRegularFile(file)) {
             throw new IOException("Файл автоматизации отсутствует.");
