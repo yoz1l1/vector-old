@@ -161,7 +161,11 @@ public final class VectorExtensionStore {
 
         Path directory = getExtensionDirectory(id);
         Path manifestPath = directory.resolve("manifest.json");
-        String previousManifest;
+        String previousManifest = null;
+        JsonObject previousRegistry = registry.deepCopy();
+        JsonObject previousPermissions = VectorPermissionStore.snapshotExtensionRecord(id);
+        boolean manifestChanged = false;
+        boolean permissionsChanged = false;
         try {
             if (!Files.isRegularFile(manifestPath)) return false;
             Path realDirectory = directory.toRealPath();
@@ -187,25 +191,50 @@ public final class VectorExtensionStore {
             }
             manifest.add("permissions", permissions);
 
-            writeAtomic(realManifest, GSON.toJson(manifest));
             if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) {
-                writeAtomic(realManifest, previousManifest);
                 return false;
             }
+            permissionsChanged = true;
 
-            JsonObject previousRegistry = registry.deepCopy();
+            writeAtomic(realManifest, GSON.toJson(manifest));
+            manifestChanged = true;
+
             JsonObject entry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
             entry.addProperty("version", version.trim());
             entry.addProperty("updatedAt", System.currentTimeMillis());
             if (!saveRegistry()) {
-                registry = previousRegistry;
-                writeAtomic(realManifest, previousManifest);
-                return false;
+                throw new IOException("Не удалось сохранить реестр расширений.");
             }
             return true;
         } catch (Exception exception) {
-            System.err.println("[VECTOR] Не удалось обновить расширение " + id + ": "
-                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
+            registry = previousRegistry;
+            String detail = exception.getMessage() == null
+                    ? exception.getClass().getSimpleName() : exception.getMessage();
+            System.err.println("[VECTOR] Не удалось обновить расширение " + id + ": " + detail);
+            boolean rollbackOk = true;
+            if (manifestChanged && previousManifest != null) {
+                try {
+                    Path safeManifest = manifestPath.toRealPath();
+                    if (!safeManifest.startsWith(extensionsDirectory.toRealPath())) {
+                        throw new IOException("Путь манифеста вышел за пределы хранилища.");
+                    }
+                    writeAtomic(safeManifest, previousManifest);
+                } catch (Exception rollbackError) {
+                    rollbackOk = false;
+                    System.err.println("[VECTOR] Не удалось восстановить manifest расширения " + id
+                            + ": " + rollbackError.getMessage());
+                }
+            }
+            if (permissionsChanged && !VectorPermissionStore.restoreExtensionRecord(id, previousPermissions)) {
+                rollbackOk = false;
+                System.err.println("[VECTOR] Не удалось восстановить разрешения расширения " + id);
+            }
+            if (!rollbackOk) {
+                // A failed rollback must never leave the extension active with uncertain metadata.
+                JsonObject entry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
+                if (entry != null) entry.addProperty("status", "failed");
+                saveRegistry();
+            }
             return false;
         }
     }
