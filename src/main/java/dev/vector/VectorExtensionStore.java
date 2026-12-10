@@ -649,6 +649,24 @@ public final class VectorExtensionStore {
         }
         if (permissionRecord.get("enabled").getAsBoolean()) return false;
 
+        // Until an isolated executable-module runtime exists, accept only the declarative package files.
+        try (var files = Files.list(realDirectory)) {
+            for (Path file : files.toList()) {
+                String name = file.getFileName().toString();
+                if (Files.isSymbolicLink(file)) return false;
+                if ("manifest.json".equals(name) || "automation.json".equals(name)) {
+                    if (!Files.isRegularFile(file)) return false;
+                } else if ("data".equals(name)) {
+                    if (!Files.isDirectory(file)) return false;
+                    Path realData = file.toRealPath();
+                    if (!realData.startsWith(realDirectory) || realData.equals(realDirectory)) return false;
+                } else {
+                    // In particular, do not approve loose Java classes, JARs, or scripts.
+                    return false;
+                }
+            }
+        }
+
         // If this package contains a declarative automation, validate its complete schema now.
         Path automation = realDirectory.resolve("automation.json");
         if (Files.exists(automation)) {
