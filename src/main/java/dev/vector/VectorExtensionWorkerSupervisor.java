@@ -304,6 +304,10 @@ public final class VectorExtensionWorkerSupervisor {
         return entry == null ? null : entry.session.getState();
     }
 
+    public synchronized boolean isLaunching(String extensionId) {
+        return launching.contains(extensionId);
+    }
+
     public synchronized int getRecentFailureCount(String extensionId, long nowNanos) {
         VectorExtensionWorkerRestartPolicy policy = restartPolicies.get(extensionId);
         return policy == null ? 0 : policy.recentFailureCount(nowNanos);
