@@ -231,7 +231,9 @@ public final class VectorExtensionWorkerSupervisor {
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || entry.process.stdin() == null) return false;
         VectorExtensionWorkerMessageQueue.OfferResult result =
-                entry.outgoing.offer(message, System.nanoTime());
+                "event".equals(message.type)
+                        ? entry.outgoing.offerLatestEvent(message, System.nanoTime())
+                        : entry.outgoing.offer(message, System.nanoTime());
         if (result == VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED) return true;
         if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
             entry.incoming.close();
