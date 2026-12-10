@@ -209,6 +209,7 @@ public final class VectorExtensionStore {
             if (!saveRegistry()) {
                 throw new IOException("Не удалось сохранить реестр расширений.");
             }
+            VectorAutomationRuntime.invalidate(id);
             return true;
         } catch (Exception exception) {
             registry = previousRegistry;
