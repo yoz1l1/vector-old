@@ -160,6 +160,28 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void acceptsIntegerPositionSnapshotAndRejectsOutOfBoundsCoordinates() throws Exception {
+        String valid = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"position_snapshot","x":120,"y":64,"z":-300}}
+                """;
+        assertEquals(120, VectorExtensionWorkerProtocol.decode(valid, "worker_test")
+                .payload.get("x").getAsInt());
+        String invalid = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"position_snapshot","x":30000001,"y":64,"z":0}}
+                """;
+        String fractional = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"position_snapshot","x":1.5,"y":64,"z":0}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalid, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(fractional, "worker_test"));
+    }
+
+    @Test
     void acceptsBoundedWorldSnapshotAndRejectsMalformedWorldMetadata() throws Exception {
         String valid = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
