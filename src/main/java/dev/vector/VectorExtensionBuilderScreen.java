@@ -10,7 +10,7 @@ import net.minecraft.text.Text;
 import java.io.IOException;
 import java.nio.file.Path;
 
-/** Creates a technical proposal only; it does not generate or install executable code. */
+/** Creates inert proposals and strictly validated declarative modules; never loads generated source code. */
 public final class VectorExtensionBuilderScreen extends Screen {
     private final Screen parent;
     private TextFieldWidget requestField;
@@ -55,6 +55,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
         }
         generating = true;
         createButton.active = false;
+        moduleButton.active = false;
         createButton.setMessage(Text.literal("АНАЛИЗИРУЮ..."));
         showNotice("VECTOR формирует техническое предложение. Код пока не создаётся и не запускается.");
 
@@ -77,8 +78,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 try {
                     Path saved = VectorExtensionDraftStore.saveProposal(request, answer);
                     generating = false;
-                    createButton.active = true;
-                    createButton.setMessage(Text.literal("ЧЕРНОВИК ТЗ"));
+                    resetBuilderButtons();
                     showNotice("Черновик сохранён: " + saved.getFileName()
                             + ". Проверь его в vector-data/drafts. Расширение не установлено.");
                 } catch (IOException exception) {
