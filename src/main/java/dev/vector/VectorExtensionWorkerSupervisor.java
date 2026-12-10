@@ -117,12 +117,16 @@ public final class VectorExtensionWorkerSupervisor {
                 boolean expectedStop = entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING;
                 entry.session.processExited(exitCode);
                 cleanup(id, entry);
-                if ((!expectedStop || exitCode != 0) && !entry.failureRecorded) recordFailure(id, nowNanos);
+                if (!expectedStop && !entry.failureRecorded) recordFailure(id, nowNanos);
                 VectorExtensionManager.log(id, expectedStop && exitCode == 0
                         ? "Worker остановлен штатно." : "Worker завершился с ошибкой (код " + exitCode + ").");
                 continue;
             }
 
+            if (entry.session.getState() == VectorExtensionWorkerSession.State.FAILED) {
+                try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+                continue;
+            }
             entry.restartPolicy.markHealthy(nowNanos);
             if (entry.session.checkTimeouts(nowNanos)) {
                 failAndTerminate(id, entry, entry.session.getFailureReason(), nowNanos);
@@ -179,7 +183,15 @@ public final class VectorExtensionWorkerSupervisor {
 
     public synchronized void shutdown(long nowNanos) {
         scheduledRestarts.clear();
-        for (String id : new java.util.ArrayList<>(workers.keySet())) stop(id, nowNanos);
+        for (String id : new java.util.ArrayList<>(workers.keySet())) {
+            WorkerEntry entry = workers.get(id);
+            if (entry != null) {
+                if (entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
+                    entry.session.requestStop();
+                }
+                try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+            }
+        }
     }
 
     private void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
