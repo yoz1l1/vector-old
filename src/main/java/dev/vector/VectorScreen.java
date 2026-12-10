@@ -22,6 +22,7 @@ public final class VectorScreen extends Screen {
     private long openedAt = System.currentTimeMillis();
     private long tabChangedAt = openedAt;
     private int moduleY;
+    private int selectedExtensionIndex;
     private final float[] tabHover = new float[8];
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
@@ -396,11 +397,64 @@ public final class VectorScreen extends Screen {
     private void renderModules(DrawContext c, int x, int y, int accent) {
         moduleY = y;
         drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
-        drawModule(c, "GROQ AI", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);
+        drawModule(c, "AI PROVIDER", VectorConfig.aiProvider.toUpperCase(java.util.Locale.ROOT), VectorConfig.aiEnabled, accent);
         drawModule(c, "LOCAL QWEN", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled ? LocalQwenRuntime.getStatus() : "НЕ АКТИВНА", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled, accent);
         drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
-        drawModule(c, "MOD ADAPTERS", "ТРЕБУЮТ ИНТЕГРАЦИИ", false, accent);
+
+        int sectionY = y + 158;
+        c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
+        java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
+                .filter(VectorExtensionStore::isRegistered).toList();
+        if (ids.isEmpty()) {
+            c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
+            c.drawText(textRenderer, Text.literal("Новые модули появятся здесь после проверки и регистрации."), x, sectionY + 33, 0xFF829BAC, false);
+            return;
+        }
+
+        selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
+        int visible = Math.min(3, ids.size());
+        for (int i = 0; i < visible; i++) {
+            String id = ids.get(i);
+            int rowY = sectionY + 16 + i * 25;
+            boolean selected = i == selectedExtensionIndex;
+            drawRounded(c, x, rowY, 320, 22, 6, selected ? 0xFF31566A : 0x88304455);
+            String label = VectorExtensionStore.getDisplayName(id);
+            if (label.length() > 25) label = label.substring(0, 22) + "...";
+            c.drawText(textRenderer, Text.literal(label), x + 7, rowY + 7, 0xFFE6F1F7, false);
+            String status = VectorExtensionStore.getStatus(id).toUpperCase(java.util.Locale.ROOT);
+            int statusWidth = textRenderer.getWidth(status);
+            c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
+                    "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
+        }
+
+        String selectedId = ids.get(selectedExtensionIndex);
+        String status = VectorExtensionStore.getStatus(selectedId);
+        int controlsY = sectionY + 96;
+        if ("pending_approval".equals(status)) {
+            drawButton(c, x, controlsY, 156, 25, "ОДОБРИТЬ УСТАНОВКУ", accent);
+        } else {
+            drawButton(c, x, controlsY, 156, 25,
+                    VectorPermissionStore.isExtensionEnabled(selectedId) ? "ОТКЛЮЧИТЬ" : "ВКЛЮЧИТЬ", accent);
+        }
+        c.drawText(textRenderer, Text.literal("v" + VectorExtensionStore.getVersion(selectedId)
+                + "  ·  ID: " + selectedId), x + 166, controlsY + 8, 0xFF91A9B8, false);
+
+        java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
+        int permissionIndex = 0;
+        for (java.util.Map.Entry<String, Boolean> permission : permissions.entrySet()) {
+            if (permissionIndex >= 2) break;
+            int px = x + permissionIndex * 170;
+            String permissionId = permission.getKey();
+            String permissionLabel = permissionId.length() > 18 ? permissionId.substring(0, 15) + "..." : permissionId;
+            drawButton(c, px, controlsY + 31, 160, 24,
+                    permissionLabel + ": " + (permission.getValue() ? "ВКЛ" : "ВЫКЛ"), accent);
+            permissionIndex++;
+        }
+        if (permissions.isEmpty()) {
+            c.drawText(textRenderer, Text.literal("У расширения нет объявленных разрешений."), x, controlsY + 36, 0xFF91A9B8, false);
+        } else if (permissions.size() > 2) {
+            c.drawText(textRenderer, Text.literal("Показаны первые 2 разрешения; остальные сохраняются выключенными."), x, controlsY + 60, 0xFF91A9B8, false);
+        }
     }
 
     private void renderSettings(DrawContext c, int x, int y, int accent) {
@@ -513,6 +567,14 @@ public final class VectorScreen extends Screen {
         c.fill(x + 19, y + 17, x + 20, y + 19, color);
         c.fill(x + 21, y + 19, x + 22, y + 21, color);
     }
+    private void showExtensionNotice(String message) {
+        if (client != null && client.player != null) {
+            client.player.sendMessage(Text.literal("[VECTOR] " + message), false);
+        } else {
+            VectorHud.setProviderNotice(message);
+        }
+    }
+
     private void drawModule(DrawContext c, String name, String state, boolean ready, int accent) {
         c.fill(panelX + 185, moduleY, panelX + panelWidth - 20, moduleY + 30, 0x553D5668);
         c.fill(panelX + 185, moduleY, panelX + 187, moduleY + 30, accent);
@@ -707,6 +769,68 @@ public final class VectorScreen extends Screen {
         double contentOffsetY = (1f - contentFade) * 5f;
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
+        if (tab == Tab.MODULES) {
+            java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
+                    .filter(VectorExtensionStore::isRegistered).toList();
+            int sectionY = y + 158;
+            int visible = Math.min(3, ids.size());
+            for (int i = 0; i < visible; i++) {
+                int rowY = sectionY + 16 + i * 25;
+                if (inside(mx, my, x, rowY, x + 320, rowY + 22)) {
+                    selectedExtensionIndex = i;
+                    playUiSound();
+                    return true;
+                }
+            }
+            if (!ids.isEmpty()) {
+                selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
+                String id = ids.get(selectedExtensionIndex);
+                String status = VectorExtensionStore.getStatus(id);
+                int controlsY = sectionY + 96;
+                if (inside(mx, my, x, controlsY, x + 156, controlsY + 25)) {
+                    boolean success;
+                    if ("pending_approval".equals(status)) {
+                        success = VectorExtensionStore.approveExtension(id);
+                        showExtensionNotice(success ? "Расширение " + id + " одобрено. Его отдельные разрешения пока выключены."
+                                : "Не удалось одобрить " + id + ". Проверь файлы и хранилище.");
+                    } else if (VectorPermissionStore.isExtensionEnabled(id)) {
+                        success = VectorPermissionStore.setExtensionEnabled(id, false)
+                                && VectorExtensionStore.setStatus(id, "disabled");
+                        if (!success) VectorPermissionStore.setExtensionEnabled(id, true);
+                        showExtensionNotice(success ? "Расширение " + id + " отключено." : "Не удалось отключить " + id + ".");
+                    } else {
+                        success = VectorPermissionStore.setExtensionEnabled(id, true)
+                                && VectorExtensionStore.setStatus(id, "installed");
+                        if (!success) VectorPermissionStore.setExtensionEnabled(id, false);
+                        showExtensionNotice(success ? "Расширение " + id + " включено." : "Не удалось включить " + id + ".");
+                    }
+                    playUiSound();
+                    return true;
+                }
+                java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(id);
+                int permissionIndex = 0;
+                for (java.util.Map.Entry<String, Boolean> permission : permissions.entrySet()) {
+                    if (permissionIndex >= 2) break;
+                    int px = x + permissionIndex * 170;
+                    if (inside(mx, my, px, controlsY + 31, px + 160, controlsY + 55)) {
+                        boolean enabled = VectorPermissionStore.isExtensionEnabled(id);
+                        if (!enabled) {
+                            showExtensionNotice("Сначала одобри и включи расширение.");
+                        } else {
+                            boolean saved = VectorPermissionStore.setExtensionPermissionEnabled(
+                                    id, permission.getKey(), !permission.getValue());
+                            showExtensionNotice(saved ? "Разрешение " + permission.getKey()
+                                    + (permission.getValue() ? " отключено." : " включено.")
+                                    : "Не удалось сохранить разрешение " + permission.getKey() + ".");
+                        }
+                        playUiSound();
+                        return true;
+                    }
+                    permissionIndex++;
+                }
+            }
+            return true;
+        }
         if (tab == Tab.ACCESS) {
             int boxY = y + 38;
             if (inside(mx, my, x, boxY, x + 520, boxY + 112)) {
