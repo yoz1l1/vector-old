@@ -459,4 +459,39 @@ class VectorExtensionStoreTest {
     }
 
 
+
+    @Test
+    void approvalRejectsFractionalManifestSchemaVersion() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "fractional_schema", "Fractional schema", "1.0.0",
+                Map.of("hud_notify", "Notifications.")
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("fractional_schema").resolve("manifest.json");
+        String content = Files.readString(manifest);
+        assertTrue(content.contains("\\"schemaVersion\\": 1"));
+        Files.writeString(manifest, content.replace("\\"schemaVersion\\": 1", "\\"schemaVersion\\": 1.5"));
+
+        assertFalse(VectorExtensionStore.approveExtension("fractional_schema"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("fractional_schema"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("fractional_schema"));
+    }
+
+    @Test
+    void fractionalRegistrySchemaIsQuarantinedWithoutDeletingExtensionFiles() throws Exception {
+        Path extensionDirectory = gameDirectory.resolve("vector-data/extensions/preserved_fractional");
+        Files.createDirectories(extensionDirectory);
+        Path marker = extensionDirectory.resolve("user-data.txt");
+        Files.writeString(marker, "keep");
+        Path registry = gameDirectory.resolve("vector-data/registry/extensions.json");
+        Files.writeString(registry, "{\\"schemaVersion\\":1.5,\\"extensions\\":{}}");
+
+        VectorExtensionStore.initialize(gameDirectory);
+
+        assertFalse(VectorExtensionStore.isRegistered("preserved_fractional"));
+        assertEquals("keep", Files.readString(marker));
+        try (var files = Files.list(registry.getParent())) {
+            assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("extensions.corrupt-")));
+        }
+    }
+
 }
