@@ -529,6 +529,45 @@ class VectorExtensionWorkerSupervisorTest {
         supervisor.shutdown(System.nanoTime());
     }
 
+    @Test
+    void sendsPositionSnapshotsOnlyAfterPermissionAndExplicitSubscription() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "position_worker", "Position worker", "1.0.0",
+                Map.of("player_position_read", "Read integer player block coordinates.")));
+        assertTrue(VectorExtensionStore.approveExtension("position_worker"));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("position_worker", true));
+
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                supervisor.start("position_worker"));
+        long start = System.nanoTime();
+        assertTrue(supervisor.acceptHandshake("position_worker",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, start));
+        var snapshot = new VectorPositionSnapshot(120, 64, -300);
+        assertFalse(supervisor.sendPositionSnapshot("position_worker", snapshot, start));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "position_worker", "player_position_read", true));
+
+        JsonObject subscribe = new JsonObject();
+        subscribe.addProperty("capability", "position_snapshot_subscribe");
+        subscribe.addProperty("message", "subscribe");
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                supervisor.getIncomingQueue("position_worker").offer(
+                        new VectorExtensionWorkerProtocol.Message(
+                                "capability_request", "position_worker", "position_sub_1", subscribe), start));
+        assertEquals(1, supervisor.dispatchIncoming("position_worker", start,
+                ignored -> fail("No notification expected"), ignored -> {}));
+
+        assertTrue(supervisor.sendPositionSnapshot("position_worker", snapshot, start));
+        assertFalse(supervisor.sendPositionSnapshot("position_worker", snapshot, start + 100_000_000L));
+        assertTrue(supervisor.sendPositionSnapshot("position_worker", snapshot, start + 500_000_000L));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "position_worker", "player_position_read", false));
+        assertFalse(supervisor.sendPositionSnapshot("position_worker", snapshot, start + 1_000_000_000L));
+        supervisor.shutdown(System.nanoTime());
+    }
+
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
