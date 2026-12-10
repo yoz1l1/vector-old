@@ -11,7 +11,7 @@ import java.util.List;
  * Bounded inventory view. Contains only slot numbers, registry item IDs and stack counts.
  * No ItemStack, NBT, components, names, or mutable Minecraft objects cross the worker boundary.
  */
-public record VectorInventorySnapshot(List<Slot> slots) {
+public record VectorInventorySnapshot(List<Slot> slots, int selectedSlot) {
     public static final int MAX_SLOTS = 41;
     public static final int MAX_ITEM_ID_LENGTH = 128;
 
@@ -26,7 +26,12 @@ public record VectorInventorySnapshot(List<Slot> slots) {
         }
     }
 
+    public VectorInventorySnapshot(List<Slot> slots) {
+        this(slots, 0);
+    }
+
     public VectorInventorySnapshot {
+        if (selectedSlot < 0 || selectedSlot > 8) throw new IllegalArgumentException("selectedSlot out of range");
         if (slots == null || slots.size() > MAX_SLOTS) throw new IllegalArgumentException("too many inventory slots");
         slots = List.copyOf(slots);
     }
@@ -43,6 +48,6 @@ public record VectorInventorySnapshot(List<Slot> slots) {
             String itemId = Registries.ITEM.getId(stack.getItem()).toString();
             occupied.add(new Slot(slot, itemId, Math.min(99, stack.getCount())));
         }
-        return new VectorInventorySnapshot(occupied);
+        return new VectorInventorySnapshot(occupied, Math.max(0, Math.min(8, inventory.selectedSlot)));
     }
 }
