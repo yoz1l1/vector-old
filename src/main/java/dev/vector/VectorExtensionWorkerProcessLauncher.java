@@ -126,7 +126,7 @@ public final class VectorExtensionWorkerProcessLauncher
             if (allowed < count) truncated = true;
         }
         if (truncated) {
-            byte[] marker = "\\n[VECTOR] stderr log truncated at 1 MiB; remaining output discarded.\\n"
+            byte[] marker = "\n[VECTOR] stderr log truncated at 1 MiB; remaining output discarded.\n"
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8);
             if (marker.length <= maxBytes - written) output.write(marker);
         }
@@ -140,16 +140,22 @@ public final class VectorExtensionWorkerProcessLauncher
         private SystemWorkerProcess(Process process, Path errorLog) throws IOException {
             this.process = process;
             Thread stderrDrainer = new Thread(() -> {
-                try (InputStream input = process.getErrorStream();
-                     OutputStream output = Files.newOutputStream(errorLog,
-                             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                             StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
-                    copyBounded(input, output, MAX_STDERR_LOG_BYTES);
-                } catch (IOException ignored) {
-                    // Stderr is diagnostic only; draining must not affect process lifecycle.
+                final OutputStream output;
+                try {
+                    output = Files.newOutputStream(errorLog,
+                            StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                            StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException unavailableLog) {
+                    // Even when disk logging fails, keep draining stderr to avoid blocking the child.
                     try (InputStream input = process.getErrorStream()) {
                         input.transferTo(OutputStream.nullOutputStream());
-                    } catch (IOException alsoIgnored) { }
+                    } catch (IOException ignored) { }
+                    return;
+                }
+                try (InputStream input = process.getErrorStream(); output) {
+                    copyBounded(input, output, MAX_STDERR_LOG_BYTES);
+                } catch (IOException ignored) {
+                    // Stderr is diagnostic only; it must not affect process lifecycle.
                 }
             }, "VECTOR-worker-stderr");
             stderrDrainer.setDaemon(true);
