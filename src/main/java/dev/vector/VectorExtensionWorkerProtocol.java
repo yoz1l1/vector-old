@@ -280,6 +280,13 @@ public final class VectorExtensionWorkerProtocol {
                             throw new IOException("Некорректный ID предмета или повторяющийся слот.");
                         }
                     }
+                } else if ("position_snapshot".equals(event)) {
+                    requireKeys(payload, Set.of("event", "x", "y", "z"));
+                    if (!isExactIntegerInRange(payload.get("x"), -30_000_000, 30_000_000)
+                            || !isExactIntegerInRange(payload.get("y"), -2048, 2048)
+                            || !isExactIntegerInRange(payload.get("z"), -30_000_000, 30_000_000)) {
+                        throw new IOException("Некорректные координаты position_snapshot.");
+                    }
                 } else {
                     throw new IOException("Неизвестное событие worker.");
                 }
