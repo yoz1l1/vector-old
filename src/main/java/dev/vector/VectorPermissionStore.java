@@ -134,6 +134,32 @@ public final class VectorPermissionStore {
         return true;
     }
 
+    /**
+     * Creates a brand-new extension permission record with every capability OFF.
+     * Unlike registerExtension, this intentionally discards any orphaned record
+     * left behind by a damaged registry or an interrupted earlier installation.
+     */
+    public static synchronized boolean registerNewExtension(String extensionId, Set<String> permissionIds) {
+        if (!validId(extensionId) || data == null || permissionIds == null) return false;
+        for (String permissionId : permissionIds) {
+            if (!validId(permissionId)) return false;
+        }
+        JsonObject previous = data.deepCopy();
+        JsonObject extension = new JsonObject();
+        extension.addProperty("enabled", false);
+        JsonObject permissions = new JsonObject();
+        for (String permissionId : permissionIds) {
+            permissions.addProperty(permissionId, false);
+        }
+        extension.add("permissions", permissions);
+        data.getAsJsonObject("extensions").add(extensionId, extension);
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
+        return true;
+    }
+
     /** Removes only a disabled extension permission record; used for failed installation rollback. */
     public static synchronized boolean removeDisabledExtension(String extensionId) {
         JsonObject extension = getExtension(extensionId);
