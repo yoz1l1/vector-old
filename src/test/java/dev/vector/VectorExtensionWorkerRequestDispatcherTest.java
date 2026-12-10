@@ -1,0 +1,83 @@
+package dev.vector;
+
+import com.google.gson.JsonObject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorExtensionWorkerRequestDispatcherTest {
+    @TempDir Path gameDirectory;
+
+    @BeforeEach
+    void initializeStores() {
+        VectorPermissionStore.initialize(gameDirectory);
+        VectorExtensionStore.initialize(gameDirectory);
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "worker_test", "Worker test", "1.0.0",
+                Map.of("hud_notify", "Разрешает уведомления.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("worker_test"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "hud_notify", true));
+    }
+
+    @Test
+    void dispatchesOnlyBrokerApprovedNotificationsAndReturnsResult() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(request("worker_test", "req_1", "Привет"), 1L));
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher("worker_test", queue);
+        List<String> notifications = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+
+        assertEquals(1, dispatcher.dispatchPending(2L, notifications::add, responses::add));
+        assertEquals(List.of("Привет"), notifications);
+        assertEquals(1, responses.size());
+        assertTrue(responses.get(0).payload.get("allowed").getAsBoolean());
+        assertEquals("req_1", responses.get(0).requestId);
+    }
+
+    @Test
+    void rechecksPermissionAtDispatchTimeAndDoesNotNotifyAfterRevocation() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "hud_notify", false));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(request("worker_test", "req_2", "Не показывай"), 1L));
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher("worker_test", queue);
+        List<String> notifications = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+
+        dispatcher.dispatchPending(2L, notifications::add, responses::add);
+        assertTrue(notifications.isEmpty());
+        assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
+        assertTrue(responses.get(0).payload.has("error"));
+    }
+
+    @Test
+    void boundsWorkPerTick() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        for (int i = 0; i < VectorExtensionWorkerRequestDispatcher.MAX_MESSAGES_PER_DISPATCH + 2; i++) {
+            assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                    queue.offer(request("worker_test", "req_" + i, "x"), i + 1L));
+        }
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher("worker_test", queue);
+        int processed = dispatcher.dispatchPending(100L, ignored -> {}, ignored -> {});
+        assertEquals(VectorExtensionWorkerRequestDispatcher.MAX_MESSAGES_PER_DISPATCH, processed);
+        assertEquals(2, queue.size(100L));
+    }
+
+    private VectorExtensionWorkerProtocol.Message request(String id, String requestId, String message) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "hud_notify");
+        payload.addProperty("message", message);
+        return new VectorExtensionWorkerProtocol.Message("capability_request", id, requestId, payload);
+    }
+}
