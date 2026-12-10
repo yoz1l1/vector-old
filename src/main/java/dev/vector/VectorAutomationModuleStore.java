@@ -61,7 +61,10 @@ public final class VectorAutomationModuleStore {
         VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(actionType);
         if (actionDescriptor == null) throw new IOException("Неизвестное действие SDK: " + actionType + ".");
         String message = sanitizeMessage(requiredString(action, "message", actionDescriptor.maximumTextLength()));
-        if (message.isBlank()) throw new IOException("Текст уведомления пуст.");
+        if (message.isBlank()) throw new IOException("Текст действия пуст.");
+        if ("chat_send".equals(actionType) && message.startsWith("/")) {
+            throw new IOException("Действие chat_send не может отправлять slash-команды.");
+        }
 
         String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         JsonObject spec = new JsonObject();
@@ -70,11 +73,15 @@ public final class VectorAutomationModuleStore {
         spec.addProperty("trigger", triggerType);
         spec.addProperty("threshold", threshold);
         spec.addProperty("cooldownSeconds", cooldown);
-        spec.addProperty("action", "notify");
+        spec.addProperty("action", actionType);
         spec.addProperty("message", message);
 
         Map<String, String> permissions = new LinkedHashMap<>();
-        permissions.put("hud_notify", "Разрешает показывать игровые уведомления от этого расширения.");
+        permissions.put(actionDescriptor.requiredPermission(), switch (actionType) {
+            case "notify" -> "Разрешает показывать HUD-уведомления от этого расширения.";
+            case "chat_send" -> "Разрешает отправлять обычные сообщения в игровой чат; slash-команды запрещены.";
+            default -> "Разрешает действие " + actionType + ".";
+        });
         if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
             throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
         }
@@ -141,7 +148,10 @@ public final class VectorAutomationModuleStore {
         }
         String message = sanitizeMessage(requiredString(spec, "message", actionDescriptor.maximumTextLength()));
         if (message.isBlank()) throw new IOException("Пустое сообщение автоматизации.");
-        return new Rule(trigger, threshold, cooldown, message);
+        if ("chat_send".equals(action) && message.startsWith("/")) {
+            throw new IOException("Действие chat_send не может отправлять slash-команды.");
+        }
+        return new Rule(trigger, action, threshold, cooldown, message);
     }
 
     private static JsonObject parseObject(String response) throws IOException {
@@ -211,12 +221,14 @@ public final class VectorAutomationModuleStore {
 
     public static final class Rule {
         public final String trigger;
+        public final String action;
         public final int threshold;
         public final int cooldownSeconds;
         public final String message;
 
-        private Rule(String trigger, int threshold, int cooldownSeconds, String message) {
+        private Rule(String trigger, String action, int threshold, int cooldownSeconds, String message) {
             this.trigger = trigger;
+            this.action = action;
             this.threshold = threshold;
             this.cooldownSeconds = cooldownSeconds;
             this.message = message;
