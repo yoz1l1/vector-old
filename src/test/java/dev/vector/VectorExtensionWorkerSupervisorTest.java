@@ -1,5 +1,6 @@
 package dev.vector;
 
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -65,6 +66,31 @@ class VectorExtensionWorkerSupervisorTest {
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.CLOSED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
                         "heartbeat", "worker_test", null, new com.google.gson.JsonObject()), 9L));
+    }
+
+    @Test
+    void supervisorDispatchesQueuedRequestsAndRechecksPermissionAtExecution() {
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("worker_test", "hud_notify", true));
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
+        assertTrue(supervisor.acceptHandshake("worker_test", 1, 2L));
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "hud_notify");
+        payload.addProperty("message", "Первая проверка");
+        var request = new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "request_01", payload);
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                supervisor.getIncomingQueue("worker_test").offer(request, 3L));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("worker_test", "hud_notify", false));
+
+        java.util.List<String> notices = new java.util.ArrayList<>();
+        java.util.List<VectorExtensionWorkerProtocol.Message> responses = new java.util.ArrayList<>();
+        assertEquals(1, supervisor.dispatchIncoming("worker_test", 4L, notices::add, responses::add));
+        assertTrue(notices.isEmpty());
+        assertEquals(1, responses.size());
+        assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
     }
 
     @Test
