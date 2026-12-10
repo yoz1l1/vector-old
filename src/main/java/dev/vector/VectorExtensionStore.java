@@ -295,6 +295,85 @@ public final class VectorExtensionStore {
         }
     }
 
+    /** Disables an extension and revokes its master capability without deleting its data. */
+    public static synchronized boolean disableExtension(String id) {
+        if (!isRegistered(id)) return false;
+        JsonObject previousRegistry = registry.deepCopy();
+        JsonObject previousPermissions = VectorPermissionStore.snapshotExtensionRecord(id);
+        if (!VectorPermissionStore.setExtensionEnabled(id, false)) return false;
+        if (!setStatus(id, "disabled")) {
+            VectorPermissionStore.restoreExtensionRecord(id, previousPermissions);
+            registry = previousRegistry;
+            return false;
+        }
+        VectorAutomationRuntime.invalidate(id);
+        return true;
+    }
+
+    /** Re-enables a previously installed extension; individual capabilities retain their choices. */
+    public static synchronized boolean enableExtension(String id) {
+        if (!isRegistered(id) || !"disabled".equals(getStatus(id))) return false;
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
+        if (!setStatus(id, "installed")) {
+            VectorPermissionStore.setExtensionEnabled(id, false);
+            return false;
+        }
+        VectorAutomationRuntime.invalidate(id);
+        return true;
+    }
+
+    /**
+     * Uninstalls an extension by moving its complete directory into a persistent
+     * backup first. The backup is intentionally retained for manual recovery.
+     */
+    public static synchronized boolean uninstallExtension(String id) {
+        if (!isRegistered(id) || registry == null) return false;
+        Path directory = getExtensionDirectory(id);
+        Path backupRoot = root.resolve("backups").resolve("extensions");
+        Path backup = backupRoot.resolve(id + "-" + System.currentTimeMillis()).normalize();
+        if (!backup.startsWith(backupRoot.normalize())) return false;
+
+        JsonObject previousRegistry = registry.deepCopy();
+        JsonObject previousPermissions = VectorPermissionStore.snapshotExtensionRecord(id);
+        boolean moved = false;
+        try {
+            if (!Files.isDirectory(directory)) return false;
+            Path realRoot = extensionsDirectory.toRealPath();
+            Path realDirectory = directory.toRealPath();
+            if (!realDirectory.startsWith(realRoot) || realDirectory.equals(realRoot)) return false;
+            if (!VectorPermissionStore.setExtensionEnabled(id, false)) return false;
+            Files.createDirectories(backupRoot);
+            Files.move(realDirectory, backup, StandardCopyOption.ATOMIC_MOVE);
+            moved = true;
+
+            registry.getAsJsonObject("extensions").remove(id);
+            if (!saveRegistry()) throw new IOException("Не удалось удалить запись из реестра.");
+            if (!VectorPermissionStore.restoreExtensionRecord(id, null)) {
+                throw new IOException("Не удалось удалить запись разрешений.");
+            }
+            VectorAutomationRuntime.invalidate(id);
+            return true;
+        } catch (Exception exception) {
+            registry = previousRegistry;
+            if (moved) {
+                try {
+                    Files.createDirectories(directory.getParent());
+                    Files.move(backup, directory, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception rollbackError) {
+                    System.err.println("[VECTOR] Не удалось вернуть файлы расширения " + id
+                            + " из резервной копии: " + rollbackError.getMessage());
+                }
+            }
+            if (!VectorPermissionStore.restoreExtensionRecord(id, previousPermissions)) {
+                System.err.println("[VECTOR] Не удалось восстановить разрешения расширения " + id);
+            }
+            saveRegistry();
+            System.err.println("[VECTOR] Не удалось удалить расширение " + id + ": "
+                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
+            return false;
+        }
+    }
+
     /** Status updates are metadata only; they do not execute or hot-load code. */
     public static synchronized boolean setStatus(String id, String status) {
         if (!validId(id) || status == null || registry == null || !Set.of(
