@@ -196,7 +196,10 @@ public final class VectorExtensionWorkerSupervisor {
             }
             if (nowNanos >= scheduled.getValue()) {
                 scheduledRestarts.remove(id);
-                start(id, nowNanos);
+                StartResult result = start(id, nowNanos);
+                if (result == StartResult.ALREADY_RUNNING) {
+                    scheduledRestarts.put(id, nowNanos + 250_000_000L);
+                }
             }
         }
     }
