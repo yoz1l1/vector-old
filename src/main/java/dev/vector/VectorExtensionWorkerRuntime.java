@@ -43,6 +43,14 @@ public final class VectorExtensionWorkerRuntime {
         return supervisor != null && supervisor.stop(extensionId, System.nanoTime());
     }
 
+    public static synchronized VectorExtensionWorkerSession.State getState(String extensionId) {
+        return supervisor == null ? null : supervisor.getState(extensionId);
+    }
+
+    public static synchronized boolean isLaunching(String extensionId) {
+        return supervisor != null && supervisor.isLaunching(extensionId);
+    }
+
     public static synchronized void tick(MinecraftClient client) {
         if (supervisor == null) return;
         long nowNanos = System.nanoTime();
