@@ -180,6 +180,37 @@ class VectorExtensionStoreTest {
     }
 
     @Test
+    void permissionSnapshotRestoresExactExtensionGrantSet() {
+        assertTrue(VectorPermissionStore.registerExtension(
+                "snapshot_extension", java.util.Set.of("hud_notify")
+        ));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("snapshot_extension", true));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_extension", "hud_notify", true
+        ));
+
+        com.google.gson.JsonObject snapshot =
+                VectorPermissionStore.snapshotExtensionRecord("snapshot_extension");
+        assertNotNull(snapshot);
+
+        assertTrue(VectorPermissionStore.registerExtension(
+                "snapshot_extension", java.util.Set.of("hud_notify", "inventory_read")
+        ));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_extension", "hud_notify", false
+        ));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_extension", "inventory_read", true
+        ));
+
+        assertTrue(VectorPermissionStore.restoreExtensionRecord("snapshot_extension", snapshot));
+        assertTrue(VectorPermissionStore.isExtensionEnabled("snapshot_extension"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("snapshot_extension", "hud_notify"));
+        assertFalse(VectorPermissionStore.getExtensionPermissions("snapshot_extension")
+                .containsKey("inventory_read"));
+    }
+
+    @Test
     void updateRejectsPendingExtensionsAndInvalidPermissionIds() {
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "pending_extension", "Pending", "1.0.0",
