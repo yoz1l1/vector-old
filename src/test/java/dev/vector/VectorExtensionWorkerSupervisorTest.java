@@ -488,6 +488,47 @@ class VectorExtensionWorkerSupervisorTest {
         supervisor.shutdown(System.nanoTime());
     }
 
+    @Test
+    void sendsInventorySnapshotsOnlyAfterPermissionAndExplicitSubscription() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "inventory_worker", "Inventory worker", "1.0.0",
+                Map.of("inventory_read", "Read item IDs and counts in inventory slots.")));
+        assertTrue(VectorExtensionStore.approveExtension("inventory_worker"));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("inventory_worker", true));
+
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                supervisor.start("inventory_worker"));
+        long start = System.nanoTime();
+        assertTrue(supervisor.acceptHandshake("inventory_worker",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, start));
+        var snapshot = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:stone", 64),
+                new VectorInventorySnapshot.Slot(40, "minecraft:diamond", 2)));
+
+        assertFalse(supervisor.sendInventorySnapshot("inventory_worker", snapshot, start));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "inventory_worker", "inventory_read", true));
+        JsonObject subscribe = new JsonObject();
+        subscribe.addProperty("capability", "inventory_snapshot_subscribe");
+        subscribe.addProperty("message", "subscribe");
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                supervisor.getIncomingQueue("inventory_worker").offer(
+                        new VectorExtensionWorkerProtocol.Message(
+                                "capability_request", "inventory_worker", "inventory_sub_1", subscribe), start));
+        assertEquals(1, supervisor.dispatchIncoming("inventory_worker", start,
+                ignored -> fail("No notification expected"), ignored -> {}));
+
+        assertTrue(supervisor.sendInventorySnapshot("inventory_worker", snapshot, start));
+        assertFalse(supervisor.sendInventorySnapshot("inventory_worker", snapshot, start + 500_000_000L));
+        assertTrue(supervisor.sendInventorySnapshot("inventory_worker", snapshot, start + 1_000_000_000L));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "inventory_worker", "inventory_read", false));
+        assertFalse(supervisor.sendInventorySnapshot("inventory_worker", snapshot, start + 2_000_000_000L));
+        supervisor.shutdown(System.nanoTime());
+    }
+
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
