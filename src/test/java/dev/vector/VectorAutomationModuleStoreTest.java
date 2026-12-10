@@ -151,4 +151,30 @@ class VectorAutomationModuleStoreTest {
         assertFalse(VectorPermissionStore.isExtensionEnabled(id));
     }
 
+
+    @Test
+    void runtimeRejectsAutomationFileChangedAfterApproval() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Runtime integrity",
+                  "trigger": {
+                    "type": "health_below",
+                    "threshold": 8,
+                    "cooldownSeconds": 90
+                  },
+                  "action": {
+                    "type": "notify",
+                    "message": "Health warning"
+                  }
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        Path automation = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
+        String content = java.nio.file.Files.readString(automation);
+        java.nio.file.Files.writeString(automation, content.replace("Health warning", "Changed later"));
+
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.loadRule(id));
+    }
+
 }
