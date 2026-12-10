@@ -88,6 +88,7 @@ public final class VectorExtensionBackupScreen extends Screen {
             int buttonX = left + panelWidth - 142;
             if (mouseX >= buttonX && mouseX <= buttonX + 118
                     && mouseY >= y + 2 && mouseY <= y + 23) {
+                VectorToastHud.playClick();
                 String backup = backups.get(i);
                 boolean restored = VectorExtensionStore.restoreBackup(backup);
                 String message = restored
@@ -106,22 +107,26 @@ public final class VectorExtensionBackupScreen extends Screen {
         int footerY = top + 324;
         if (mouseX >= left + 14 && mouseX <= left + 106
                 && mouseY >= footerY && mouseY <= footerY + 22) {
+            VectorToastHud.playClick();
             reload();
             return true;
         }
         if (mouseX >= left + 116 && mouseX <= left + 208
                 && mouseY >= footerY && mouseY <= footerY + 22) {
+            VectorToastHud.playClick();
             if (client != null) client.setScreen(parent);
             return true;
         }
         if (page > 0 && mouseX >= left + panelWidth - 194 && mouseX <= left + panelWidth - 110
                 && mouseY >= footerY && mouseY <= footerY + 22) {
+            VectorToastHud.playClick();
             page--;
             return true;
         }
         if ((page + 1) * 8 < backups.size()
                 && mouseX >= left + panelWidth - 102 && mouseX <= left + panelWidth - 14
                 && mouseY >= footerY && mouseY <= footerY + 22) {
+            VectorToastHud.playClick();
             page++;
             return true;
         }
