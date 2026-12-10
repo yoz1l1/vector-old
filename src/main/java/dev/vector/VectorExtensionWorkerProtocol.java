@@ -52,6 +52,7 @@ public final class VectorExtensionWorkerProtocol {
 
     public static String encode(Message message) throws IOException {
         validate(message, null);
+        validatePayload(message);
         JsonObject root = new JsonObject();
         root.addProperty("protocolVersion", PROTOCOL_VERSION);
         root.addProperty("type", message.type);
@@ -126,9 +127,6 @@ public final class VectorExtensionWorkerProtocol {
         Message message = new Message(root.get("type").getAsString(),
                 root.get("extensionId").getAsString(), requestId, root.getAsJsonObject("payload"));
         validate(message, expectedExtensionId);
-        if (!Set.of("hello", "heartbeat", "capability_request", "error").contains(message.type)) {
-            throw new IOException("Worker прислал сообщение недопустимого направления.");
-        }
         validatePayload(message);
         return message;
     }
