@@ -30,7 +30,8 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Запрос не поддерживается текущим конструктором: "
                     + sanitizeMessage(model.get("reason").getAsString()));
         }
-        if (model.has("permissions")) requireKeys(model, Set.of("displayName", "trigger", "action", "permissions"), "корневого объекта");\n        else requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
+        if (model.has("permissions")) requireKeys(model, Set.of("displayName", "trigger", "action", "permissions"), "корневого объекта");
+        else requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
         JsonObject trigger = requiredObject(model, "trigger");
