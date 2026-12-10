@@ -73,3 +73,4 @@ class VectorExtensionSdkTest {
         context.unsubscribeFromPlayerSnapshots();
         assertFalse(context.isPlayerSnapshotSubscribed());
     }
+}
