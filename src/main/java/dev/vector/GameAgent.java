@@ -64,6 +64,7 @@ public final class GameAgent {
                     + "Чтобы взять найденный предмет в основную руку, используй swap_to_hand с slot, равным его player_slot. "
                     + "Если предмет уже находится в хотбаре, можно использовать select_slot с его индексом 0..8. "
                     + "Не отвечай инструкцией для игрока, если запрос можно выполнить разрешённым действием. "
+                    + "Если игрок говорит «любой», «в любой слот», «куда угодно», «на своё усмотрение» или «сам выбери», не спрашивай номер слота: выбери свободное подходящее место самостоятельно. Для move_stack можно опустить to_screen_slot, для open_bag — target_slot; исполнитель подберёт свободный слот. "
                     + "Не выдумывай индексы слотов.";
         }
         if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
@@ -485,9 +486,14 @@ public final class GameAgent {
                     click(client, screenSlot, 0, SlotActionType.QUICK_MOVE);
                 } else if ("move_stack".equals(type)) {
                     int from = requireScreenSlot(client, action.get("from_screen_slot").getAsInt());
-                    int to = requireScreenSlot(client, action.get("to_screen_slot").getAsInt());
-                    if (from == to) throw new IllegalArgumentException("Исходный и целевой слоты совпадают.");
                     Slot fromSlot = client.player.currentScreenHandler.slots.get(from);
+                    if (fromSlot.getStack().isEmpty()) throw new IllegalArgumentException("Исходный слот пуст.");
+                    int to = action.has("to_screen_slot") && action.get("to_screen_slot").isJsonPrimitive()
+                            ? action.get("to_screen_slot").getAsInt() : -1;
+                    if (to < 0) to = findAnyEmptyPlayerScreenSlot(client, fromSlot.getStack());
+                    if (to < 0) throw new IllegalArgumentException("Нет свободного подходящего слота в инвентаре.");
+                    to = requireScreenSlot(client, to);
+                    if (from == to) throw new IllegalArgumentException("Исходный и целевой слоты совпадают.");
                     Slot toSlot = client.player.currentScreenHandler.slots.get(to);
                     if (client.player.currentScreenHandler == client.player.playerScreenHandler
                             && (fromSlot.inventory != client.player.getInventory()
@@ -578,6 +584,16 @@ public final class GameAgent {
         if (index < 0 || index >= client.player.currentScreenHandler.slots.size())
             throw new IllegalArgumentException("Индекс слота интерфейса вне диапазона.");
         return index;
+    }
+
+    private static int findAnyEmptyPlayerScreenSlot(MinecraftClient client, ItemStack stack) {
+        for (int i = 0; i < client.player.currentScreenHandler.slots.size(); i++) {
+            Slot candidate = client.player.currentScreenHandler.slots.get(i);
+            if (candidate.inventory != client.player.getInventory()) continue;
+            if (candidate.getStack().isEmpty() && candidate.canInsert(stack)
+                    && candidate.getMaxItemCount(stack) >= stack.getCount()) return i;
+        }
+        return -1;
     }
 
     private static void click(MinecraftClient client, int slot, int button, SlotActionType type) {
