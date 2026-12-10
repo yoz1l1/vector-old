@@ -38,17 +38,29 @@ public final class VectorExtensionWorkerProcessLauncher
                 .resolve(trustedExtensionId).normalize();
         Path workersRoot = gameDirectory.resolve("vector-data").resolve("workers").normalize();
         if (!workingDirectory.startsWith(workersRoot)) throw new IOException("Недопустимый каталог worker.");
+        Files.createDirectories(workersRoot);
         Files.createDirectories(workingDirectory);
+        Path realGameDirectory = gameDirectory.toRealPath();
+        Path realWorkersRoot = workersRoot.toRealPath();
+        Path realWorkingDirectory = workingDirectory.toRealPath();
+        if (!realWorkersRoot.startsWith(realGameDirectory)
+                || !realWorkingDirectory.startsWith(realWorkersRoot)) {
+            throw new IOException("Каталог worker выходит за пределы хранилища VECTOR.");
+        }
+        Path temporaryDirectory = realWorkingDirectory.resolve("tmp");
+        Files.createDirectories(temporaryDirectory);
 
-        Path errorLog = workingDirectory.resolve("worker-stderr.log");
+        Path errorLog = realWorkingDirectory.resolve("worker-stderr.log");
+        if (Files.isSymbolicLink(errorLog)) throw new IOException("Файл журнала worker не может быть символической ссылкой.");
         ProcessBuilder builder = new ProcessBuilder(
                 javaExecutable.toString(),
-                "-Dfile.encoding=UTF-8",
+                "-Xms16m", "-Xmx64m", "-XX:ActiveProcessorCount=1",
+                "-Dfile.encoding=UTF-8", "-Djava.io.tmpdir=" + temporaryDirectory,
                 "-cp", classpath,
                 VectorExtensionWorkerMain.class.getName(),
                 trustedExtensionId
         );
-        builder.directory(workingDirectory.toFile());
+        builder.directory(realWorkingDirectory.toFile());
         builder.redirectError(ProcessBuilder.Redirect.appendTo(errorLog.toFile()));
         // Preserve only variables required by the host OS/runtime. No model/API keys are inherited.
         Map<String, String> inherited = Map.copyOf(builder.environment());
