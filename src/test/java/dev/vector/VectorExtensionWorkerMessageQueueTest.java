@@ -8,7 +8,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class VectorExtensionWorkerMessageQueueTest {
     private VectorExtensionWorkerProtocol.Message message(String requestId, String text) {
         JsonObject payload = new JsonObject();
-        payload.addProperty("text", text);
+        payload.addProperty("event", "player_snapshot");
+        payload.addProperty("foodLevel", 20);
+        payload.addProperty("health", 20.0);
+        payload.addProperty("lowestEquippedDurabilityPercent", 100);
         return new VectorExtensionWorkerProtocol.Message("event", "worker_test", null, payload);
     }
 
@@ -80,12 +83,17 @@ class VectorExtensionWorkerMessageQueueTest {
         long now = System.nanoTime();
         JsonObject firstPayload = new JsonObject();
         firstPayload.addProperty("event", "player_snapshot");
+        firstPayload.addProperty("foodLevel", 10);
         firstPayload.addProperty("health", 10.0);
+        firstPayload.addProperty("lowestEquippedDurabilityPercent", 50);
         JsonObject controlPayload = new JsonObject();
         controlPayload.addProperty("allowed", true);
+        controlPayload.addProperty("capability", "hud_notify");
         JsonObject latestPayload = new JsonObject();
         latestPayload.addProperty("event", "player_snapshot");
+        latestPayload.addProperty("foodLevel", 18);
         latestPayload.addProperty("health", 18.0);
+        latestPayload.addProperty("lowestEquippedDurabilityPercent", 80);
 
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
