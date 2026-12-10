@@ -12,6 +12,7 @@ import java.util.Objects;
 public final class VectorExtensionContext {
     private final String extensionId;
     private boolean playerSnapshotSubscribed;
+    private boolean inventorySnapshotSubscribed;
 
     VectorExtensionContext(String extensionId) {
         this.extensionId = Objects.requireNonNull(extensionId, "extensionId");
@@ -43,6 +44,21 @@ public final class VectorExtensionContext {
     /** Stop receiving player snapshots. */
     public void unsubscribeFromPlayerSnapshots() {
         playerSnapshotSubscribed = false;
+        inventorySnapshotSubscribed = false;
+    }
+
+    /** Subscribe to bounded inventory snapshots; requires inventory_read. */
+    public void subscribeToInventorySnapshots() {
+        requirePermission("inventory_read");
+        inventorySnapshotSubscribed = true;
+    }
+
+    public void unsubscribeFromInventorySnapshots() {
+        inventorySnapshotSubscribed = false;
+    }
+
+    boolean isInventorySnapshotSubscribed() {
+        return inventorySnapshotSubscribed;
     }
 
     boolean isPlayerSnapshotSubscribed() {
