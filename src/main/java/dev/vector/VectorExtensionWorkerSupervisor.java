@@ -96,7 +96,7 @@ public final class VectorExtensionWorkerSupervisor {
             if (process != null) safelyDestroy(process);
             synchronized (this) {
                 launching.remove(extensionId);
-                if (!closed) recordFailure(extensionId, nowNanos);
+                if (!closed) recordFailure(extensionId, System.nanoTime());
             }
             notifyPlayer("§cНе удалось запустить worker расширения " + extensionId + ".");
             return StartResult.LAUNCH_FAILED;
