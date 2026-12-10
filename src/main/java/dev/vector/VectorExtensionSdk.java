@@ -14,6 +14,7 @@ public final class VectorExtensionSdk {
     public static final int MIN_COOLDOWN_SECONDS = 30;
     public static final int MAX_COOLDOWN_SECONDS = 3600;
     public static final int MAX_NOTIFICATION_LENGTH = 120;
+    public static final int MAX_CHAT_MESSAGE_LENGTH = 256;
 
     public record TriggerDescriptor(String id, String description, int minimumThreshold,
                                     int maximumThreshold, String thresholdUnit) {}
@@ -30,8 +31,11 @@ public final class VectorExtensionSdk {
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
             "notify", new ActionDescriptor("notify",
-                    "Показывает игроку короткое текстовое уведомление; не меняет игровой мир.",
-                    MAX_NOTIFICATION_LENGTH, "hud_notify")
+                    "Показывает игроку короткое текстовое уведомление на HUD; не отправляет сообщение в чат.",
+                    MAX_NOTIFICATION_LENGTH, "hud_notify"),
+            "chat_send", new ActionDescriptor("chat_send",
+                    "Отправляет обычное текстовое сообщение в игровой чат. Slash-команды запрещены.",
+                    MAX_CHAT_MESSAGE_LENGTH, "chat_send")
     );
 
     private VectorExtensionSdk() {}
@@ -58,14 +62,16 @@ public final class VectorExtensionSdk {
                 + "hunger_below: порог 1..19 единиц еды;\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
-                + "Единственное действие notify: короткое уведомление до " + MAX_NOTIFICATION_LENGTH
+                + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
                 + " символов, требует отдельного разрешения hud_notify.\n"
+                + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
+                + " символов, требует отдельного разрешения chat_send; сообщения, начинающиеся с '/', запрещены.\n"
                 + "cooldownSeconds: " + MIN_COOLDOWN_SECONDS + ".." + MAX_COOLDOWN_SECONDS + ". "
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
                 + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью). "
                 + "Снимок не содержит Minecraft-объектов, инвентаря, NBT, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
-                + "Другие события, действия, команды, Java-код и доступ к Minecraft API не поддерживаются.";
+                + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
 }
