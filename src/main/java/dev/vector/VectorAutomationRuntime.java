@@ -42,8 +42,13 @@ public final class VectorAutomationRuntime {
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
                     || !VectorPermissionStore.isExtensionEnabled(id)
                     || !VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify")) {
+                RULES.remove(id);
+                LAST_NOTIFICATION.remove(id);
                 continue;
             }
+            // Cached rules are not trusted indefinitely: verify the on-disk package
+            // before every execution so post-load tampering is detected as well.
+            if (!verifyPackageBeforeExecution(id, client)) continue;
 
             Path specFile = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
             if (!Files.isRegularFile(specFile)) continue; // Trusted Java extensions are handled by VectorExtensionManager.
@@ -87,6 +92,26 @@ public final class VectorAutomationRuntime {
             VectorExtensionManager.log(id, "Уведомление отправлено.");
         }
     }
+    /**
+     * Revalidates the package even when its parsed rule is cached.
+     * Returns false and fail-closes the extension after any integrity failure.
+     */
+    static synchronized boolean verifyPackageBeforeExecution(String id, MinecraftClient client) {
+        if (VectorExtensionStore.verifyPackageIntegrity(id)) return true;
+        RULES.remove(id);
+        LAST_NOTIFICATION.remove(id);
+        if (FAILED.add(id)) {
+            VectorPermissionStore.setExtensionEnabled(id, false);
+            VectorExtensionStore.setStatus(id, "failed");
+            VectorExtensionManager.log(id, "Ошибка проверки целостности во время выполнения; расширение отключено.");
+            if (client != null && client.player != null) {
+                client.player.sendMessage(Text.literal("[VECTOR] Расширение " + id
+                        + " отключено: контрольная сумма пакета изменилась."), false);
+            }
+        }
+        return false;
+    }
+
     private static boolean hasEquippedItemBelowDurability(MinecraftClient client, int thresholdPercent) {
         if (client.player == null) return false;
         if (isBelowDurability(client.player.getMainHandStack(), thresholdPercent)
