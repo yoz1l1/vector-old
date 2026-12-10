@@ -106,6 +106,8 @@ public final class VectorExtensionStore {
             writeAtomic(manifestPath, GSON.toJson(manifest));
 
             if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) return false;
+            // A new or updated extension must be reviewed again before it can run.
+            if (!VectorPermissionStore.setExtensionEnabled(id, false)) return false;
             JsonObject entries = registry.getAsJsonObject("extensions");
             JsonObject entry = entries.has(id) && entries.get(id).isJsonObject()
                     ? entries.getAsJsonObject(id) : new JsonObject();
@@ -124,7 +126,7 @@ public final class VectorExtensionStore {
 
     /** Status updates are metadata only; they do not execute or hot-load code. */
     public static synchronized boolean setStatus(String id, String status) {
-        if (!validId(id) || registry == null || !Set.of(
+        if (!validId(id) || status == null || registry == null || !Set.of(
                 "pending_approval", "installed", "disabled", "failed", "restart_required"
         ).contains(status)) return false;
         JsonObject entries = registry.getAsJsonObject("extensions");
