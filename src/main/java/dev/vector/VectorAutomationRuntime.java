@@ -44,6 +44,7 @@ public final class VectorAutomationRuntime {
                 try {
                     rule = VectorAutomationModuleStore.loadRule(id);
                     RULES.put(id, rule);
+                    FAILED.remove(id);
                     VectorExtensionManager.log(id, "Декларативная автоматизация загружена.");
                 } catch (IOException | RuntimeException exception) {
                     if (FAILED.add(id)) {
