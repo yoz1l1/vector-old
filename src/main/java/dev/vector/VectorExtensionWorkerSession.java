@@ -72,7 +72,8 @@ public final class VectorExtensionWorkerSession {
     }
 
     public synchronized boolean checkTimeouts(long nowNanos) {
-        if (state == State.HANDSHAKING && nowNanos - startedAtNanos > handshakeTimeoutNanos) {
+        if (state == State.HANDSHAKING && nowNanos >= processStartedAtNanos
+                && nowNanos - processStartedAtNanos >= handshakeTimeoutNanos) {
             failInternal("Истёк тайм-аут рукопожатия worker.");
             return true;
         }
