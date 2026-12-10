@@ -19,6 +19,7 @@ class VectorExtensionWorkerRequestDispatcherTest {
     void initializeStores() {
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "worker_test", "Worker test", "1.0.0",
                 Map.of("hud_notify", "Разрешает уведомления.")
@@ -59,6 +60,10 @@ class VectorExtensionWorkerRequestDispatcherTest {
         assertTrue(notifications.isEmpty());
         assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
         assertTrue(responses.get(0).payload.has("error"));
+        String log = java.nio.file.Files.readString(VectorExtensionManager.getLogFile());
+        assertTrue(log.contains("Запрос возможности отклонён"));
+        assertTrue(log.contains("hud_notify"));
+        assertTrue(log.contains("Пользователь не выдал расширению разрешение"));
     }
 
     @Test
