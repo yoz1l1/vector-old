@@ -74,6 +74,38 @@ class VectorExtensionWorkerMessageQueueTest {
     }
 
     @Test
+    void rejectsReplayedCapabilityRequestIdsWithinMessageLifetime() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "hud_notify");
+        payload.addProperty("message", "hello");
+        var first = new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "req_replay", payload);
+        var replay = new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "req_replay", payload);
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED, queue.offer(first, 10L));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.EXPIRED_OR_INVALID, queue.offer(replay, 11L));
+        assertEquals(1, queue.size(11L));
+    }
+
+    @Test
+    void permitsRequestIdReuseOnlyAfterReplayWindowExpires() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "hud_notify");
+        payload.addProperty("message", "hello");
+        var first = new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "req_reuse", payload);
+        var later = new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "req_reuse", payload);
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED, queue.offer(first, 10L));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(later, 10L + VectorExtensionWorkerMessageQueue.MAX_MESSAGE_AGE_NANOS));
+    }
+
+    @Test
     void rejectsMessagesThatCannotBeEncoded() {
         var queue = new VectorExtensionWorkerMessageQueue();
         var invalid = new VectorExtensionWorkerProtocol.Message(
