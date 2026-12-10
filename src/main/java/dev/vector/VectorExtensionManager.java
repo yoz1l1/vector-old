@@ -67,6 +67,7 @@ public final class VectorExtensionManager {
             try {
                 registered.extension.onClientTick(registered.context);
             } catch (Exception exception) {
+                deactivate(id, registered);
                 fail(id, registered, "onClientTick", exception);
             }
         }
