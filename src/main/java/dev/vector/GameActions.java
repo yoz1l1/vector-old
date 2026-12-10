@@ -2,7 +2,6 @@ package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.text.Text;
 
 /**
  * Small, explicit allow-list of local game actions.
@@ -112,6 +111,6 @@ public final class GameActions {
     }
 
     private static void feedback(MinecraftClient client, String message) {
-        client.player.sendMessage(Text.literal("§bVECTOR§7: §f" + message), false);
+        VectorToastHud.show("VECTOR", message);
     }
 }
