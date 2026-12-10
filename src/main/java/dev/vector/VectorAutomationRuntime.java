@@ -65,8 +65,8 @@ public final class VectorAutomationRuntime {
                         VectorPermissionStore.setExtensionEnabled(id, false);
                         VectorExtensionStore.setStatus(id, "failed");
                         VectorExtensionManager.log(id, "Ошибка проверки automation.json: " + exception.getMessage());
-                        client.player.sendMessage(Text.literal("[VECTOR] Расширение " + id
-                                + " отключено: файл автоматизации не прошёл проверку."), false);
+                        VectorToastHud.show("VECTOR · " + id,
+                                "Расширение отключено: файл автоматизации не прошло проверку.");
                     }
                     continue;
                 }
@@ -95,8 +95,8 @@ public final class VectorAutomationRuntime {
             VectorExtensionStore.setStatus(id, "failed");
             VectorExtensionManager.log(id, "Ошибка проверки целостности во время выполнения; расширение отключено.");
             if (client != null && client.player != null) {
-                client.player.sendMessage(Text.literal("[VECTOR] Расширение " + id
-                        + " отключено: контрольная сумма пакета изменилась."), false);
+                VectorToastHud.show("VECTOR · " + id,
+                        "Расширение отключено: контрольная сумма пакета изменилась.");
             }
         }
         return false;
