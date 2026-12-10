@@ -93,11 +93,7 @@ public final class VectorExtensionBackupScreen extends Screen {
                 String message = restored
                         ? "Резервная копия восстановлена как ожидающее одобрения расширение. Все разрешения выключены."
                         : "Не удалось восстановить резервную копию. Исходные файлы сохранены, проверь журнал.";
-                if (client != null && client.player != null) {
-                    client.player.sendMessage(Text.literal("[VECTOR] " + message), false);
-                } else {
-                    VectorHud.setProviderNotice(message);
-                }
+                VectorToastHud.show("VECTOR · BACKUP", message);
                 if (restored) {
                     if (client != null) client.setScreen(parent);
                 } else {
