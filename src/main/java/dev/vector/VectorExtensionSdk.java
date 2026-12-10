@@ -21,6 +21,10 @@ public final class VectorExtensionSdk {
     public record ActionDescriptor(String id, String description, int maximumTextLength,
                                    String requiredPermission) {}
 
+    private static final Set<String> BLOCKED_CAPABILITY_IDS = Set.of(
+            "player_movement", "camera_control", "auto_aim", "game_exit"
+    );
+
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
             "hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды"),
@@ -48,6 +52,10 @@ public final class VectorExtensionSdk {
         return ACTIONS.keySet();
     }
 
+    public static Set<String> getBlockedCapabilityIds() {
+        return BLOCKED_CAPABILITY_IDS;
+    }
+
     public static TriggerDescriptor getTrigger(String id) {
         return TRIGGERS.get(id);
     }
@@ -72,6 +80,8 @@ public final class VectorExtensionSdk {
                 + "Снимок не содержит Minecraft-объектов, инвентаря, NBT, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
+                + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit. "
+                + "Управление передвижением игрока, камерой, автонаведение и выход из игры не предоставляются. "
                 + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
 }
