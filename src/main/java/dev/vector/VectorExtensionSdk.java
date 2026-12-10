@@ -77,6 +77,10 @@ public final class VectorExtensionSdk {
         return READ_CAPABILITIES;
     }
 
+    public static Map<String, String> getPermissionCatalog() {
+        return PERMISSION_CATALOG;
+    }
+
     public static TriggerDescriptor getTrigger(String id) {
         return TRIGGERS.get(id);
     }
@@ -106,6 +110,7 @@ public final class VectorExtensionSdk {
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
                 + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit. "
                 + "Управление передвижением игрока, камерой, автонаведение и выход из игры не предоставляются. "
-                + "Генерируемый модуль может объявлять permissions только из закрытого PERMISSION_CATALOG; неизвестные ID отклоняются. " +\n                "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
+                + "Генерируемый модуль может объявлять permissions только из закрытого PERMISSION_CATALOG; неизвестные ID отклоняются. "
+                + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
 }
