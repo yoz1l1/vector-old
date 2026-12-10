@@ -78,9 +78,8 @@ public final class VectorAutomationRuntime {
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
             if (now - previous < rule.cooldownSeconds * 1000L) continue;
             LAST_NOTIFICATION.put(id, now);
-            client.player.sendMessage(Text.literal("[VECTOR · " + VectorExtensionStore.getDisplayName(id)
-                    + "] " + rule.message), false);
-            VectorExtensionManager.log(id, "Уведомление отправлено.");
+            VectorToastHud.show(VectorExtensionStore.getDisplayName(id), rule.message);
+            VectorExtensionManager.log(id, "HUD-уведомление показано.");
         }
     }
     /**
