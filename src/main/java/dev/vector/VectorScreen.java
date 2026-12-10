@@ -406,9 +406,10 @@ public final class VectorScreen extends Screen {
         c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
+        drawButton(c, x, sectionY + 52, 205, 25, "СОЗДАТЬ РАСШИРЕНИЕ", accent);
         if (ids.isEmpty()) {
             c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
-            c.drawText(textRenderer, Text.literal("Новые модули появятся здесь после проверки и регистрации."), x, sectionY + 33, 0xFF829BAC, false);
+            c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
             return;
         }
 
@@ -782,6 +783,11 @@ public final class VectorScreen extends Screen {
             java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                     .filter(VectorExtensionStore::isRegistered).toList();
             int sectionY = y + 158;
+            if (inside(mx, my, x, sectionY + 52, x + 205, sectionY + 77)) {
+                if (client != null) client.setScreen(new VectorExtensionBuilderScreen(this));
+                playUiSound();
+                return true;
+            }
             int visible = Math.min(3, ids.size());
             for (int i = 0; i < visible; i++) {
                 int rowY = sectionY + 16 + i * 25;
