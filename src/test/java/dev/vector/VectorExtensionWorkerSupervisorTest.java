@@ -24,6 +24,7 @@ class VectorExtensionWorkerSupervisorTest {
 
     @Test
     void refusesToStartUnapprovedOrDisabledExtension() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", false));
         AtomicInteger launches = new AtomicInteger();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> {
             launches.incrementAndGet();
