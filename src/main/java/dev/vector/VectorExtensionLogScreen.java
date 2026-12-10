@@ -42,7 +42,7 @@ public final class VectorExtensionLogScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+        renderBackground(context, mouseX, mouseY, delta);
         int left = Math.max(12, (width - 620) / 2);
         int top = Math.max(12, (height - 330) / 2);
         int panelWidth = Math.min(620, width - 24);
