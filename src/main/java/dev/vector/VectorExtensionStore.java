@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 public final class VectorExtensionStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
+    private static final int EXTENSION_API_VERSION = 1;
 
     private static Path root;
     private static Path extensionsDirectory;
@@ -98,6 +99,7 @@ public final class VectorExtensionStore {
             Path manifestPath = directory.resolve("manifest.json");
             JsonObject manifest = new JsonObject();
             manifest.addProperty("schemaVersion", 1);
+            manifest.addProperty("apiVersion", EXTENSION_API_VERSION);
             manifest.addProperty("id", id);
             manifest.addProperty("displayName", displayName.trim());
             manifest.addProperty("version", version.trim());
@@ -255,6 +257,53 @@ public final class VectorExtensionStore {
     }
 
     /**
+     * Records a SHA-256 digest for a supported declarative package file.
+     * The file must remain inside this extension's own directory.
+     */
+    public static synchronized boolean recordPackageFileIntegrity(String id, String fileName) {
+        if (!isRegistered(id) || !"automation.json".equals(fileName)) return false;
+        Path directory = getExtensionDirectory(id);
+        Path file = directory.resolve(fileName);
+        Path manifestPath = directory.resolve("manifest.json");
+        try {
+            Path realDirectory = directory.toRealPath();
+            Path realFile = file.toRealPath();
+            if (!realFile.startsWith(realDirectory) || !realFile.equals(file.toAbsolutePath().normalize())
+                    || !Files.isRegularFile(realFile) || Files.size(realFile) > 8192) return false;
+            JsonObject manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
+            if (!isSupportedManifest(manifest, id)) return false;
+            JsonObject files = manifest.has("files") && manifest.get("files").isJsonObject()
+                    ? manifest.getAsJsonObject("files") : new JsonObject();
+            files.addProperty(fileName, sha256(realFile));
+            manifest.add("files", files);
+            writeAtomic(manifestPath, GSON.toJson(manifest));
+            return true;
+        } catch (Exception exception) {
+            VectorExtensionManager.log(id, "Не удалось записать контрольную сумму пакета: " + exception.getMessage());
+            return false;
+        }
+    }
+
+    private static String sha256(Path file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (var input = Files.newInputStream(file)) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static boolean isExactInteger(com.google.gson.JsonElement value, int expected) {
+        try {
+            return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+                    && value.getAsJsonPrimitive().getAsBigDecimal().intValueExact() == expected;
+        } catch (ArithmeticException | NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    /**
      * Gson's getAsInt() truncates decimal JSON numbers (for example 1.5 becomes 1).
      * Schema versions are protocol identifiers and must be exact integral values.
      */
@@ -274,7 +323,9 @@ public final class VectorExtensionStore {
      * Unknown future schemas and malformed declarations fail closed.
      */
     private static boolean isSupportedManifest(JsonObject manifest, String expectedId) {
-        if (manifest == null || !manifest.has("schemaVersion")
+        if (manifest == null || (manifest.has("apiVersion")
+                && !isExactInteger(manifest.get("apiVersion"), EXTENSION_API_VERSION))
+                || !manifest.has("schemaVersion")
                 || !manifest.get("schemaVersion").isJsonPrimitive()
                 || !manifest.getAsJsonPrimitive("schemaVersion").isNumber()
                 || !isSchemaVersionOne(manifest)
