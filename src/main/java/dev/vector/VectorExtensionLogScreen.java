@@ -81,6 +81,7 @@ public final class VectorExtensionLogScreen extends Screen {
             int refreshY = top + 306;
             if (mouseX >= refreshX && mouseX <= refreshX + 112
                     && mouseY >= refreshY && mouseY <= refreshY + 22) {
+                VectorToastHud.playClick();
                 reload();
                 return true;
             }
