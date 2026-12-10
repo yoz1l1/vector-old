@@ -26,6 +26,14 @@ public final class VectorAutomationRuntime {
         FAILED.clear();
     }
 
+    /** Drops cached state after an extension manifest/spec update. */
+    public static synchronized void invalidate(String extensionId) {
+        if (extensionId == null) return;
+        RULES.remove(extensionId);
+        LAST_NOTIFICATION.remove(extensionId);
+        FAILED.remove(extensionId);
+    }
+
     /** Must be called on END_CLIENT_TICK. */
     public static synchronized void tick(MinecraftClient client) {
         if (client == null || client.player == null) return;
