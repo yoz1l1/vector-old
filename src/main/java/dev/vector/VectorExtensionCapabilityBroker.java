@@ -7,10 +7,10 @@ import java.util.Set;
 /**
  * Host-side authorization gate for extension worker capability requests.
  *
- * This class does not execute game actions. It only validates a request against
+ * This class does not execute game actions. It validates every request against
  * the persistent registry and permission store and returns a normalized decision.
- * The future worker supervisor must call it for every request, then dispatch any
- * approved effect on the Minecraft client thread.
+ * The host dispatcher then performs the narrowly supported effect on the Minecraft
+ * client thread; no Minecraft internals are exposed to the worker.
  */
 public final class VectorExtensionCapabilityBroker {
     private static final Set<String> REQUEST_FIELDS = Set.of("capability", "message");
