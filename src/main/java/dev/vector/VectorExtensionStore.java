@@ -393,7 +393,7 @@ public final class VectorExtensionStore {
                 || !backupName.matches("[a-z0-9._-]{1,96}")) return false;
         Path backupRoot = root.resolve("backups").resolve("extensions").normalize();
         Path source = backupRoot.resolve(backupName).normalize();
-        if (!source.startsWith(backupRoot) || isRegisteredFromBackup(source)) return false;
+        if (!source.startsWith(backupRoot)) return false;
 
         Path target = null;
         String id = null;
@@ -492,9 +492,6 @@ public final class VectorExtensionStore {
         }
     }
 
-    private static boolean isRegisteredFromBackup(Path ignored) {
-        return false;
-    }
 
     /** Status updates are metadata only; they do not execute or hot-load code. */
     public static synchronized boolean setStatus(String id, String status) {
