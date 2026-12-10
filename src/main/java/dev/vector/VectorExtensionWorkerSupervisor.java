@@ -197,6 +197,10 @@ public final class VectorExtensionWorkerSupervisor {
         return true;
     }
 
+    public synchronized java.util.List<String> getActiveExtensionIds() {
+        return java.util.List.copyOf(workers.keySet());
+    }
+
     public synchronized VectorExtensionWorkerSession.State getState(String extensionId) {
         WorkerEntry entry = workers.get(extensionId);
         return entry == null ? null : entry.session.getState();
