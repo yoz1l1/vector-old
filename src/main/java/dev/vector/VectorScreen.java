@@ -690,6 +690,7 @@ public final class VectorScreen extends Screen {
                     playUiSound();
                     return true;
                 }
+            }
             return true;
         }
         if (tab == Tab.ACCESS) {
