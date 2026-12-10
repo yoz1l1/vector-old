@@ -448,7 +448,7 @@ class VectorExtensionStoreTest {
         ));
         Path generatedClass = VectorExtensionStore.getExtensionDirectory("executable_artifact")
                 .resolve("Generated.class");
-        Files.write(generatedClass, new byte[] {0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
+        Files.write(generatedClass, new byte[] {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
 
         assertFalse(VectorExtensionStore.approveExtension("executable_artifact"));
         assertEquals("pending_approval", VectorExtensionStore.getStatus("executable_artifact"));
