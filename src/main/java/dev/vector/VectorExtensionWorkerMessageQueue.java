@@ -3,6 +3,8 @@ package dev.vector;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Bounded host-side queue for future worker IPC.
@@ -19,6 +21,9 @@ public final class VectorExtensionWorkerMessageQueue {
     public enum OfferResult { ACCEPTED, CLOSED, FULL, EXPIRED_OR_INVALID }
 
     private final ArrayDeque<Entry> entries = new ArrayDeque<>();
+    // Per-worker replay guard for capability request IDs, retained for the same
+    // window in which an IPC message can remain valid.
+    private final Map<String, Long> seenCapabilityRequestIds = new LinkedHashMap<>();
     private int queuedBytes;
     private long lastOfferNanos = Long.MIN_VALUE;
     private boolean closed;
@@ -30,6 +35,13 @@ public final class VectorExtensionWorkerMessageQueue {
             return OfferResult.EXPIRED_OR_INVALID;
         }
         pruneExpired(nowNanos);
+        pruneSeenRequestIds(nowNanos);
+        if (message != null && "capability_request".equals(message.type)) {
+            if (message.requestId == null || seenCapabilityRequestIds.containsKey(message.requestId)) {
+                return OfferResult.EXPIRED_OR_INVALID;
+            }
+            if (seenCapabilityRequestIds.size() >= MAX_MESSAGES * 4) return OfferResult.FULL;
+        }
         final int messageBytes;
         try {
             messageBytes = VectorExtensionWorkerProtocol.encode(message)
@@ -43,6 +55,9 @@ public final class VectorExtensionWorkerMessageQueue {
         }
         entries.addLast(new Entry(message, nowNanos, messageBytes));
         queuedBytes += messageBytes;
+        if ("capability_request".equals(message.type)) {
+            seenCapabilityRequestIds.put(message.requestId, nowNanos);
+        }
         lastOfferNanos = nowNanos;
         return OfferResult.ACCEPTED;
     }
@@ -68,8 +83,19 @@ public final class VectorExtensionWorkerMessageQueue {
     public synchronized void close() {
         closed = true;
         entries.clear();
+        seenCapabilityRequestIds.clear();
         queuedBytes = 0;
         lastOfferNanos = Long.MIN_VALUE;
+    }
+
+    private void pruneSeenRequestIds(long nowNanos) {
+        var iterator = seenCapabilityRequestIds.entrySet().iterator();
+        while (iterator.hasNext()) {
+            long acceptedAt = iterator.next().getValue();
+            if (nowNanos < acceptedAt || nowNanos - acceptedAt >= MAX_MESSAGE_AGE_NANOS) {
+                iterator.remove();
+            }
+        }
     }
 
     private void pruneExpired(long nowNanos) {
