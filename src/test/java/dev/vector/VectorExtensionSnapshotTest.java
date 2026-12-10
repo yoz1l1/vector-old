@@ -1,0 +1,46 @@
+package dev.vector;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorExtensionSnapshotTest {
+    @Test
+    void exposesOnlyTheSupportedTriggerComparisons() {
+        var snapshot = new VectorExtensionSnapshot(7, 5.5f, 18);
+
+        assertTrue(snapshot.matchesTrigger("hunger_below", 10));
+        assertFalse(snapshot.matchesTrigger("hunger_below", 7));
+        assertTrue(snapshot.matchesTrigger("health_below", 6));
+        assertFalse(snapshot.matchesTrigger("health_below", 5));
+        assertTrue(snapshot.matchesTrigger("durability_below", 20));
+        assertFalse(snapshot.matchesTrigger("durability_below", 18));
+        assertFalse(snapshot.matchesTrigger("run_command", 1));
+        assertFalse(snapshot.matchesTrigger(null, 1));
+    }
+
+    @Test
+    void missingDurabilityDataDoesNotTrigger() {
+        var snapshot = new VectorExtensionSnapshot(20, 20.0f,
+                VectorExtensionSnapshot.NO_DURABILITY_DATA);
+
+        assertFalse(snapshot.matchesTrigger("durability_below", 99));
+    }
+
+    @Test
+    void rejectsValuesOutsideSnapshotContract() {
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(21, 20.0f, 50));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(10, Float.NaN, 50));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(10, 20.0f, 101));
+    }
+
+    @Test
+    void snapshotIsAnImmutableScalarRecordWithoutGameObjectAccessors() {
+        var snapshot = new VectorExtensionSnapshot(12, 18.0f, 75);
+
+        assertEquals(12, snapshot.foodLevel());
+        assertEquals(18.0f, snapshot.health());
+        assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
+        assertEquals(3, VectorExtensionSnapshot.class.getRecordComponents().length);
+    }
+}
