@@ -194,6 +194,7 @@ class VectorExtensionWorkerSupervisorTest {
         while (launches.get() < 2 && System.nanoTime() < restartDeadline) Thread.sleep(10L);
         assertEquals(2, launches.get());
         assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, supervisor.getState("worker_test"));
+        supervisor.shutdown(System.nanoTime());
     }
 
     @Test
