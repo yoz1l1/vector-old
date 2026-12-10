@@ -99,14 +99,14 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
-    void rejectsHostOnlyMessageTypesFromWorker() {
+    void decodesHostMessagesForTheWorkerSideOfTheTransport() throws Exception {
         String hostEvent = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
                  "health":20,"lowestEquippedDurabilityPercent":100}}
                 """;
-        assertThrows(IOException.class,
-                () -> VectorExtensionWorkerProtocol.decode(hostEvent, "worker_test"));
+        assertEquals("event",
+                VectorExtensionWorkerProtocol.decode(hostEvent, "worker_test").type);
     }
 
     @Test
