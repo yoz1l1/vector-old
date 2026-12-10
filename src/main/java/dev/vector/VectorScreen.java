@@ -11,7 +11,7 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public final class VectorScreen extends Screen {
-    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, PROMPT, QWEN }
+    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, ACCESS, QWEN }
     private Tab tab = Tab.OVERVIEW;
     private int panelX, panelY, panelWidth, panelHeight;
     private String keyDraft = "";
@@ -84,7 +84,7 @@ public final class VectorScreen extends Screen {
         int sidebarWidth = 176;
         drawRounded(c, panelX + 9, panelY + 54, sidebarWidth - 18, panelHeight - 68, 13, 0x66304050);
         c.fill(panelX + sidebarWidth, panelY + 58, panelX + sidebarWidth + 1, panelY + panelHeight - 18, outline);
-        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ПРОМПТ", "QWEN"};
+        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ДОСТУП", "QWEN"};
         int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 7));
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * tabStep;
@@ -141,7 +141,7 @@ public final class VectorScreen extends Screen {
             case MODULES -> renderModules(c, x, y + 29, accent);
             case SETTINGS -> renderSettings(c, x, y + 29, accent);
             case SOUNDS -> renderSounds(c, x, y + 29, accent);
-            case PROMPT -> renderPrompt(c, x, y + 29, accent);
+            case ACCESS -> renderAccess(c, x, y + 29, accent);
             case QWEN -> renderQwen(c, x, y + 29, accent);
         }
         c.getMatrices().pop();
@@ -164,29 +164,34 @@ public final class VectorScreen extends Screen {
         }
     }
 
-    private void renderPrompt(DrawContext c, int x, int y, int accent) {
-        c.drawText(textRenderer, Text.literal("ПОВЕДЕНИЕ И ПРАВИЛА VECTOR"), x, y, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Настрой стиль и сценарии действий. Код мода всё равно проверяет каждую команду."), x, y + 17, 0xFFB8CCD9, false);
-        int boxY = y + 42;
-        drawRounded(c, x, boxY, 520, 232, 10, 0xAA0A151F);
-        drawRounded(c, x + 1, boxY + 1, 518, 230, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
-        drawRounded(c, x + 2, boxY + 2, 516, 228, 8, 0xF20B1721);
+    private void renderAccess(DrawContext c, int x, int y, int accent) {
+        c.drawText(textRenderer, Text.literal("ПРОМПТ И РАЗРЕШЕНИЯ"), x, y, 0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("Задай характер VECTOR и отдельно выбери, что ему разрешено делать."), x, y + 17, 0xFFB8CCD9, false);
+        int boxY = y + 38;
+        drawRounded(c, x, boxY, 520, 112, 10, 0xAA0A151F);
+        drawRounded(c, x + 1, boxY + 1, 518, 110, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
+        drawRounded(c, x + 2, boxY + 2, 516, 108, 8, 0xF20B1721);
         String[] lines = promptDraft.split("\\n", -1);
-        int lineY = boxY + 10;
-        int maxLines = 18;
-        int start = Math.max(0, lines.length - maxLines);
-        for (int i = start; i < lines.length && lineY < boxY + 218; i++) {
+        int lineY = boxY + 8;
+        int start = Math.max(0, lines.length - 8);
+        for (int i = start; i < lines.length && lineY < boxY + 101; i++) {
             for (var wrapped : textRenderer.wrapLines(Text.literal(lines[i]), 496)) {
-                if (lineY >= boxY + 218) break;
+                if (lineY >= boxY + 101) break;
                 c.drawText(textRenderer, wrapped, x + 12, lineY, 0xFFE6F1F7, false);
                 lineY += 10;
             }
         }
-        drawButton(c, x, boxY + 244, 170, 29,
+        drawButton(c, x, boxY + 120, 170, 26,
                 VectorClient.isPromptRecording() ? "ОСТАНОВИТЬ ЗАПИСЬ" : "МИКРОФОН · ДИКТОВКА", accent);
-        drawButton(c, x + 182, boxY + 244, 150, 29, "СОХРАНИТЬ", accent);
-        drawButton(c, x + 344, boxY + 244, 150, 29, "ОЧИСТИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("До 4 000 символов · Ctrl+V — вставить. Инструкции не снимают системные запреты."), x, boxY + 284, 0xFF91A9B8, false);
+        drawButton(c, x + 182, boxY + 120, 150, 26, "СОХРАНИТЬ ПРОМПТ", accent);
+        drawButton(c, x + 344, boxY + 120, 150, 26, "ОЧИСТИТЬ", accent);
+        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · Нажми на переключатель, чтобы изменить доступ"), x, boxY + 158, 0xFF8BE0FF, false);
+        drawButton(c, x, boxY + 178, 250, 27, "ИНВЕНТАРЬ: " + (VectorConfig.permissionInventory ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x + 266, boxY + 178, 250, 27, "ВЫБРАСЫВАНИЕ: " + (VectorConfig.permissionDrop ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x, boxY + 211, 250, 27, "НАСТРОЙКИ ИГРЫ: " + (VectorConfig.permissionSettings ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x + 266, boxY + 211, 250, 27, "МЕНЮ СЕРВЕРА: " + (VectorConfig.permissionMenuCommands ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x, boxY + 244, 250, 27, "ОТПРАВКА В ЧАТ: " + (VectorConfig.permissionChatSend ? "ВКЛ" : "ВЫКЛ"), accent);
+        c.drawText(textRenderer, Text.literal("Персонажем, камерой, атаками и произвольными кликами VECTOR не управляет."), x, boxY + 280, 0xFF91A9B8, false);
     }
 
     private void renderOverview(DrawContext c, int x, int y, int accent) {
@@ -620,7 +625,7 @@ public final class VectorScreen extends Screen {
             case MODULES -> "АРХИТЕКТУРА МОДУЛЕЙ";
             case SETTINGS -> "ПЕРСОНАЛИЗАЦИЯ";
             case SOUNDS -> "ЗВУКОВОЙ МОДУЛЬ";
-            case PROMPT -> "СИСТЕМНЫЙ ПРОМПТ";
+            case ACCESS -> "ДОСТУП И ПОВЕДЕНИЕ VECTOR";
             case QWEN -> "СОСТОЯНИЕ ЛОКАЛЬНОЙ QWEN";
         };
     }
@@ -702,14 +707,14 @@ public final class VectorScreen extends Screen {
         double contentOffsetY = (1f - contentFade) * 5f;
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
-        if (tab == Tab.PROMPT) {
-            int boxY = y + 42;
-            if (inside(mx, my, x, boxY, x + 520, boxY + 232)) {
+        if (tab == Tab.ACCESS) {
+            int boxY = y + 38;
+            if (inside(mx, my, x, boxY, x + 520, boxY + 112)) {
                 promptFocused = true;
                 keyFocused = modelFocused = groqKeyFocused = geminiKeyFocused = false;
                 return true;
             }
-            if (inside(mx, my, x, boxY + 244, x + 170, boxY + 273)) {
+            if (inside(mx, my, x, boxY + 120, x + 170, boxY + 146)) {
                 VectorClient.togglePromptDictation(text -> {
                     if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
                     promptDraft += text;
@@ -717,25 +722,21 @@ public final class VectorScreen extends Screen {
                     VectorConfig.customPrompt = promptDraft;
                     VectorConfig.save();
                 });
-                playUiSound();
-                return true;
+                playUiSound(); return true;
             }
-            if (inside(mx, my, x + 182, boxY + 244, x + 332, boxY + 273)) {
-                VectorConfig.customPrompt = promptDraft;
-                VectorConfig.save();
-                promptFocused = false;
-                playUiSound();
-                return true;
+            if (inside(mx, my, x + 182, boxY + 120, x + 332, boxY + 146)) {
+                VectorConfig.customPrompt = promptDraft; VectorConfig.save(); promptFocused = false; playUiSound(); return true;
             }
-            if (inside(mx, my, x + 344, boxY + 244, x + 494, boxY + 273)) {
-                promptDraft = "";
-                VectorConfig.customPrompt = "";
-                VectorConfig.save();
-                promptFocused = true;
-                return true;
+            if (inside(mx, my, x + 344, boxY + 120, x + 494, boxY + 146)) {
+                promptDraft = ""; VectorConfig.customPrompt = ""; VectorConfig.save(); promptFocused = true; return true;
             }
-            promptFocused = false;
-            return true;
+            if (inside(mx,my,x,boxY+178,x+250,boxY+205)) VectorConfig.permissionInventory = !VectorConfig.permissionInventory;
+            else if (inside(mx,my,x+266,boxY+178,x+516,boxY+205)) VectorConfig.permissionDrop = !VectorConfig.permissionDrop;
+            else if (inside(mx,my,x,boxY+211,x+250,boxY+238)) VectorConfig.permissionSettings = !VectorConfig.permissionSettings;
+            else if (inside(mx,my,x+266,boxY+211,x+516,boxY+238)) VectorConfig.permissionMenuCommands = !VectorConfig.permissionMenuCommands;
+            else if (inside(mx,my,x,boxY+244,x+250,boxY+271)) VectorConfig.permissionChatSend = !VectorConfig.permissionChatSend;
+            else { promptFocused = false; return true; }
+            VectorConfig.save(); playUiSound(); return true;
         }
         if (tab == Tab.VOICE) {
             int rightX = x + 272;
@@ -885,7 +886,7 @@ public final class VectorScreen extends Screen {
     }
 
     @Override public boolean charTyped(char chr, int modifiers) {
-        if (tab == Tab.PROMPT && promptFocused && !Character.isISOControl(chr) && promptDraft.length() < 4000) {
+        if (tab == Tab.ACCESS && promptFocused && !Character.isISOControl(chr) && promptDraft.length() < 4000) {
             promptDraft += chr;
             return true;
         }
@@ -903,7 +904,7 @@ public final class VectorScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (tab == Tab.PROMPT && promptFocused) {
+        if (tab == Tab.ACCESS && promptFocused) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) { promptFocused = false; return true; }
             if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_V && client != null) {
                 String clip = client.keyboard.getClipboard();
