@@ -144,7 +144,8 @@ public final class VectorExtensionWorkerSupervisor {
 
     public synchronized boolean acceptHandshake(String extensionId, int protocolVersion, long nowNanos) {
         WorkerEntry entry = workers.get(extensionId);
-        if (entry == null || !entry.process.isAlive()) return false;
+        if (entry == null || !entry.process.isAlive()
+                || entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) return false;
         boolean accepted = entry.session.acceptHandshake(extensionId, protocolVersion, nowNanos);
         if (!accepted) failAndTerminate(extensionId, entry, entry.session.getFailureReason(), nowNanos);
         else {
@@ -365,11 +366,11 @@ public final class VectorExtensionWorkerSupervisor {
                         if (entry.session.getState() != VectorExtensionWorkerSession.State.HANDSHAKING
                                 || !message.payload.has("protocolVersion")
                                 || !message.payload.get("protocolVersion").isJsonPrimitive()
-                                || !message.payload.getAsJsonPrimitive("protocolVersion").isNumber()
-                                || !acceptHandshake(id, message.payload.get("protocolVersion").getAsInt(), nowNanos)) {
+                                || !message.payload.getAsJsonPrimitive("protocolVersion").isNumber()) {
                             failAndTerminate(id, entry, "Worker прислал некорректный handshake.", nowNanos);
                             return;
                         }
+                        if (!acceptHandshake(id, message.payload.get("protocolVersion").getAsInt(), nowNanos)) return;
                         JsonObject ack = new JsonObject();
                         ack.addProperty("protocolVersion", VectorExtensionWorkerProtocol.PROTOCOL_VERSION);
                         if (!sendToWorker(id, new VectorExtensionWorkerProtocol.Message(
@@ -415,9 +416,9 @@ public final class VectorExtensionWorkerSupervisor {
         }
         entry.incoming.close();
         entry.outgoing.close();
-        recordFailure(id, nowNanos);
+        if (!closed) recordFailure(id, nowNanos);
         VectorExtensionManager.log(id, "Worker остановлен: " + (reason == null ? "ошибка" : reason));
-        notifyPlayer("§cWorker расширения " + id + " остановлен: "
+        if (!closed) notifyPlayer("§cWorker расширения " + id + " остановлен: "
                 + (reason == null ? "ошибка IPC" : reason));
     }
 
