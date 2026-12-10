@@ -270,4 +270,22 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void unknownRegistrySchemaIsQuarantinedWithoutDeletingExtensionFiles() throws Exception {
+        Path extensionDirectory = gameDirectory.resolve("vector-data/extensions/preserved_extension");
+        Files.createDirectories(extensionDirectory);
+        Files.writeString(extensionDirectory.resolve("user-data.txt"), "keep");
+        Path registry = gameDirectory.resolve("vector-data/registry/extensions.json");
+        Files.writeString(registry, "{\"schemaVersion\":99,\"extensions\":{}}");
+
+        VectorExtensionStore.initialize(gameDirectory);
+
+        assertFalse(VectorExtensionStore.isRegistered("preserved_extension"));
+        assertEquals("keep", Files.readString(extensionDirectory.resolve("user-data.txt")));
+        try (var files = Files.list(registry.getParent())) {
+            assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("extensions.corrupt-")));
+        }
+    }
+
+
 }
