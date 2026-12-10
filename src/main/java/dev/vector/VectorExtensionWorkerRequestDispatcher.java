@@ -25,10 +25,11 @@ public final class VectorExtensionWorkerRequestDispatcher {
     private final Consumer<Boolean> snapshotSubscriptionHandler;
     private final Consumer<Boolean> worldSnapshotSubscriptionHandler;
     private final Consumer<Boolean> inventorySnapshotSubscriptionHandler;
+    private final Consumer<Boolean> positionSnapshotSubscriptionHandler;
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming) {
-        this(trustedExtensionId, incoming, ignored -> {}, ignored -> {});
+        this(trustedExtensionId, incoming, ignored -> {}, ignored -> {}, ignored -> {}, ignored -> {});
     }
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
@@ -41,7 +42,7 @@ public final class VectorExtensionWorkerRequestDispatcher {
                                                    VectorExtensionWorkerMessageQueue incoming,
                                                    Consumer<Boolean> snapshotSubscriptionHandler,
                                                    Consumer<Boolean> worldSnapshotSubscriptionHandler) {
-        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, worldSnapshotSubscriptionHandler, ignored -> {});
+        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, worldSnapshotSubscriptionHandler, ignored -> {}, ignored -> {});
     }
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
@@ -49,6 +50,16 @@ public final class VectorExtensionWorkerRequestDispatcher {
                                                    Consumer<Boolean> snapshotSubscriptionHandler,
                                                    Consumer<Boolean> worldSnapshotSubscriptionHandler,
                                                    Consumer<Boolean> inventorySnapshotSubscriptionHandler) {
+        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, worldSnapshotSubscriptionHandler,
+                inventorySnapshotSubscriptionHandler, ignored -> {});
+    }
+
+    public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
+                                                   VectorExtensionWorkerMessageQueue incoming,
+                                                   Consumer<Boolean> snapshotSubscriptionHandler,
+                                                   Consumer<Boolean> worldSnapshotSubscriptionHandler,
+                                                   Consumer<Boolean> inventorySnapshotSubscriptionHandler,
+                                                   Consumer<Boolean> positionSnapshotSubscriptionHandler) {
         if (trustedExtensionId == null || !trustedExtensionId.matches("[a-z][a-z0-9_-]{2,47}")) {
             throw new IllegalArgumentException("Некорректный доверенный ID расширения.");
         }
@@ -60,6 +71,8 @@ public final class VectorExtensionWorkerRequestDispatcher {
                 worldSnapshotSubscriptionHandler, "worldSnapshotSubscriptionHandler");
         this.inventorySnapshotSubscriptionHandler = Objects.requireNonNull(
                 inventorySnapshotSubscriptionHandler, "inventorySnapshotSubscriptionHandler");
+        this.positionSnapshotSubscriptionHandler = Objects.requireNonNull(
+                positionSnapshotSubscriptionHandler, "positionSnapshotSubscriptionHandler");
     }
 
     /**
@@ -176,6 +189,33 @@ public final class VectorExtensionWorkerRequestDispatcher {
                 } catch (RuntimeException ignored) { }
                 if (allowed && queued) {
                     try { inventorySnapshotSubscriptionHandler.accept("subscribe".equals(operation)); }
+                    catch (RuntimeException ignored) { }
+                }
+                continue;
+            }
+
+            if ("position_snapshot_subscribe".equals(safeCapabilityName(request))) {
+                String operation = request.payload.has("message")
+                        && request.payload.get("message").isJsonPrimitive()
+                        && request.payload.getAsJsonPrimitive("message").isString()
+                        ? request.payload.get("message").getAsString() : "";
+                boolean allowed = ("subscribe".equals(operation) || "unsubscribe".equals(operation))
+                        && "installed".equals(VectorExtensionStore.getStatus(trustedExtensionId))
+                        && VectorPermissionStore.isExtensionEnabled(trustedExtensionId)
+                        && VectorPermissionStore.isExtensionPermissionEnabled(trustedExtensionId, "player_position_read")
+                        && VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId);
+                JsonObject result = new JsonObject();
+                result.addProperty("allowed", allowed);
+                if (allowed) result.addProperty("capability", "position_snapshot_subscribe");
+                else result.addProperty("error", "Требуются установленное и включённое расширение, разрешение player_position_read и корректный пакет.");
+                boolean queued = false;
+                try {
+                    responseSink.accept(new VectorExtensionWorkerProtocol.Message(
+                            "capability_result", trustedExtensionId, request.requestId, result));
+                    queued = true;
+                } catch (RuntimeException ignored) { }
+                if (allowed && queued) {
+                    try { positionSnapshotSubscriptionHandler.accept("subscribe".equals(operation)); }
                     catch (RuntimeException ignored) { }
                 }
                 continue;
