@@ -23,6 +23,7 @@ public final class VectorScreen extends Screen {
     private long tabChangedAt = openedAt;
     private int moduleY;
     private int selectedExtensionIndex;
+    private int extensionListPage;
     private int extensionPermissionPage;
     private final float[] tabHover = new float[8];
     private boolean promptFocused;
@@ -406,8 +407,8 @@ public final class VectorScreen extends Screen {
         c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
-        drawButton(c, x, sectionY + 52, 205, 25, "СОЗДАТЬ РАСШИРЕНИЕ", accent);
-        drawButton(c, x + 214, sectionY + 52, 145, 25, "ЧЕРНОВИКИ", accent);
+        drawButton(c, x, sectionY + 68, 205, 25, "СОЗДАТЬ РАСШИРЕНИЕ", accent);
+        drawButton(c, x + 214, sectionY + 68, 145, 25, "ЧЕРНОВИКИ", accent);
         if (ids.isEmpty()) {
             c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
             c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
@@ -415,10 +416,12 @@ public final class VectorScreen extends Screen {
         }
 
         selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
-        int visible = Math.min(3, ids.size());
-        for (int i = 0; i < visible; i++) {
+        int listPageCount = Math.max(1, (ids.size() + 1) / 2);
+        extensionListPage = Math.max(0, Math.min(extensionListPage, listPageCount - 1));
+        int listStart = extensionListPage * 2;
+        for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
             String id = ids.get(i);
-            int rowY = sectionY + 16 + i * 25;
+            int rowY = sectionY + 16 + (i - listStart) * 25;
             boolean selected = i == selectedExtensionIndex;
             drawRounded(c, x, rowY, 320, 22, 6, selected ? 0xFF31566A : 0x88304455);
             String label = VectorExtensionStore.getDisplayName(id);
@@ -429,10 +432,16 @@ public final class VectorScreen extends Screen {
             c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
                     "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
         }
+        if (listPageCount > 1) {
+            c.drawText(textRenderer, Text.literal((extensionListPage + 1) + "/" + listPageCount),
+                    x + 366, sectionY + 24, 0xFFB8CCD9, false);
+            drawButton(c, x + 390, sectionY + 16, 34, 22, "‹", accent);
+            drawButton(c, x + 430, sectionY + 16, 34, 22, "›", accent);
+        }
 
         String selectedId = ids.get(selectedExtensionIndex);
         String status = VectorExtensionStore.getStatus(selectedId);
-        int controlsY = sectionY + 96;
+        int controlsY = sectionY + 104;
         if ("pending_approval".equals(status)) {
             drawButton(c, x, controlsY, 156, 25, "ОДОБРИТЬ УСТАНОВКУ", accent);
         } else {
@@ -784,22 +793,35 @@ public final class VectorScreen extends Screen {
             java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                     .filter(VectorExtensionStore::isRegistered).toList();
             int sectionY = y + 158;
-            if (inside(mx, my, x, sectionY + 52, x + 205, sectionY + 77)) {
+            if (inside(mx, my, x, sectionY + 68, x + 205, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionBuilderScreen(this));
                 playUiSound();
                 return true;
             }
-            if (inside(mx, my, x + 214, sectionY + 52, x + 359, sectionY + 77)) {
+            if (inside(mx, my, x + 214, sectionY + 68, x + 359, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionDraftReviewScreen(this));
                 playUiSound();
                 return true;
             }
-            int visible = Math.min(3, ids.size());
-            for (int i = 0; i < visible; i++) {
-                int rowY = sectionY + 16 + i * 25;
+            int listPageCount = Math.max(1, (ids.size() + 1) / 2);
+            extensionListPage = Math.max(0, Math.min(extensionListPage, listPageCount - 1));
+            int listStart = extensionListPage * 2;
+            if (listPageCount > 1 && inside(mx, my, x + 390, sectionY + 16, x + 424, sectionY + 38)) {
+                extensionListPage = Math.max(0, extensionListPage - 1);
+                playUiSound();
+                return true;
+            }
+            if (listPageCount > 1 && inside(mx, my, x + 430, sectionY + 16, x + 464, sectionY + 38)) {
+                extensionListPage = Math.min(listPageCount - 1, extensionListPage + 1);
+                playUiSound();
+                return true;
+            }
+            for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
+                int rowY = sectionY + 16 + (i - listStart) * 25;
                 if (inside(mx, my, x, rowY, x + 320, rowY + 22)) {
                     if (selectedExtensionIndex != i) extensionPermissionPage = 0;
                     selectedExtensionIndex = i;
+                    extensionListPage = i / 2;
                     playUiSound();
                     return true;
                 }
@@ -808,7 +830,7 @@ public final class VectorScreen extends Screen {
                 selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
                 String id = ids.get(selectedExtensionIndex);
                 String status = VectorExtensionStore.getStatus(id);
-                int controlsY = sectionY + 96;
+                int controlsY = sectionY + 104;
                 if (inside(mx, my, x, controlsY, x + 156, controlsY + 25)) {
                     boolean success;
                     if ("pending_approval".equals(status)) {
