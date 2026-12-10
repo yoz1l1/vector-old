@@ -343,7 +343,11 @@ public final class VectorExtensionStore {
             if (!realDirectory.startsWith(realRoot) || realDirectory.equals(realRoot)) return false;
             if (!VectorPermissionStore.setExtensionEnabled(id, false)) return false;
             Files.createDirectories(backupRoot);
-            Files.move(realDirectory, backup, StandardCopyOption.ATOMIC_MOVE);
+            try {
+                Files.move(realDirectory, backup, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(realDirectory, backup);
+            }
             moved = true;
 
             registry.getAsJsonObject("extensions").remove(id);
