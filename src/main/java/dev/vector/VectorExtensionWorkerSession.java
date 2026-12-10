@@ -15,7 +15,7 @@ public final class VectorExtensionWorkerSession {
     public static final long DEFAULT_HEARTBEAT_TIMEOUT_NANOS = 15_000_000_000L;
 
     private final String extensionId;
-    private final long startedAtNanos;
+    private long processStartedAtNanos;
     private final long handshakeTimeoutNanos;
     private final long heartbeatTimeoutNanos;
     private State state = State.STARTING;
@@ -36,7 +36,7 @@ public final class VectorExtensionWorkerSession {
             throw new IllegalArgumentException("Тайм-ауты должны быть положительными.");
         }
         this.extensionId = extensionId;
-        this.startedAtNanos = nowNanos;
+        this.processStartedAtNanos = Long.MIN_VALUE;
         this.handshakeTimeoutNanos = handshakeTimeoutNanos;
         this.heartbeatTimeoutNanos = heartbeatTimeoutNanos;
     }
@@ -44,6 +44,7 @@ public final class VectorExtensionWorkerSession {
     public synchronized boolean processStarted(long nowNanos) {
         if (state != State.STARTING) return false;
         state = State.HANDSHAKING;
+        processStartedAtNanos = nowNanos;
         lastHeartbeatNanos = nowNanos;
         return true;
     }
@@ -52,7 +53,7 @@ public final class VectorExtensionWorkerSession {
                                                 int protocolVersion, long nowNanos) {
         if (state != State.HANDSHAKING || !extensionId.equals(trustedExtensionId)
                 || protocolVersion != VectorExtensionWorkerProtocol.PROTOCOL_VERSION
-                || nowNanos - startedAtNanos > handshakeTimeoutNanos) {
+                || nowNanos - processStartedAtNanos >= handshakeTimeoutNanos) {
             failInternal("Worker не прошёл проверку рукопожатия.");
             return false;
         }
