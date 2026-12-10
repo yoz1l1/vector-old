@@ -192,6 +192,7 @@ public final class VectorExtensionStore {
 
             JsonObject manifest = new JsonObject();
             manifest.addProperty("schemaVersion", 1);
+            manifest.addProperty("apiVersion", EXTENSION_API_VERSION);
             manifest.addProperty("id", id);
             manifest.addProperty("displayName", displayName.trim());
             manifest.addProperty("version", version.trim());
