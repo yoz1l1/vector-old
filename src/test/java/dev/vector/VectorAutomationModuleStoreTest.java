@@ -116,4 +116,39 @@ class VectorAutomationModuleStoreTest {
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule("{" + " ".repeat(8192) + "}"));
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
+
+    @Test
+    void generatedAutomationPackageStoresDigestAndRejectsTampering() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Integrity check",
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "action": {
+                    "type": "notify",
+                    "message": "Original message"
+                  }
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        Path directory = VectorExtensionStore.getExtensionDirectory(id);
+        Path manifest = directory.resolve("manifest.json");
+        var parsed = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(manifest)).getAsJsonObject();
+        assertTrue(parsed.has("apiVersion"));
+        assertEquals(1, parsed.get("apiVersion").getAsInt());
+        assertTrue(parsed.has("files"));
+        assertTrue(parsed.getAsJsonObject("files").has("automation.json"));
+
+        Path automation = directory.resolve("automation.json");
+        String content = java.nio.file.Files.readString(automation);
+        java.nio.file.Files.writeString(automation, content.replace("Original message", "Tampered message"));
+
+        assertFalse(VectorExtensionStore.approveExtension(id));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
+        assertFalse(VectorPermissionStore.isExtensionEnabled(id));
+    }
+
 }
