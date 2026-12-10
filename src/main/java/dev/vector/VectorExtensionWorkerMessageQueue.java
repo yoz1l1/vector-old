@@ -1,0 +1,93 @@
+package dev.vector;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+
+/**
+ * Bounded host-side queue for future worker IPC.
+ *
+ * It deliberately rejects overflow instead of silently dropping or blocking the
+ * Minecraft client thread. Messages expire before dispatch so stale requests
+ * cannot accumulate while the host is busy.
+ */
+public final class VectorExtensionWorkerMessageQueue {
+    public static final int MAX_MESSAGES = 128;
+    public static final int MAX_QUEUED_BYTES = 256 * 1024;
+    public static final long MAX_MESSAGE_AGE_NANOS = 30_000_000_000L;
+
+    public enum OfferResult { ACCEPTED, CLOSED, FULL, EXPIRED_OR_INVALID }
+
+    private final ArrayDeque<Entry> entries = new ArrayDeque<>();
+    private int queuedBytes;
+    private boolean closed;
+
+    public synchronized OfferResult offer(VectorExtensionWorkerProtocol.Message message,
+                                           long nowNanos) {
+        if (closed) return OfferResult.CLOSED;
+        pruneExpired(nowNanos);
+        final int messageBytes;
+        try {
+            messageBytes = VectorExtensionWorkerProtocol.encode(message)
+                    .getBytes(StandardCharsets.UTF_8).length;
+        } catch (IOException | RuntimeException exception) {
+            return OfferResult.EXPIRED_OR_INVALID;
+        }
+        if (messageBytes > MAX_QUEUED_BYTES) return OfferResult.FULL;
+        if (entries.size() >= MAX_MESSAGES || queuedBytes + messageBytes > MAX_QUEUED_BYTES) {
+            return OfferResult.FULL;
+        }
+        entries.addLast(new Entry(message, nowNanos, messageBytes));
+        queuedBytes += messageBytes;
+        return OfferResult.ACCEPTED;
+    }
+
+    public synchronized VectorExtensionWorkerProtocol.Message poll(long nowNanos) {
+        pruneExpired(nowNanos);
+        Entry entry = entries.pollFirst();
+        if (entry == null) return null;
+        queuedBytes -= entry.bytes;
+        return entry.message;
+    }
+
+    public synchronized int size(long nowNanos) {
+        pruneExpired(nowNanos);
+        return entries.size();
+    }
+
+    public synchronized int queuedBytes(long nowNanos) {
+        pruneExpired(nowNanos);
+        return queuedBytes;
+    }
+
+    public synchronized void close() {
+        closed = true;
+        entries.clear();
+        queuedBytes = 0;
+    }
+
+    private void pruneExpired(long nowNanos) {
+        while (!entries.isEmpty()) {
+            Entry first = entries.peekFirst();
+            if (nowNanos < first.enqueuedAtNanos
+                    || nowNanos - first.enqueuedAtNanos < MAX_MESSAGE_AGE_NANOS) {
+                break;
+            }
+            entries.removeFirst();
+            queuedBytes -= first.bytes;
+        }
+    }
+
+    private static final class Entry {
+        private final VectorExtensionWorkerProtocol.Message message;
+        private final long enqueuedAtNanos;
+        private final int bytes;
+
+        private Entry(VectorExtensionWorkerProtocol.Message message, long enqueuedAtNanos,
+                      int bytes) {
+            this.message = message;
+            this.enqueuedAtNanos = enqueuedAtNanos;
+            this.bytes = bytes;
+        }
+    }
+}
