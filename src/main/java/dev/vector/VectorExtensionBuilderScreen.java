@@ -137,7 +137,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     generating = false;
                     resetBuilderButtons();
                     showNotice("Модуль " + id + " зарегистрирован как ожидающий одобрения. "
-                            + "Открой вкладку МОДУЛИ, одобри его и отдельно выдай hud_notify.");
+                            + "Открой вкладку МОДУЛИ, одобри его, затем выдай hud_notify во вкладке ДОСТУП.");
                 } catch (IOException exception) {
                     finishWithError("Модуль не создан: " + exception.getMessage());
                 }
@@ -178,7 +178,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 Text.literal("Опиши функцию обычным языком. VECTOR подготовит документ для проверки."),
                 width / 2, height / 2 - 55, 0xFFE0EAF0);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Пока доступны только безопасные уведомления о здоровье и голоде."),
+                Text.literal("Сейчас SDK поддерживает уведомления по голоду, здоровью и прочности."),
                 width / 2, height / 2 + 54, 0xFFFFD18A);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Любой модуль сначала ожидает твоего одобрения и выдачи разрешений."),
