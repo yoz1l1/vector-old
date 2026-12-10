@@ -47,6 +47,12 @@ public final class VectorConfig {
     public static boolean aiAutoFallback = true;
     public static String aiModel = "openai/gpt-oss-120b";
     public static String customPrompt = "";
+    // Explicit, independently configurable game-action permissions.
+    public static boolean permissionInventory = true;
+    public static boolean permissionDrop = false;
+    public static boolean permissionSettings = true;
+    public static boolean permissionMenuCommands = true;
+    public static boolean permissionChatSend = false;
 
     // Local Qwen runtime settings. The local backend remains disabled until its
     // runtime and model have been installed and verified.
@@ -105,6 +111,11 @@ public final class VectorConfig {
             aiAutoFallback = getBoolean(json, "aiAutoFallback", true);
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
             customPrompt = getString(json, "customPrompt", "");
+            permissionInventory = getBoolean(json, "permissionInventory", true);
+            permissionDrop = getBoolean(json, "permissionDrop", false);
+            permissionSettings = getBoolean(json, "permissionSettings", true);
+            permissionMenuCommands = getBoolean(json, "permissionMenuCommands", true);
+            permissionChatSend = getBoolean(json, "permissionChatSend", false);
             localAiEnabled = getBoolean(json, "localAiEnabled", false);
             localModelFile = getString(json, "localModelFile", "Qwen3-4B-Q4_K_M.gguf");
             localContextTokens = clamp(getInt(json, "localContextTokens", 4096), 2048, 8192);
@@ -155,6 +166,11 @@ public final class VectorConfig {
         json.addProperty("aiAutoFallback", aiAutoFallback);
         json.addProperty("aiModel", aiModel);
         json.addProperty("customPrompt", customPrompt);
+        json.addProperty("permissionInventory", permissionInventory);
+        json.addProperty("permissionDrop", permissionDrop);
+        json.addProperty("permissionSettings", permissionSettings);
+        json.addProperty("permissionMenuCommands", permissionMenuCommands);
+        json.addProperty("permissionChatSend", permissionChatSend);
         json.addProperty("localAiEnabled", localAiEnabled);
         json.addProperty("localModelFile", localModelFile);
         json.addProperty("localContextTokens", localContextTokens);
