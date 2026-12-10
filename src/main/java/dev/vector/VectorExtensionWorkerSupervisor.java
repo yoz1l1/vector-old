@@ -249,6 +249,43 @@ public final class VectorExtensionWorkerSupervisor {
         return sent;
     }
 
+    /** Sends bounded inventory metadata only after an explicit inventory_read subscription. */
+    public synchronized boolean sendInventorySnapshot(String extensionId,
+                                                       VectorInventorySnapshot snapshot,
+                                                       long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (entry == null) return false;
+        if (!VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_read")
+                || !VectorPermissionStore.isExtensionEnabled(extensionId)
+                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))) {
+            entry.inventorySnapshotSubscribed = false;
+            return false;
+        }
+        if (snapshot == null || !entry.inventorySnapshotSubscribed
+                || entry.session.getState() != VectorExtensionWorkerSession.State.READY) return false;
+        if (entry.lastInventorySnapshotSentNanos != Long.MIN_VALUE
+                && (nowNanos < entry.lastInventorySnapshotSentNanos
+                    || nowNanos - entry.lastInventorySnapshotSentNanos < 1_000_000_000L)) {
+            return false;
+        }
+        if (!VectorExtensionStore.verifyPackageIntegrity(extensionId)) return false;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("event", "inventory_snapshot");
+        com.google.gson.JsonArray slots = new com.google.gson.JsonArray();
+        for (VectorInventorySnapshot.Slot slot : snapshot.slots()) {
+            JsonObject item = new JsonObject();
+            item.addProperty("slot", slot.slot());
+            item.addProperty("itemId", slot.itemId());
+            item.addProperty("count", slot.count());
+            slots.add(item);
+        }
+        payload.add("slots", slots);
+        boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
+                "event", extensionId, null, payload));
+        if (sent) entry.lastInventorySnapshotSentNanos = nowNanos;
+        return sent;
+    }
+
     /** Must be called on the Minecraft client thread; authorization is rechecked for every request. */
     public synchronized int dispatchIncoming(String extensionId, long nowNanos,
                                              Consumer<String> hudNotifier,
@@ -258,7 +295,8 @@ public final class VectorExtensionWorkerSupervisor {
         VectorExtensionWorkerRequestDispatcher dispatcher =
                 new VectorExtensionWorkerRequestDispatcher(extensionId, entry.incoming,
                         subscribed -> entry.snapshotSubscribed = subscribed,
-                subscribed -> entry.worldSnapshotSubscribed = subscribed);
+                        subscribed -> entry.worldSnapshotSubscribed = subscribed,
+                        subscribed -> entry.inventorySnapshotSubscribed = subscribed);
         return dispatcher.dispatchPending(nowNanos, hudNotifier, responseSink);
     }
 
@@ -614,8 +652,10 @@ public final class VectorExtensionWorkerSupervisor {
         private boolean authorizationRevoked;
         private boolean snapshotSubscribed;
         private boolean worldSnapshotSubscribed;
+        private boolean inventorySnapshotSubscribed;
         private long lastSnapshotSentNanos = Long.MIN_VALUE;
         private long lastWorldSnapshotSentNanos = Long.MIN_VALUE;
+        private long lastInventorySnapshotSentNanos = Long.MIN_VALUE;
         private Thread readerThread;
         private Thread writerThread;
 
