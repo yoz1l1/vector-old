@@ -25,7 +25,8 @@ class VectorExtensionWorkerRequestDispatcherTest {
                 Map.of("hud_notify", "Разрешает уведомления.",
                         "player_status_read", "Разрешает чтение минимального снимка игрока.",
                         "world_info_read", "Разрешает чтение времени, измерения и погоды мира.",
-                        "inventory_read", "Разрешает чтение ID предметов и количества в слотах.")
+                        "inventory_read", "Разрешает чтение ID предметов и количества в слотах.",
+                        "player_position_read", "Разрешает чтение координат блока игрока.")
         ));
         assertTrue(VectorExtensionStore.approveExtension("worker_test"));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
@@ -163,6 +164,33 @@ class VectorExtensionWorkerRequestDispatcherTest {
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
                         "capability_request", "worker_test", "inventory_sub_2", payload), 3L));
+        dispatcher.dispatchPending(4L, ignored -> {}, responses::add);
+        assertEquals(List.of(true), changes);
+        assertTrue(responses.get(1).payload.get("allowed").getAsBoolean());
+    }
+
+    @Test
+    void requiresDedicatedPositionPermissionForPositionSubscription() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        List<Boolean> changes = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher(
+                "worker_test", queue, ignored -> {}, ignored -> {}, ignored -> {}, changes::add);
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "position_snapshot_subscribe");
+        payload.addProperty("message", "subscribe");
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(new VectorExtensionWorkerProtocol.Message(
+                        "capability_request", "worker_test", "position_sub_1", payload), 1L));
+        dispatcher.dispatchPending(2L, ignored -> {}, responses::add);
+        assertTrue(changes.isEmpty());
+        assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "player_position_read", true));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(new VectorExtensionWorkerProtocol.Message(
+                        "capability_request", "worker_test", "position_sub_2", payload), 3L));
         dispatcher.dispatchPending(4L, ignored -> {}, responses::add);
         assertEquals(List.of(true), changes);
         assertTrue(responses.get(1).payload.get("allowed").getAsBoolean());
