@@ -41,7 +41,7 @@ public final class VectorExtensionManager {
 
     /** Called from END_CLIENT_TICK; callbacks therefore run on the client thread. */
     public static synchronized void tick(MinecraftClient client) {
-        for (Map.Entry<String, RegisteredExtension> entry : EXTENSIONS.entrySet()) {
+        for (Map.Entry<String, RegisteredExtension> entry : new java.util.ArrayList<>(EXTENSIONS.entrySet())) {
             String id = entry.getKey();
             RegisteredExtension registered = entry.getValue();
             boolean shouldRun = "installed".equals(VectorExtensionStore.getStatus(id))
