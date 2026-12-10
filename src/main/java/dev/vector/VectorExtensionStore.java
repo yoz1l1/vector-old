@@ -137,6 +137,39 @@ public final class VectorExtensionStore {
         return true;
     }
 
+    public static synchronized boolean isRegistered(String id) {
+        if (!validId(id) || registry == null) return false;
+        JsonObject entries = registry.getAsJsonObject("extensions");
+        return entries.has(id) && entries.get(id).isJsonObject();
+    }
+
+    public static synchronized String getStatus(String id) {
+        if (!isRegistered(id)) return "";
+        JsonObject entry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
+        return entry.has("status") && entry.get("status").isJsonPrimitive()
+                ? entry.get("status").getAsString() : "";
+    }
+
+    /** Creates and returns persistent data storage for one registered extension. */
+    public static synchronized Path getExtensionDataDirectory(String id) {
+        if (!isRegistered(id)) throw new IllegalArgumentException("Расширение не зарегистрировано: " + id);
+        Path directory = getExtensionDirectory(id).resolve("data").normalize();
+        if (!directory.startsWith(extensionsDirectory)) {
+            throw new IllegalArgumentException("Недопустимый путь данных расширения");
+        }
+        try {
+            Files.createDirectories(directory);
+            Path realRoot = extensionsDirectory.toRealPath();
+            Path realDirectory = directory.toRealPath();
+            if (!realDirectory.startsWith(realRoot)) {
+                throw new SecurityException("Каталог данных расширения выходит за пределы vector-data/extensions");
+            }
+            return realDirectory;
+        } catch (IOException exception) {
+            throw new IllegalStateException("Не удалось подготовить каталог данных расширения: " + exception.getMessage(), exception);
+        }
+    }
+
     public static synchronized Path getRoot() { return root; }
 
     public static synchronized Path getExtensionsDirectory() { return extensionsDirectory; }
