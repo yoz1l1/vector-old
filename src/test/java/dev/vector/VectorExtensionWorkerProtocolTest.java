@@ -132,6 +132,33 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void acceptsBoundedWorldSnapshotAndRejectsMalformedWorldMetadata() throws Exception {
+        String valid = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false}}
+                """;
+        var decoded = VectorExtensionWorkerProtocol.decode(valid, "worker_test");
+        assertEquals("world_snapshot", decoded.payload.get("event").getAsString());
+        assertEquals("minecraft:overworld", decoded.payload.get("dimension").getAsString());
+
+        String fractionalTime = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000.5,
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false}}
+                """;
+        String invalidDimension = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"../../outside","raining":true,"thundering":false}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(fractionalTime, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidDimension, "worker_test"));
+    }
+
+    @Test
     void rejectsOversizedMessages() {
         JsonObject payload = new JsonObject();
         payload.addProperty("data", "x".repeat(VectorExtensionWorkerProtocol.MAX_MESSAGE_BYTES));
