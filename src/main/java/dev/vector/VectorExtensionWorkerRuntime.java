@@ -63,8 +63,7 @@ public final class VectorExtensionWorkerRuntime {
         for (String extensionId : supervisor.getActiveExtensionIds()) {
             supervisor.sendPlayerSnapshot(extensionId, snapshot, nowNanos);
             supervisor.dispatchIncoming(extensionId, nowNanos,
-                    message -> client.player.sendMessage(
-                            Text.literal("§b[VECTOR] §f" + message), false),
+                    message -> VectorToastHud.show("VECTOR · " + extensionId, message),
                     response -> supervisor.sendToWorker(extensionId, response));
         }
     }
