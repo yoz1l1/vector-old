@@ -50,6 +50,7 @@ public final class VectorClient implements ClientModInitializer {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionDraftStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
+        VectorAutomationRuntime.initialize();
         VectorMemoryStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
@@ -102,6 +103,7 @@ public final class VectorClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
             VectorExtensionManager.tick(client);
+            VectorAutomationRuntime.tick(client);
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
                 else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
