@@ -106,7 +106,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+        renderBackground(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("КОНСТРУКТОР РАСШИРЕНИЙ"),
                 width / 2, height / 2 - 78, 0xFF8BE0FF);
         context.drawCenteredTextWithShadow(textRenderer,
