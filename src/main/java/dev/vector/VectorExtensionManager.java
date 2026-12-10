@@ -102,6 +102,8 @@ public final class VectorExtensionManager {
         }
     }
 
+    public static synchronized Path getLogFile() { return logFile; }
+
     static synchronized void log(String id, String message) {
         if (logFile == null) return;
         try {
