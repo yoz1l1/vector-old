@@ -395,9 +395,11 @@ public final class VectorExtensionStore {
                 for (Path entry : entries.toList()) {
                     try {
                         Path realEntry = entry.toRealPath();
-                        if (!realEntry.startsWith(realBackupRoot) || !Files.isDirectory(realEntry)) continue;
+                        if (!realEntry.startsWith(realBackupRoot)
+                                || !realEntry.equals(entry.toAbsolutePath().normalize())
+                                || !Files.isDirectory(realEntry)) continue;
                         Path manifestPath = realEntry.resolve("manifest.json").toRealPath();
-                        if (!manifestPath.startsWith(realEntry)) continue;
+                        if (!manifestPath.equals(realEntry.resolve("manifest.json"))) continue;
                         JsonObject manifest = GSON.fromJson(
                                 Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
                         if (manifest == null || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
@@ -441,10 +443,12 @@ public final class VectorExtensionStore {
             if (!Files.isDirectory(source) || !Files.isRegularFile(source.resolve("manifest.json"))) return false;
             Path realBackupRoot = backupRoot.toRealPath();
             Path realSource = source.toRealPath();
-            if (!realSource.startsWith(realBackupRoot) || realSource.equals(realBackupRoot)) {
-                throw new IOException("Резервная копия находится вне каталога backups/extensions.");
+            if (!realSource.startsWith(realBackupRoot) || realSource.equals(realBackupRoot)
+                    || !realSource.equals(source.toAbsolutePath().normalize())) {
+                throw new IOException("Резервная копия находится вне каталога backups/extensions или является ссылкой.");
             }
             Path realManifest = realSource.resolve("manifest.json").toRealPath();
+            if (!realManifest.equals(realSource.resolve("manifest.json"))) {
             if (!realManifest.startsWith(realSource)) {
                 throw new IOException("Manifest резервной копии ссылается за пределы каталога.");
             }
