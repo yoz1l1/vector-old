@@ -1,6 +1,8 @@
 package dev.vector;
 
 import com.google.gson.JsonObject;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -61,6 +63,7 @@ public final class VectorExtensionWorkerSupervisor {
             if (process == null || !process.isAlive()) {
                 if (process != null) safelyDestroy(process);
                 recordFailure(extensionId, nowNanos);
+                notifyPlayer("§cНе удалось запустить worker расширения " + extensionId + ".");
                 return StartResult.LAUNCH_FAILED;
             }
             VectorExtensionWorkerSession session = new VectorExtensionWorkerSession(extensionId, nowNanos);
@@ -78,6 +81,7 @@ public final class VectorExtensionWorkerSupervisor {
             recordFailure(extensionId, nowNanos);
             VectorExtensionManager.log(extensionId, "Не удалось запустить worker: "
                     + safeMessage(exception));
+            notifyPlayer("§cОшибка запуска worker " + extensionId + ": " + safeMessage(exception));
             return StartResult.LAUNCH_FAILED;
         }
     }
@@ -87,7 +91,10 @@ public final class VectorExtensionWorkerSupervisor {
         if (entry == null || !entry.process.isAlive()) return false;
         boolean accepted = entry.session.acceptHandshake(extensionId, protocolVersion, nowNanos);
         if (!accepted) failAndTerminate(extensionId, entry, entry.session.getFailureReason(), nowNanos);
-        else VectorExtensionManager.log(extensionId, "Worker handshake принят.");
+        else {
+            VectorExtensionManager.log(extensionId, "Worker handshake принят.");
+            notifyPlayer("§aИзолированный worker расширения " + extensionId + " готов.");
+        }
         return accepted;
     }
 
@@ -154,7 +161,10 @@ public final class VectorExtensionWorkerSupervisor {
                 boolean expectedStop = entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING;
                 entry.session.processExited(exitCode);
                 cleanup(id, entry);
-                if (!expectedStop && !entry.failureRecorded) recordFailure(id, nowNanos);
+                if (!expectedStop && !entry.failureRecorded) {
+                    recordFailure(id, nowNanos);
+                    notifyPlayer("§cWorker расширения " + id + " завершился с ошибкой (код " + exitCode + ").");
+                }
                 VectorExtensionManager.log(id, expectedStop && exitCode == 0
                         ? "Worker остановлен штатно." : "Worker завершился с ошибкой (код " + exitCode + ").");
                 continue;
@@ -312,6 +322,8 @@ public final class VectorExtensionWorkerSupervisor {
         entry.incoming.close();
         recordFailure(id, nowNanos);
         VectorExtensionManager.log(id, "Worker остановлен: " + (reason == null ? "ошибка" : reason));
+        notifyPlayer("§cWorker расширения " + id + " остановлен: "
+                + (reason == null ? "ошибка IPC" : reason));
     }
 
     private void recordFailure(String id, long nowNanos) {
@@ -321,11 +333,20 @@ public final class VectorExtensionWorkerSupervisor {
         if (delay < 0) {
             scheduledRestarts.remove(id);
             VectorExtensionManager.log(id, "Лимит автоматических перезапусков исчерпан.");
+            notifyPlayer("§cWorker расширения " + id + " остановлен: превышен лимит перезапусков.");
         } else {
             scheduledRestarts.put(id, nowNanos + delay);
             VectorExtensionManager.log(id, "Сбой worker; автоматический перезапуск запланирован через "
                     + (delay / 1_000_000L) + " мс.");
         }
+    }
+
+    private static void notifyPlayer(String message) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null) return;
+        client.execute(() -> {
+            if (client.player != null) client.player.sendMessage(Text.literal("§b[VECTOR] " + message), false);
+        });
     }
 
     private void cleanup(String id, WorkerEntry entry) {
