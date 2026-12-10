@@ -24,6 +24,7 @@ public final class VectorExtensionWorkerRequestDispatcher {
     private final VectorExtensionWorkerMessageQueue incoming;
     private final Consumer<Boolean> snapshotSubscriptionHandler;
     private final Consumer<Boolean> worldSnapshotSubscriptionHandler;
+    private final Consumer<Boolean> inventorySnapshotSubscriptionHandler;
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming) {
@@ -33,13 +34,21 @@ public final class VectorExtensionWorkerRequestDispatcher {
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming,
                                                    Consumer<Boolean> snapshotSubscriptionHandler) {
-        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, ignored -> {});
+        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, ignored -> {}, ignored -> {});
     }
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming,
                                                    Consumer<Boolean> snapshotSubscriptionHandler,
                                                    Consumer<Boolean> worldSnapshotSubscriptionHandler) {
+        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, worldSnapshotSubscriptionHandler, ignored -> {});
+    }
+
+    public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
+                                                   VectorExtensionWorkerMessageQueue incoming,
+                                                   Consumer<Boolean> snapshotSubscriptionHandler,
+                                                   Consumer<Boolean> worldSnapshotSubscriptionHandler,
+                                                   Consumer<Boolean> inventorySnapshotSubscriptionHandler) {
         if (trustedExtensionId == null || !trustedExtensionId.matches("[a-z][a-z0-9_-]{2,47}")) {
             throw new IllegalArgumentException("Некорректный доверенный ID расширения.");
         }
@@ -49,6 +58,8 @@ public final class VectorExtensionWorkerRequestDispatcher {
                 snapshotSubscriptionHandler, "snapshotSubscriptionHandler");
         this.worldSnapshotSubscriptionHandler = Objects.requireNonNull(
                 worldSnapshotSubscriptionHandler, "worldSnapshotSubscriptionHandler");
+        this.inventorySnapshotSubscriptionHandler = Objects.requireNonNull(
+                inventorySnapshotSubscriptionHandler, "inventorySnapshotSubscriptionHandler");
     }
 
     /**
@@ -139,6 +150,33 @@ public final class VectorExtensionWorkerRequestDispatcher {
                     try {
                         worldSnapshotSubscriptionHandler.accept("subscribe".equals(operation));
                     } catch (RuntimeException ignored) { }
+                }
+                continue;
+            }
+
+            if ("inventory_snapshot_subscribe".equals(safeCapabilityName(request))) {
+                String operation = request.payload.has("message")
+                        && request.payload.get("message").isJsonPrimitive()
+                        && request.payload.getAsJsonPrimitive("message").isString()
+                        ? request.payload.get("message").getAsString() : "";
+                boolean allowed = ("subscribe".equals(operation) || "unsubscribe".equals(operation))
+                        && "installed".equals(VectorExtensionStore.getStatus(trustedExtensionId))
+                        && VectorPermissionStore.isExtensionEnabled(trustedExtensionId)
+                        && VectorPermissionStore.isExtensionPermissionEnabled(trustedExtensionId, "inventory_read")
+                        && VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId);
+                JsonObject result = new JsonObject();
+                result.addProperty("allowed", allowed);
+                if (allowed) result.addProperty("capability", "inventory_snapshot_subscribe");
+                else result.addProperty("error", "Требуются установленное и включённое расширение, разрешение inventory_read и корректный пакет.");
+                boolean queued = false;
+                try {
+                    responseSink.accept(new VectorExtensionWorkerProtocol.Message(
+                            "capability_result", trustedExtensionId, request.requestId, result));
+                    queued = true;
+                } catch (RuntimeException ignored) { }
+                if (allowed && queued) {
+                    try { inventorySnapshotSubscriptionHandler.accept("subscribe".equals(operation)); }
+                    catch (RuntimeException ignored) { }
                 }
                 continue;
             }
