@@ -160,6 +160,27 @@ public final class VectorPermissionStore {
         return true;
     }
 
+    /** Returns an opaque copy of one extension's permission record for multi-file transactions. */
+    public static synchronized JsonObject snapshotExtensionRecord(String extensionId) {
+        JsonObject extension = getExtension(extensionId);
+        return extension == null ? null : extension.deepCopy();
+    }
+
+    /** Restores a previously captured permission record, or removes it when the snapshot is null. */
+    public static synchronized boolean restoreExtensionRecord(String extensionId, JsonObject snapshot) {
+        if (!validId(extensionId) || data == null) return false;
+        JsonObject previous = data.deepCopy();
+        JsonObject extensions = data.getAsJsonObject("extensions");
+        if (snapshot == null) extensions.remove(extensionId);
+        else extensions.add(extensionId, snapshot.deepCopy());
+        if (!saveInternal()) {
+            data = previous;
+            syncLegacyFields();
+            return false;
+        }
+        return true;
+    }
+
     /** Removes only a disabled extension permission record; used for failed installation rollback. */
     public static synchronized boolean removeDisabledExtension(String extensionId) {
         JsonObject extension = getExtension(extensionId);
