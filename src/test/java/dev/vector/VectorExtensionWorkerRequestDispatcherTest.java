@@ -46,7 +46,7 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
-    void rechecksPermissionAtDispatchTimeAndDoesNotNotifyAfterRevocation() {
+    void rechecksPermissionAtDispatchTimeAndDoesNotNotifyAfterRevocation() throws Exception {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "worker_test", "hud_notify", false));
