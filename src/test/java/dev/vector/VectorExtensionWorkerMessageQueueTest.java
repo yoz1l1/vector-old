@@ -73,6 +73,38 @@ class VectorExtensionWorkerMessageQueueTest {
                 queue.offer(message(null, "after-close"), 3L));
     }
 
+
+    @Test
+    void latestEventReplacesOlderPendingEventWithoutDroppingControlMessages() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        long now = System.nanoTime();
+        JsonObject firstPayload = new JsonObject();
+        firstPayload.addProperty("event", "player_snapshot");
+        firstPayload.addProperty("health", 10.0);
+        JsonObject controlPayload = new JsonObject();
+        controlPayload.addProperty("allowed", true);
+        JsonObject latestPayload = new JsonObject();
+        latestPayload.addProperty("event", "player_snapshot");
+        latestPayload.addProperty("health", 18.0);
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(new VectorExtensionWorkerProtocol.Message(
+                        "event", "worker_test", null, firstPayload), now));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(new VectorExtensionWorkerProtocol.Message(
+                        "capability_result", "worker_test", "req_01", controlPayload), now + 1));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offerLatestEvent(new VectorExtensionWorkerProtocol.Message(
+                        "event", "worker_test", null, latestPayload), now + 2));
+
+        assertEquals(2, queue.size(now + 3));
+        assertEquals("capability_result", queue.poll(now + 3).type);
+        var latest = queue.poll(now + 3);
+        assertEquals("event", latest.type);
+        assertEquals(18.0, latest.payload.get("health").getAsDouble());
+        assertNull(queue.poll(now + 3));
+    }
+
     @Test
     void rejectsReplayedCapabilityRequestIdsWithinMessageLifetime() {
         var queue = new VectorExtensionWorkerMessageQueue();
