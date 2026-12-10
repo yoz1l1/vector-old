@@ -411,6 +411,7 @@ public final class VectorScreen extends Screen {
                 .filter(VectorExtensionStore::isRegistered).toList();
         drawButton(c, x, sectionY + 68, 205, 25, "СОЗДАТЬ РАСШИРЕНИЕ", accent);
         drawButton(c, x + 214, sectionY + 68, 145, 25, "ЧЕРНОВИКИ", accent);
+        drawButton(c, x + 370, sectionY + 68, 115, 25, "ЖУРНАЛ", accent);
         if (ids.isEmpty()) {
             c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
             c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
@@ -807,6 +808,11 @@ public final class VectorScreen extends Screen {
             }
             if (inside(mx, my, x + 214, sectionY + 68, x + 359, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionDraftReviewScreen(this));
+                playUiSound();
+                return true;
+            }
+            if (inside(mx, my, x + 370, sectionY + 68, x + 485, sectionY + 93)) {
+                if (client != null) client.setScreen(new VectorExtensionLogScreen(this));
                 playUiSound();
                 return true;
             }
