@@ -41,6 +41,7 @@ public final class VectorExtensionManager {
 
     /** Called from END_CLIENT_TICK; callbacks therefore run on the client thread. */
     public static synchronized void tick(MinecraftClient client) {
+        VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
         for (Map.Entry<String, RegisteredExtension> entry : new java.util.ArrayList<>(EXTENSIONS.entrySet())) {
             String id = entry.getKey();
             RegisteredExtension registered = entry.getValue();
@@ -66,9 +67,16 @@ public final class VectorExtensionManager {
 
             try {
                 registered.extension.onClientTick(registered.context);
+                if (snapshot != null && registered.context.isPlayerSnapshotSubscribed()
+                        && registered.context.hasPermission("player_status_read")) {
+                    registered.extension.onPlayerSnapshot(registered.context, snapshot);
+                } else if (registered.context.isPlayerSnapshotSubscribed()
+                        && !registered.context.hasPermission("player_status_read")) {
+                    registered.context.unsubscribeFromPlayerSnapshots();
+                }
             } catch (Exception exception) {
                 deactivate(id, registered);
-                fail(id, registered, "onClientTick", exception);
+                fail(id, registered, "event", exception);
             }
         }
     }
@@ -86,6 +94,7 @@ public final class VectorExtensionManager {
         } catch (Exception exception) {
             log(id, "Ошибка onDisable: " + describe(exception));
         } finally {
+            registered.context.clearSubscriptions();
             registered.active = false;
         }
     }
