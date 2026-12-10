@@ -132,6 +132,34 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void acceptsBoundedInventorySnapshotAndRejectsInvalidSlots() throws Exception {
+        String valid = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"inventory_snapshot","slots":[
+                 {"slot":0,"itemId":"minecraft:stone","count":64},
+                 {"slot":40,"itemId":"minecraft:diamond","count":2}]}}
+                """;
+        var decoded = VectorExtensionWorkerProtocol.decode(valid, "worker_test");
+        assertEquals(2, decoded.payload.getAsJsonArray("slots").size());
+
+        String duplicateSlot = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"inventory_snapshot","slots":[
+                 {"slot":0,"itemId":"minecraft:stone","count":64},
+                 {"slot":0,"itemId":"minecraft:dirt","count":1}]}}
+                """;
+        String invalidItemId = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"inventory_snapshot","slots":[
+                 {"slot":0,"itemId":"../../escape","count":1}]}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(duplicateSlot, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidItemId, "worker_test"));
+    }
+
+    @Test
     void acceptsBoundedWorldSnapshotAndRejectsMalformedWorldMetadata() throws Exception {
         String valid = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
