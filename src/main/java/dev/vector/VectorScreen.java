@@ -896,7 +896,7 @@ public final class VectorScreen extends Screen {
                 if (inside(mx, my, x + 166, controlsY, x + 326, controlsY + 25)) {
                     VectorExtensionWorkerSession.State workerState =
                             VectorExtensionWorkerRuntime.getState(id);
-                    if (workerLaunching) {
+                    if (VectorExtensionWorkerRuntime.isLaunching(id)) {
                         showExtensionNotice("Worker " + id + " ещё запускается. Дождись handshake.");
                     } else if (workerState == VectorExtensionWorkerSession.State.READY
                             || workerState == VectorExtensionWorkerSession.State.HANDSHAKING
