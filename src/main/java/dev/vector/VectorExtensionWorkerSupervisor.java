@@ -188,13 +188,15 @@ public final class VectorExtensionWorkerSupervisor {
                                                     VectorExtensionSnapshot snapshot,
                                                     long nowNanos) {
         WorkerEntry entry = workers.get(extensionId);
-        if (snapshot == null || entry == null
-                || entry.session.getState() != VectorExtensionWorkerSession.State.READY
-                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
+        if (entry == null) return false;
+        if (!VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")
                 || !VectorPermissionStore.isExtensionEnabled(extensionId)
-                || !VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")) {
+                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))) {
+            entry.snapshotSubscribed = false;
             return false;
         }
+        if (snapshot == null || !entry.snapshotSubscribed
+                || entry.session.getState() != VectorExtensionWorkerSession.State.READY) return false;
         // Check the cheap permission gates every tick, but hash package files only
         // when an event is actually due for delivery.
         if (entry.lastSnapshotSentNanos != Long.MIN_VALUE
@@ -222,7 +224,8 @@ public final class VectorExtensionWorkerSupervisor {
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || entry.session.getState() != VectorExtensionWorkerSession.State.READY) return 0;
         VectorExtensionWorkerRequestDispatcher dispatcher =
-                new VectorExtensionWorkerRequestDispatcher(extensionId, entry.incoming);
+                new VectorExtensionWorkerRequestDispatcher(extensionId, entry.incoming,
+                        subscribed -> entry.snapshotSubscribed = subscribed);
         return dispatcher.dispatchPending(nowNanos, hudNotifier, responseSink);
     }
 
@@ -574,6 +577,7 @@ public final class VectorExtensionWorkerSupervisor {
         private long stopDeadlineNanos = Long.MAX_VALUE;
         private boolean failureRecorded;
         private boolean authorizationRevoked;
+        private boolean snapshotSubscribed;
         private long lastSnapshotSentNanos = Long.MIN_VALUE;
         private Thread readerThread;
         private Thread writerThread;
