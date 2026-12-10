@@ -83,6 +83,9 @@ public final class VectorAutomationModuleStore {
                 throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
             }
             writeAtomic(realExtensionDirectory.resolve("automation.json"), spec.toString());
+            if (!VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json")) {
+                throw new IOException("Не удалось записать SHA-256 контрольную сумму automation.json.");
+            }
         } catch (IOException | RuntimeException exception) {
             VectorPermissionStore.setExtensionEnabled(id, false);
             VectorExtensionStore.setStatus(id, "failed");
