@@ -105,11 +105,8 @@ public final class VectorExtensionManager {
         VectorPermissionStore.setExtensionEnabled(id, false);
         VectorExtensionStore.setStatus(id, "failed");
         log(id, "ОШИБКА " + stage + ": " + describe(exception));
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client != null && client.player != null) {
-            client.player.sendMessage(net.minecraft.text.Text.literal(
-                    "§c[VECTOR] Расширение " + id + " остановлено (" + stage + "): " + describe(exception)), false);
-        }
+        VectorToastHud.show("VECTOR · " + id,
+                "Расширение остановлено (" + stage + "): " + describe(exception));
     }
 
     public static synchronized Path getLogFile() { return logFile; }
