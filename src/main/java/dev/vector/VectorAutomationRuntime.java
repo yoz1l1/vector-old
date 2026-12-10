@@ -71,25 +71,22 @@ public final class VectorAutomationRuntime {
                 }
             }
 
-            VectorExtensionSdk.ActionDescriptor action = VectorExtensionSdk.getAction(rule.action);
-            if (action == null
-                    || !VectorPermissionStore.isExtensionPermissionEnabled(id, action.requiredPermission())) continue;
             if (!snapshot.matchesTrigger(rule.trigger, rule.threshold)) continue;
 
             long now = System.currentTimeMillis();
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
             if (now - previous < rule.cooldownSeconds * 1000L) continue;
-            if ("notify".equals(rule.action)) {
-                VectorToastHud.show(VectorExtensionStore.getDisplayName(id), rule.message);
-                VectorExtensionManager.log(id, "HUD-уведомление показано.");
-            } else if ("chat_send".equals(rule.action)) {
-                if (rule.message.startsWith("/") || client.player.networkHandler == null) continue;
-                client.player.networkHandler.sendChatMessage(rule.message);
-                VectorExtensionManager.log(id, "Сообщение отправлено в игровой чат.");
-            } else {
-                continue;
+            boolean authorized = rule.operations.stream()
+                    .allMatch(operation -> VectorOperationRegistry.isAuthorized(id, operation.id()));
+            if (!authorized) continue;
+            boolean completed = true;
+            for (VectorOperationRegistry.OperationCall operation : rule.operations) {
+                if (!VectorOperationRegistry.execute(id, operation, client)) {
+                    completed = false;
+                    break;
+                }
             }
-            LAST_NOTIFICATION.put(id, now);
+            if (completed) LAST_NOTIFICATION.put(id, now);
         }
     }
     /**

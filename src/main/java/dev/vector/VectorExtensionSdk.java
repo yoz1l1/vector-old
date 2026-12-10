@@ -39,7 +39,8 @@ public final class VectorExtensionSdk {
             "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.",
             "world_info_read", "Разрешает читать время, измерение и погоду мира.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
-            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z."
+            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z.",
+            "hud_actionbar", "Разрешает показывать обычный текст в строке actionbar над панелью быстрого доступа."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
@@ -111,6 +112,12 @@ public final class VectorExtensionSdk {
                 + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit. "
                 + "Управление передвижением игрока, камерой, автонаведение и выход из игры не предоставляются. "
                 + "Генерируемый модуль может объявлять permissions только из закрытого PERMISSION_CATALOG; неизвестные ID отклоняются. "
+                + "Каталог декларативных операций: " + VectorOperationRegistry.getCatalog() + ". "
+                + "Модуль может содержать массив operations (1..8 элементов); каждый элемент имеет вид "
+                + "{id: \"hud.notify\", arguments: {message: \"текст\"}}. "
+                + "Поддерживаются hud.notify (hud_notify), chat.send (chat_send, без slash-команд), "
+                + "hud.actionbar (hud_actionbar). Все операции проверяют разрешение непосредственно перед выполнением. "
+                + "Новые операции добавляются только как безопасные адаптеры в каталоге; неизвестные ID отклоняются. "
                 + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
 }

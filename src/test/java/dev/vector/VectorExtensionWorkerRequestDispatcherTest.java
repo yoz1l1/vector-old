@@ -33,6 +33,8 @@ class VectorExtensionWorkerRequestDispatcherTest {
                 "worker_test", "hud_notify", true));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "worker_test", "player_status_read", true));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "world_info_read", true));
     }
 
     @Test

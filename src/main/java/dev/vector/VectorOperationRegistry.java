@@ -1,0 +1,160 @@
+package dev.vector;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Closed declarative operation registry. Models may compose registered operations,
+ * but cannot supply code, reflection targets, commands, or Minecraft object names.
+ * Permission checks are performed immediately before every operation.
+ */
+public final class VectorOperationRegistry {
+    public record OperationDescriptor(String id, String description, String permissionId,
+                                      int maximumMessageLength) {}
+    public record OperationCall(String id, String message) {}
+
+    @FunctionalInterface
+    private interface Handler {
+        boolean execute(MinecraftClient client, String extensionId, String message);
+    }
+
+    private record RegisteredOperation(OperationDescriptor descriptor, Handler handler) {}
+
+    private static final Map<String, RegisteredOperation> OPERATIONS;
+    private static final Set<String> CALL_FIELDS = Set.of("id", "arguments");
+    private static final Set<String> ARGUMENT_FIELDS = Set.of("message");
+    private static final int MAX_OPERATIONS_PER_MODULE = 8;
+
+    static {
+        Map<String, RegisteredOperation> operations = new LinkedHashMap<>();
+        register(operations, new OperationDescriptor("hud.notify",
+                "Показывает короткое уведомление VECTOR поверх игрового интерфейса.",
+                "hud_notify", 120),
+                (client, id, message) -> {
+                    VectorToastHud.show(VectorExtensionStore.getDisplayName(id), message);
+                    VectorExtensionManager.log(id, "HUD-уведомление показано.");
+                    return true;
+                });
+        register(operations, new OperationDescriptor("chat.send",
+                "Отправляет обычный текст в игровой чат; slash-команды запрещены.",
+                "chat_send", 256),
+                (client, id, message) -> {
+                    if (client.player == null || client.player.networkHandler == null
+                            || message.startsWith("/")) return false;
+                    client.player.networkHandler.sendChatMessage(message);
+                    VectorExtensionManager.log(id, "Сообщение отправлено в игровой чат.");
+                    return true;
+                });
+        register(operations, new OperationDescriptor("hud.actionbar",
+                "Показывает короткий текст в строке над панелью быстрого доступа.",
+                "hud_actionbar", 256),
+                (client, id, message) -> {
+                    if (client.player == null) return false;
+                    client.player.sendMessage(Text.literal(message), true);
+                    VectorExtensionManager.log(id, "Сообщение actionbar показано.");
+                    return true;
+                });
+        OPERATIONS = Map.copyOf(operations);
+    }
+
+    private VectorOperationRegistry() {}
+
+    private static void register(Map<String, RegisteredOperation> target,
+                                 OperationDescriptor descriptor, Handler handler) {
+        target.put(descriptor.id(), new RegisteredOperation(descriptor, handler));
+    }
+
+    public static Map<String, String> getCatalog() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (RegisteredOperation operation : OPERATIONS.values()) {
+            result.put(operation.descriptor().id(), operation.descriptor().description());
+        }
+        return Map.copyOf(result);
+    }
+
+    public static Map<String, String> getRequiredPermissions() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (RegisteredOperation operation : OPERATIONS.values()) {
+            result.put(operation.descriptor().permissionId(),
+                    VectorExtensionSdk.getPermissionCatalog().get(operation.descriptor().permissionId()));
+        }
+        return Map.copyOf(result);
+    }
+
+    public static List<OperationCall> parseOperations(JsonArray source) throws IOException {
+        if (source == null || source.isEmpty() || source.size() > MAX_OPERATIONS_PER_MODULE) {
+            throw new IOException("Модуль должен содержать от 1 до " + MAX_OPERATIONS_PER_MODULE + " операций.");
+        }
+        List<OperationCall> calls = new ArrayList<>();
+        for (var element : source) {
+            if (!element.isJsonObject()) throw new IOException("Каждая операция должна быть JSON-объектом.");
+            JsonObject operation = element.getAsJsonObject();
+            if (!operation.keySet().equals(CALL_FIELDS)
+                    || !operation.has("id") || !operation.get("id").isJsonPrimitive()
+                    || !operation.getAsJsonPrimitive("id").isString()
+                    || !operation.has("arguments") || !operation.get("arguments").isJsonObject()) {
+                throw new IOException("Операция должна содержать только строковый id и объект arguments.");
+            }
+            String id = operation.get("id").getAsString();
+            RegisteredOperation registered = OPERATIONS.get(id);
+            if (registered == null) throw new IOException("Неизвестная операция SDK: " + id + ".");
+            JsonObject arguments = operation.getAsJsonObject("arguments");
+            if (!arguments.keySet().equals(ARGUMENT_FIELDS)
+                    || !arguments.has("message") || !arguments.get("message").isJsonPrimitive()
+                    || !arguments.getAsJsonPrimitive("message").isString()) {
+                throw new IOException("Операция " + id + " должна содержать только строковый arguments.message.");
+            }
+            String message = sanitize(arguments.get("message").getAsString());
+            if (message.isBlank() || message.length() > registered.descriptor().maximumMessageLength()) {
+                throw new IOException("Недопустимая длина сообщения операции " + id + ".");
+            }
+            if ("chat.send".equals(id) && message.startsWith("/")) {
+                throw new IOException("Операция chat.send не может отправлять slash-команды.");
+            }
+            calls.add(new OperationCall(id, message));
+        }
+        return List.copyOf(calls);
+    }
+
+    public static boolean execute(String extensionId, OperationCall call, MinecraftClient client) {
+        if (extensionId == null || call == null || client == null) return false;
+        RegisteredOperation operation = OPERATIONS.get(call.id());
+        if (operation == null || !isAuthorized(extensionId, operation.descriptor().permissionId())) return false;
+        if (call.message() == null || call.message().isBlank()
+                || call.message().length() > operation.descriptor().maximumMessageLength()
+                || ("chat.send".equals(call.id()) && call.message().startsWith("/"))) return false;
+        try {
+            return operation.handler().execute(client, extensionId, call.message());
+        } catch (RuntimeException exception) {
+            VectorExtensionManager.log(extensionId, "Операция " + call.id()
+                    + " завершилась ошибкой: " + exception.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    public static boolean isAuthorized(String extensionId, String operationId) {
+        RegisteredOperation operation = OPERATIONS.get(operationId);
+        return operation != null && isAuthorized(extensionId, operation.descriptor().permissionId());
+    }
+
+    private static boolean isAuthorized(String extensionId, String permissionId) {
+        return VectorExtensionStore.isRegistered(extensionId)
+                && "installed".equals(VectorExtensionStore.getStatus(extensionId))
+                && VectorPermissionStore.isExtensionEnabled(extensionId)
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, permissionId)
+                && VectorExtensionStore.verifyPackageIntegrity(extensionId);
+    }
+
+    private static String sanitize(String value) {
+        return value.replaceAll("[\\p{Cntrl}§]", " ").replaceAll("\\s+", " ").trim();
+    }
+}

@@ -119,11 +119,14 @@ public final class VectorExtensionBuilderScreen extends Screen {
         String prompt = "Создай декларативный модуль для VECTOR. Верни строго один JSON-объект без Markdown и пояснений. "
                 + VectorExtensionSdk.getModelContract() + " "
                 + "Выбери permissions из закрытого каталога: " + VectorExtensionSdk.getPermissionCatalog() + ". "
-                + "Включай только реально нужные разрешения; не добавляй неизвестные ID. Каждое выбранное разрешение появится отдельным переключателем во вкладке ДОСТУП и будет выключено по умолчанию. "
+                + "Включай только реально нужные разрешения; каждое появится отдельным переключателем во вкладке ДОСТУП и будет выключено по умолчанию. "
+                + "Выбирай операции только из каталога: " + VectorOperationRegistry.getCatalog() + ". "
                 + "Формат строго такой: "
-                + "{\"displayName\":\"Название\",\"permissions\":[\"hud_notify\",\"player_status_read\"],\"trigger\":{\"type\":\"durability_below\","
+                + "{\"displayName\":\"Название\",\"permissions\":[\"hud_notify\",\"hud_actionbar\"],\"trigger\":{\"type\":\"durability_below\","
                 + "\"threshold\":20,\"cooldownSeconds\":120},"
-                + "\"action\":{\"type\":\"notify\",\"message\":\"Пора поесть.\"}}. "
+                + "\"operations\":[{\"id\":\"hud.notify\",\"arguments\":{\"message\":\"Пора поесть.\"}},"
+                + "{\"id\":\"hud.actionbar\",\"arguments\":{\"message\":\"Проверь прочность.\"}}]}. "
+                + "Массив operations содержит 1..8 операций. Каждая операция имеет только id и arguments.message. "
                 + "Не добавляй другие поля. Не генерируй код, команды, клики, атаки, управление камерой, "
                 + "размещение или разрушение блоков. "
                 + "Если запрос нельзя честно реализовать через SDK, верни только "
@@ -139,7 +142,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     generating = false;
                     resetBuilderButtons();
                     showNotice("Модуль " + id + " зарегистрирован как ожидающий одобрения. "
-                            + "Открой МОДУЛИ, одобри модуль, затем включай нужные разрешения чтения и действий отдельно во вкладке ДОСТУП.");
+                            + "Открой МОДУЛИ, одобри модуль, затем включай разрешения операций отдельно во вкладке ДОСТУП.");
                 } catch (IOException exception) {
                     finishWithError("Модуль не создан: " + exception.getMessage());
                 }

@@ -30,8 +30,14 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Запрос не поддерживается текущим конструктором: "
                     + sanitizeMessage(model.get("reason").getAsString()));
         }
-        if (model.has("permissions")) requireKeys(model, Set.of("displayName", "trigger", "action", "permissions"), "корневого объекта");
-        else requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
+        boolean operationFormat = model.has("operations");
+        if (operationFormat) {
+            requireKeys(model, Set.of("displayName", "trigger", "permissions", "operations"), "корневого объекта");
+        } else if (model.has("permissions")) {
+            requireKeys(model, Set.of("displayName", "trigger", "action", "permissions"), "корневого объекта");
+        } else {
+            requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
+        }
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
         JsonObject trigger = requiredObject(model, "trigger");
@@ -58,24 +64,46 @@ public final class VectorAutomationModuleStore {
                     + VectorExtensionSdk.MAX_COOLDOWN_SECONDS + " секунд.");
         }
 
-        String actionType = requiredString(action, "type", 24);
-        VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(actionType);
-        if (actionDescriptor == null) throw new IOException("Неизвестное действие SDK: " + actionType + ".");
-        String message = sanitizeMessage(requiredString(action, "message", actionDescriptor.maximumTextLength()));
-        if (message.isBlank()) throw new IOException("Текст действия пуст.");
-        if ("chat_send".equals(actionType) && message.startsWith("/")) {
-            throw new IOException("Действие chat_send не может отправлять slash-команды.");
+        String actionType = null;
+        VectorExtensionSdk.ActionDescriptor actionDescriptor = null;
+        java.util.List<VectorOperationRegistry.OperationCall> operationCalls;
+        if (operationFormat) {
+            operationCalls = VectorOperationRegistry.parseOperations(model.getAsJsonArray("operations"));
+        } else {
+            actionType = requiredString(action, "type", 24);
+            actionDescriptor = VectorExtensionSdk.getAction(actionType);
+            if (actionDescriptor == null) throw new IOException("Неизвестное действие SDK: " + actionType + ".");
+            String message = sanitizeMessage(requiredString(action, "message", actionDescriptor.maximumTextLength()));
+            if (message.isBlank()) throw new IOException("Текст действия пуст.");
+            if ("chat_send".equals(actionType) && message.startsWith("/")) {
+                throw new IOException("Действие chat_send не может отправлять slash-команды.");
+            }
+            String operationId = "notify".equals(actionType) ? "hud.notify" : "chat.send";
+            operationCalls = java.util.List.of(new VectorOperationRegistry.OperationCall(operationId, message));
         }
 
         String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         JsonObject spec = new JsonObject();
-        spec.addProperty("schemaVersion", 1);
+        spec.addProperty("schemaVersion", operationFormat ? 2 : 1);
         spec.addProperty("id", id);
         spec.addProperty("trigger", triggerType);
         spec.addProperty("threshold", threshold);
         spec.addProperty("cooldownSeconds", cooldown);
-        spec.addProperty("action", actionType);
-        spec.addProperty("message", message);
+        if (operationFormat) {
+            com.google.gson.JsonArray storedOperations = new com.google.gson.JsonArray();
+            for (VectorOperationRegistry.OperationCall call : operationCalls) {
+                JsonObject stored = new JsonObject();
+                stored.addProperty("id", call.id());
+                JsonObject arguments = new JsonObject();
+                arguments.addProperty("message", call.message());
+                stored.add("arguments", arguments);
+                storedOperations.add(stored);
+            }
+            spec.add("operations", storedOperations);
+        } else {
+            spec.addProperty("action", actionType);
+            spec.addProperty("message", operationCalls.get(0).message());
+        }
 
         Map<String, String> permissions = new LinkedHashMap<>();
         if (model.has("permissions")) {
@@ -105,7 +133,24 @@ public final class VectorAutomationModuleStore {
             permissions.put(actionDescriptor.requiredPermission(),
                     VectorExtensionSdk.getPermissionCatalog().get(actionDescriptor.requiredPermission()));
         }
-        if (!permissions.containsKey(actionDescriptor.requiredPermission())) {
+        if (operationFormat) {
+            for (VectorOperationRegistry.OperationCall call : operationCalls) {
+                String requiredPermission = VectorOperationRegistry.getRequiredPermissions().entrySet().stream()
+                        .filter(entry -> entry.getKey().equals(
+                                VectorOperationRegistry.getRequiredPermissions().get(entry.getKey())))
+                        .map(Map.Entry::getKey).findFirst().orElse(null);
+                String permissionId = switch (call.id()) {
+                    case "hud.notify" -> "hud_notify";
+                    case "chat.send" -> "chat_send";
+                    case "hud.actionbar" -> "hud_actionbar";
+                    default -> null;
+                };
+                if (permissionId == null || !permissions.containsKey(permissionId)) {
+                    throw new IOException("Для операции " + call.id()
+                            + " обязательно отдельное разрешение " + permissionId + ".");
+                }
+            }
+        } else if (!permissions.containsKey(actionDescriptor.requiredPermission())) {
             throw new IOException("Для выбранного действия обязательно разрешение "
                     + actionDescriptor.requiredPermission() + ".");
         }
@@ -155,15 +200,30 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Недопустимый путь или размер файла автоматизации.");
         }
         JsonObject spec = JsonParser.parseString(Files.readString(realFile, StandardCharsets.UTF_8)).getAsJsonObject();
-        requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "action", "message"), "automation");
-        if (requiredInt(spec, "schemaVersion") != 1) throw new IOException("Неподдерживаемая версия автоматизации.");
+        int schemaVersion = requiredInt(spec, "schemaVersion");
+        if (schemaVersion == 1) {
+            requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "action", "message"), "automation");
+        } else if (schemaVersion == 2) {
+            requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "operations"), "automation");
+        } else {
+            throw new IOException("Неподдерживаемая версия автоматизации.");
+        }
         if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
         String trigger = requiredString(spec, "trigger", 32);
-        String action = requiredString(spec, "action", 24);
         VectorExtensionSdk.TriggerDescriptor triggerDescriptor = VectorExtensionSdk.getTrigger(trigger);
-        VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(action);
-        if (triggerDescriptor == null || actionDescriptor == null) {
-            throw new IOException("Файл содержит неподдерживаемое событие или действие SDK.");
+        if (triggerDescriptor == null) {
+            throw new IOException("Файл содержит неподдерживаемое событие SDK.");
+        }
+        java.util.List<VectorOperationRegistry.OperationCall> operationCalls;
+        if (schemaVersion == 1) {
+            String action = requiredString(spec, "action", 24);
+            VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(action);
+            if (actionDescriptor == null) throw new IOException("Файл содержит неподдерживаемое действие SDK.");
+            operationCalls = java.util.List.of(new VectorOperationRegistry.OperationCall(
+                    "notify".equals(action) ? "hud.notify" : "chat.send",
+                    sanitizeMessage(requiredString(spec, "message", actionDescriptor.maximumTextLength()))));
+        } else {
+            operationCalls = VectorOperationRegistry.parseOperations(spec.getAsJsonArray("operations"));
         }
         int threshold = requiredInt(spec, "threshold");
         int cooldown = requiredInt(spec, "cooldownSeconds");
@@ -173,12 +233,7 @@ public final class VectorAutomationModuleStore {
                 || cooldown > VectorExtensionSdk.MAX_COOLDOWN_SECONDS) {
             throw new IOException("Параметры автоматизации вне допустимого диапазона SDK.");
         }
-        String message = sanitizeMessage(requiredString(spec, "message", actionDescriptor.maximumTextLength()));
-        if (message.isBlank()) throw new IOException("Пустое сообщение автоматизации.");
-        if ("chat_send".equals(action) && message.startsWith("/")) {
-            throw new IOException("Действие chat_send не может отправлять slash-команды.");
-        }
-        return new Rule(trigger, action, threshold, cooldown, message);
+        return new Rule(trigger, operationCalls, threshold, cooldown);
     }
 
     private static JsonObject parseObject(String response) throws IOException {
@@ -248,17 +303,16 @@ public final class VectorAutomationModuleStore {
 
     public static final class Rule {
         public final String trigger;
-        public final String action;
+        public final java.util.List<VectorOperationRegistry.OperationCall> operations;
         public final int threshold;
         public final int cooldownSeconds;
-        public final String message;
 
-        private Rule(String trigger, String action, int threshold, int cooldownSeconds, String message) {
+        private Rule(String trigger, java.util.List<VectorOperationRegistry.OperationCall> operations,
+                     int threshold, int cooldownSeconds) {
             this.trigger = trigger;
-            this.action = action;
+            this.operations = java.util.List.copyOf(operations);
             this.threshold = threshold;
             this.cooldownSeconds = cooldownSeconds;
-            this.message = message;
         }
     }
 }
