@@ -282,7 +282,8 @@ public final class VectorPermissionStore {
     }
 
     private static void putIfMissing(JsonObject object, String key, boolean fallback) {
-        if (!object.has(key) || !object.get(key).isJsonPrimitive()) object.addProperty(key, fallback);
+        if (!object.has(key)) object.addProperty(key, fallback);
+        else if (!object.get(key).isJsonPrimitive() || !object.getAsJsonPrimitive(key).isBoolean()) object.addProperty(key, false);
     }
 
     private static void syncLegacyFields() {
