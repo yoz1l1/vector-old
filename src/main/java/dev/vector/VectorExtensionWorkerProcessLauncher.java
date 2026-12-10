@@ -52,13 +52,17 @@ public final class VectorExtensionWorkerProcessLauncher
         }
         Path temporaryDirectory = realWorkingDirectory.resolve("tmp");
         Files.createDirectories(temporaryDirectory);
+        Path realTemporaryDirectory = temporaryDirectory.toRealPath();
+        if (!realTemporaryDirectory.startsWith(realWorkingDirectory)) {
+            throw new IOException("Временный каталог worker выходит за пределы его рабочей папки.");
+        }
 
         Path errorLog = realWorkingDirectory.resolve("worker-stderr.log");
         if (Files.isSymbolicLink(errorLog)) throw new IOException("Файл журнала worker не может быть символической ссылкой.");
         ProcessBuilder builder = new ProcessBuilder(
                 javaExecutable.toString(),
                 "-Xms16m", "-Xmx64m", "-XX:ActiveProcessorCount=1",
-                "-Dfile.encoding=UTF-8", "-Djava.io.tmpdir=" + temporaryDirectory,
+                "-Dfile.encoding=UTF-8", "-Djava.io.tmpdir=" + realTemporaryDirectory,
                 "-cp", classpath,
                 VectorExtensionWorkerMain.class.getName(),
                 trustedExtensionId
