@@ -134,6 +134,64 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void destroysProcessIfPermissionIsRevokedWhileLaunchIsInProgress() throws Exception {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        CountDownLatch launcherEntered = new CountDownLatch(1);
+        CountDownLatch allowLaunchToFinish = new CountDownLatch(1);
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> {
+            launcherEntered.countDown();
+            if (!allowLaunchToFinish.await(3, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test timeout");
+            }
+            return process;
+        });
+        AtomicInteger callbackCount = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<VectorExtensionWorkerSupervisor.StartResult> result =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        supervisor.startAsync("worker_test", value -> {
+            result.set(value);
+            callbackCount.incrementAndGet();
+        });
+
+        assertTrue(launcherEntered.await(2, TimeUnit.SECONDS));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", false));
+        allowLaunchToFinish.countDown();
+
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        while (callbackCount.get() == 0 && System.nanoTime() < deadline) Thread.sleep(5L);
+        assertEquals(1, callbackCount.get());
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.NOT_APPROVED_OR_DISABLED, result.get());
+        assertFalse(process.alive, "A process launched after revocation must be destroyed before registration.");
+        assertNull(supervisor.getState("worker_test"));
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
+    void reportsLaunchFailureWithoutRegisteringAWorker() throws Exception {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        CountDownLatch callbackFinished = new CountDownLatch(1);
+        AtomicInteger launches = new AtomicInteger();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> {
+            launches.incrementAndGet();
+            throw new java.io.IOException("simulated launch failure");
+        });
+        java.util.concurrent.atomic.AtomicReference<VectorExtensionWorkerSupervisor.StartResult> result =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        supervisor.startAsync("worker_test", value -> {
+            result.set(value);
+            callbackFinished.countDown();
+        });
+
+        assertTrue(callbackFinished.await(2, TimeUnit.SECONDS));
+        assertEquals(1, launches.get());
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.LAUNCH_FAILED, result.get());
+        assertNull(supervisor.getState("worker_test"));
+        assertEquals(1, supervisor.getScheduledRestartCount());
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
     void launchesRealStandaloneWorkerAndCompletesHandshakeAndShutdown() throws Exception {
         assertTimeoutPreemptively(Duration.ofSeconds(12), () -> {
             var supervisor = new VectorExtensionWorkerSupervisor(
