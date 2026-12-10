@@ -80,6 +80,32 @@ class VectorExtensionStoreTest {
     }
 
     @Test
+    void orphanedPermissionGrantsAreNotRestoredWhenAnExtensionIdIsRegisteredAgain() throws Exception {
+        assertTrue(VectorPermissionStore.registerExtension("reused_extension", java.util.Set.of("hud_notify")));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("reused_extension", true));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("reused_extension", "hud_notify", true));
+
+        // Simulate a lost/corrupt registry while the canonical permission record remains.
+        Path registry = gameDirectory.resolve("vector-data/registry/extensions.json");
+        Files.writeString(registry, "{ broken registry");
+
+        VectorExtensionStore.initialize(gameDirectory);
+        assertFalse(VectorExtensionStore.isRegistered("reused_extension"));
+        // Orphaned permissions cannot activate without a registered extension.
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("reused_extension", "hud_notify"));
+
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "reused_extension", "Replacement extension", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+
+        assertFalse(VectorPermissionStore.isExtensionEnabled("reused_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("reused_extension", "hud_notify"));
+        assertTrue(VectorExtensionStore.approveExtension("reused_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("reused_extension", "hud_notify"));
+    }
+
+    @Test
     void pendingAndApprovedRegistryStateSurvivesStoreReinitialization() {
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "sample_extension", "Sample extension", "1.0.0", Map.of("hud_notify", "May show notifications.")
