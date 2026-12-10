@@ -375,4 +375,33 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void approvalRejectsManifestVersionMismatchWithoutEnablingExtension() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "approval_check", "Approval check", "1.0.0", Map.of("hud_notify", "Notifications.")
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("approval_check").resolve("manifest.json");
+        String original = Files.readString(manifest);
+        Files.writeString(manifest, original.replace("\\"version\\": \\"1.0.0\\"",
+                "\\"version\\": \\"9.9.9\\""));
+
+        assertFalse(VectorExtensionStore.approveExtension("approval_check"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("approval_check"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("approval_check"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("approval_check", "hud_notify"));
+    }
+
+    @Test
+    void approvalRejectsPermissionManifestMismatch() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "permission_check", "Permission check", "1.0.0", Map.of("hud_notify", "Notifications.")
+        ));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("permission_check", "hud_notify", true));
+        assertFalse(VectorExtensionStore.approveExtension("permission_check"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("permission_check"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("permission_check"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("permission_check", "hud_notify"));
+    }
+
+
 }
