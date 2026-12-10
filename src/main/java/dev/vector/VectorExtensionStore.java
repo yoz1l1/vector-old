@@ -383,6 +383,119 @@ public final class VectorExtensionStore {
         }
     }
 
+    /**
+     * Restores a previously uninstalled extension as a pending approval.
+     * Its old grants are deliberately not restored: every capability starts OFF.
+     * The backup directory is accepted by name only, never as an arbitrary path.
+     */
+    public static synchronized boolean restoreBackup(String backupName) {
+        if (registry == null || backupName == null
+                || !backupName.matches("[a-z0-9._-]{1,96}")) return false;
+        Path backupRoot = root.resolve("backups").resolve("extensions").normalize();
+        Path source = backupRoot.resolve(backupName).normalize();
+        if (!source.startsWith(backupRoot) || isRegisteredFromBackup(source)) return false;
+
+        Path target = null;
+        String id = null;
+        boolean moved = false;
+        boolean permissionsCreated = false;
+        JsonObject previousRegistry = registry.deepCopy();
+        try {
+            if (!Files.isDirectory(source) || !Files.isRegularFile(source.resolve("manifest.json"))) return false;
+            Path realBackupRoot = backupRoot.toRealPath();
+            Path realSource = source.toRealPath();
+            if (!realSource.startsWith(realBackupRoot) || realSource.equals(realBackupRoot)) {
+                throw new IOException("Резервная копия находится вне каталога backups/extensions.");
+            }
+            JsonObject manifest = GSON.fromJson(
+                    Files.readString(realSource.resolve("manifest.json"), StandardCharsets.UTF_8), JsonObject.class);
+            if (manifest == null || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
+                    || !manifest.getAsJsonPrimitive("id").isString()) {
+                throw new IOException("В резервной копии отсутствует корректный ID.");
+            }
+            id = manifest.get("id").getAsString();
+            if (!validId(id) || !isSupportedManifest(manifest, id)
+                    || !manifest.has("displayName") || !manifest.get("displayName").isJsonPrimitive()
+                    || !manifest.getAsJsonPrimitive("displayName").isString()
+                    || !manifest.has("version") || !manifest.get("version").isJsonPrimitive()
+                    || !manifest.getAsJsonPrimitive("version").isString()
+                    || manifest.get("displayName").getAsString().isBlank()
+                    || manifest.get("version").getAsString().isBlank()) {
+                throw new IOException("Manifest резервной копии несовместим или повреждён.");
+            }
+            if (isRegistered(id)) throw new IOException("Расширение с таким ID уже зарегистрировано.");
+            target = getExtensionDirectory(id);
+            if (Files.exists(target)) throw new IOException("Каталог расширения уже существует; файлы не перезаписаны.");
+
+            Map<String, String> descriptions = new java.util.LinkedHashMap<>();
+            for (var element : manifest.getAsJsonArray("permissions")) {
+                JsonObject permission = element.getAsJsonObject();
+                String permissionId = permission.get("id").getAsString();
+                String description = "";
+                if (permission.has("description")) {
+                    if (!permission.get("description").isJsonPrimitive()
+                            || !permission.getAsJsonPrimitive("description").isString()) {
+                        throw new IOException("Некорректное описание разрешения " + permissionId);
+                    }
+                    description = permission.get("description").getAsString();
+                }
+                descriptions.put(permissionId, description);
+            }
+
+            try {
+                Files.move(realSource, target, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(realSource, target);
+            }
+            moved = true;
+
+            manifest.addProperty("status", "pending_approval");
+            manifest.addProperty("restoredAt", System.currentTimeMillis());
+            writeAtomic(target.resolve("manifest.json"), GSON.toJson(manifest));
+
+            if (!VectorPermissionStore.registerNewExtension(id, descriptions.keySet())) {
+                throw new IOException("Не удалось создать разрешения после восстановления.");
+            }
+            permissionsCreated = true;
+
+            JsonObject entry = new JsonObject();
+            entry.addProperty("version", manifest.get("version").getAsString());
+            entry.addProperty("status", "pending_approval");
+            entry.addProperty("manifest", "extensions/" + id + "/manifest.json");
+            entry.addProperty("updatedAt", System.currentTimeMillis());
+            registry.getAsJsonObject("extensions").add(id, entry);
+            if (!saveRegistry()) throw new IOException("Не удалось сохранить реестр восстановленного расширения.");
+
+            VectorAutomationRuntime.invalidate(id);
+            VectorExtensionManager.log(id, "Восстановлено из резервной копии " + backupName
+                    + "; требуется повторное одобрение, все разрешения выключены.");
+            return true;
+        } catch (Exception exception) {
+            registry = previousRegistry;
+            if (permissionsCreated && id != null
+                    && !VectorPermissionStore.removeDisabledExtension(id)) {
+                System.err.println("[VECTOR] Не удалось удалить разрешения после неудачного восстановления " + id);
+            }
+            if (moved && target != null) {
+                try {
+                    Files.move(target, source, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception rollbackError) {
+                    System.err.println("[VECTOR] Не удалось вернуть резервную копию " + backupName
+                            + ": " + rollbackError.getMessage());
+                }
+            }
+            String detail = exception.getMessage() == null
+                    ? exception.getClass().getSimpleName() : exception.getMessage();
+            VectorExtensionManager.log(id == null ? "restore" : id, "ОШИБКА восстановления: " + detail);
+            System.err.println("[VECTOR] Не удалось восстановить расширение: " + detail);
+            return false;
+        }
+    }
+
+    private static boolean isRegisteredFromBackup(Path ignored) {
+        return false;
+    }
+
     /** Status updates are metadata only; they do not execute or hot-load code. */
     public static synchronized boolean setStatus(String id, String status) {
         if (!validId(id) || status == null || registry == null || !Set.of(
