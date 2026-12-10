@@ -1,0 +1,158 @@
+package dev.vector;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Validates and stores a deliberately small declarative automation format.
+ * No generated source code, reflection, scripts, commands, or class loading.
+ */
+public final class VectorAutomationModuleStore {
+    private static final int MAX_SPEC_BYTES = 8192;
+
+    private VectorAutomationModuleStore() {}
+
+    public static synchronized String createPendingModule(String modelResponse) throws IOException {
+        JsonObject model = parseObject(modelResponse);
+        String displayName = requiredString(model, "displayName", 48);
+        JsonObject trigger = requiredObject(model, "trigger");
+        JsonObject action = requiredObject(model, "action");
+
+        String triggerType = requiredString(trigger, "type", 32);
+        if (!"hunger_below".equals(triggerType) && !"health_below".equals(triggerType)) {
+            throw new IOException("Пока поддерживаются только события hunger_below и health_below.");
+        }
+        int threshold = requiredInt(trigger, "threshold");
+        if (threshold < 1 || threshold > 19) throw new IOException("Порог события должен быть от 1 до 19.");
+        int cooldown = trigger.has("cooldownSeconds") && trigger.get("cooldownSeconds").isJsonPrimitive()
+                ? trigger.get("cooldownSeconds").getAsInt() : 120;
+        if (cooldown < 30 || cooldown > 3600) throw new IOException("Пауза уведомлений должна быть от 30 до 3600 секунд.");
+
+        String actionType = requiredString(action, "type", 24);
+        if (!"notify".equals(actionType)) throw new IOException("Пока поддерживается только действие notify.");
+        String message = sanitizeMessage(requiredString(action, "message", 120));
+        if (message.isBlank()) throw new IOException("Текст уведомления пуст.");
+
+        String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        JsonObject spec = new JsonObject();
+        spec.addProperty("schemaVersion", 1);
+        spec.addProperty("id", id);
+        spec.addProperty("trigger", triggerType);
+        spec.addProperty("threshold", threshold);
+        spec.addProperty("cooldownSeconds", cooldown);
+        spec.addProperty("action", "notify");
+        spec.addProperty("message", message);
+
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
+        Files.createDirectories(extensionDirectory);
+        Path specFile = extensionDirectory.resolve("automation.json");
+        writeAtomic(specFile, spec.toString());
+
+        Map<String, String> permissions = new LinkedHashMap<>();
+        permissions.put("hud_notify", "Разрешает показывать игровые уведомления от этого расширения.");
+        if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
+            Files.deleteIfExists(specFile);
+            throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
+        }
+        return id;
+    }
+
+    public static synchronized Rule loadRule(String id) throws IOException {
+        if (!VectorExtensionStore.isRegistered(id)) throw new IOException("Расширение не зарегистрировано.");
+        Path file = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json").normalize();
+        if (!file.startsWith(VectorExtensionStore.getExtensionsDirectory()) || !Files.isRegularFile(file)) {
+            throw new IOException("Файл автоматизации отсутствует.");
+        }
+        Path realFile = file.toRealPath();
+        Path realRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+        if (!realFile.startsWith(realRoot) || Files.size(realFile) > MAX_SPEC_BYTES) {
+            throw new IOException("Недопустимый путь или размер файла автоматизации.");
+        }
+        JsonObject spec = JsonParser.parseString(Files.readString(realFile, StandardCharsets.UTF_8)).getAsJsonObject();
+        if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
+        String trigger = requiredString(spec, "trigger", 32);
+        String action = requiredString(spec, "action", 24);
+        if ((!trigger.equals("hunger_below") && !trigger.equals("health_below")) || !action.equals("notify")) {
+            throw new IOException("Файл содержит неподдерживаемый тип события или действия.");
+        }
+        int threshold = requiredInt(spec, "threshold");
+        int cooldown = requiredInt(spec, "cooldownSeconds");
+        if (threshold < 1 || threshold > 19 || cooldown < 30 || cooldown > 3600) {
+            throw new IOException("Параметры автоматизации вне допустимого диапазона.");
+        }
+        String message = sanitizeMessage(requiredString(spec, "message", 120));
+        if (message.isBlank()) throw new IOException("Пустое сообщение автоматизации.");
+        return new Rule(trigger, threshold, cooldown, message);
+    }
+
+    private static JsonObject parseObject(String response) throws IOException {
+        if (response == null || response.isBlank()) throw new IOException("ИИ вернул пустой ответ.");
+        int start = response.indexOf('{');
+        int end = response.lastIndexOf('}');
+        if (start < 0 || end <= start) throw new IOException("ИИ не вернул JSON-объект.");
+        try {
+            return JsonParser.parseString(response.substring(start, end + 1)).getAsJsonObject();
+        } catch (RuntimeException exception) {
+            throw new IOException("Некорректный JSON: " + exception.getMessage(), exception);
+        }
+    }
+
+    private static JsonObject requiredObject(JsonObject source, String key) throws IOException {
+        if (!source.has(key) || !source.get(key).isJsonObject()) throw new IOException("Отсутствует объект " + key + ".");
+        return source.getAsJsonObject(key);
+    }
+
+    private static String requiredString(JsonObject source, String key, int maxLength) throws IOException {
+        if (!source.has(key) || !source.get(key).isJsonPrimitive()) throw new IOException("Отсутствует строковое поле " + key + ".");
+        String value = source.get(key).getAsString().trim();
+        if (value.isBlank() || value.length() > maxLength) throw new IOException("Недопустимое значение поля " + key + ".");
+        return value;
+    }
+
+    private static int requiredInt(JsonObject source, String key) throws IOException {
+        try {
+            if (!source.has(key) || !source.get(key).isJsonPrimitive()) throw new NumberFormatException();
+            return source.get(key).getAsInt();
+        } catch (RuntimeException exception) {
+            throw new IOException("Поле " + key + " должно быть целым числом.");
+        }
+    }
+
+    private static String sanitizeMessage(String value) {
+        return value.replaceAll("[\\p{Cntrl}§]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static void writeAtomic(Path destination, String content) throws IOException {
+        Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
+        Files.writeString(temporary, content, StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException exception) {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public static final class Rule {
+        public final String trigger;
+        public final int threshold;
+        public final int cooldownSeconds;
+        public final String message;
+
+        private Rule(String trigger, int threshold, int cooldownSeconds, String message) {
+            this.trigger = trigger;
+            this.threshold = threshold;
+            this.cooldownSeconds = cooldownSeconds;
+            this.message = message;
+        }
+    }
+}
