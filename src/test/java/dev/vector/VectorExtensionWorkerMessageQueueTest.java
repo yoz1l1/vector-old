@@ -52,6 +52,16 @@ class VectorExtensionWorkerMessageQueueTest {
     }
 
     @Test
+    void rejectsOutOfOrderEnqueueTimestamps() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(message(null, "newer"), 20L));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.EXPIRED_OR_INVALID,
+                queue.offer(message(null, "older"), 19L));
+        assertEquals("newer", queue.poll(21L).payload.get("text").getAsString());
+    }
+
+    @Test
     void closeClearsQueueAndRejectsFutureMessages() {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
