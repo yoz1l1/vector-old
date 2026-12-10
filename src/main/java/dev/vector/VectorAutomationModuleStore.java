@@ -30,7 +30,7 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Запрос не поддерживается текущим конструктором: "
                     + sanitizeMessage(model.get("reason").getAsString()));
         }
-        requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
+        if (model.has("permissions")) requireKeys(model, Set.of("displayName", "trigger", "action", "permissions"), "корневого объекта");\n        else requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
         JsonObject trigger = requiredObject(model, "trigger");
@@ -77,21 +77,37 @@ public final class VectorAutomationModuleStore {
         spec.addProperty("message", message);
 
         Map<String, String> permissions = new LinkedHashMap<>();
-        permissions.put(actionDescriptor.requiredPermission(), switch (actionType) {
-            case "notify" -> "Разрешает показывать HUD-уведомления от этого расширения.";
-            case "chat_send" -> "Разрешает отправлять обычные сообщения в игровой чат; slash-команды запрещены.";
-            default -> "Разрешает действие " + actionType + ".";
-        });
-        // Read-only streams are declared on every generated module so they are
-        // visible and individually controllable in VECTOR → Доступ.
-        permissions.put("player_status_read",
-                "Разрешает читать здоровье, голод и минимальную сводку прочности экипировки.");
-        permissions.put("world_info_read",
-                "Разрешает читать время суток, измерение и погоду мира после явной подписки.");
-        permissions.put("inventory_read",
-                "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара после явной подписки.");
-        permissions.put("player_position_read",
-                "Разрешает читать целочисленные координаты блока игрока X/Y/Z после явной подписки.");
+        if (model.has("permissions")) {
+            if (!model.get("permissions").isJsonArray()) {
+                throw new IOException("Поле permissions должно быть массивом ID разрешений.");
+            }
+            var declared = model.getAsJsonArray("permissions");
+            if (declared.size() > VectorExtensionSdk.getPermissionCatalog().size()) {
+                throw new IOException("Слишком много разрешений в модуле.");
+            }
+            for (var permissionElement : declared) {
+                if (!permissionElement.isJsonPrimitive()
+                        || !permissionElement.getAsJsonPrimitive().isString()) {
+                    throw new IOException("Каждое разрешение должно быть строковым ID из каталога SDK.");
+                }
+                String permissionId = permissionElement.getAsString();
+                String description = VectorExtensionSdk.getPermissionCatalog().get(permissionId);
+                if (description == null) {
+                    throw new IOException("Неизвестное разрешение SDK: " + permissionId + ".");
+                }
+                if (permissions.putIfAbsent(permissionId, description) != null) {
+                    throw new IOException("Повторяющееся разрешение SDK: " + permissionId + ".");
+                }
+            }
+        } else {
+            // Backward compatibility for existing model responses.
+            permissions.put(actionDescriptor.requiredPermission(),
+                    VectorExtensionSdk.getPermissionCatalog().get(actionDescriptor.requiredPermission()));
+        }
+        if (!permissions.containsKey(actionDescriptor.requiredPermission())) {
+            throw new IOException("Для выбранного действия обязательно разрешение "
+                    + actionDescriptor.requiredPermission() + ".");
+        }
         if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
             throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
         }
