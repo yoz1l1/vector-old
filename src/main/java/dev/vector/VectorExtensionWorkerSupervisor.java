@@ -222,7 +222,7 @@ public final class VectorExtensionWorkerSupervisor {
                 entry.authorizationRevoked = true;
                 scheduledRestarts.remove(id);
                 VectorExtensionManager.log(id,
-                        "Worker остановливается: расширение отключено, не установлено или проверка целостности не пройдена.");
+                        "Worker останавливается: расширение отключено, не установлено или проверка целостности не пройдена.");
                 if (entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
                     if (!stop(id, nowNanos) && entry.session.getState() == VectorExtensionWorkerSession.State.FAILED) {
                         try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
