@@ -2,6 +2,7 @@ package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
+import net.minecraft.item.ItemStack;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,9 +59,15 @@ public final class VectorAutomationRuntime {
                 }
             }
 
-            boolean triggered = "hunger_below".equals(rule.trigger)
-                    ? client.player.getHungerManager().getFoodLevel() < rule.threshold
-                    : "health_below".equals(rule.trigger) && client.player.getHealth() < rule.threshold;
+            boolean triggered;
+            if ("hunger_below".equals(rule.trigger)) {
+                triggered = client.player.getHungerManager().getFoodLevel() < rule.threshold;
+            } else if ("health_below".equals(rule.trigger)) {
+                triggered = client.player.getHealth() < rule.threshold;
+            } else {
+                triggered = "durability_below".equals(rule.trigger)
+                        && hasEquippedItemBelowDurability(client, rule.threshold);
+            }
             if (!triggered) continue;
 
             long now = System.currentTimeMillis();
@@ -72,4 +79,22 @@ public final class VectorAutomationRuntime {
             VectorExtensionManager.log(id, "Уведомление отправлено.");
         }
     }
+    private static boolean hasEquippedItemBelowDurability(MinecraftClient client, int thresholdPercent) {
+        if (client.player == null) return false;
+        if (isBelowDurability(client.player.getMainHandStack(), thresholdPercent)
+                || isBelowDurability(client.player.getOffHandStack(), thresholdPercent)) return true;
+        for (ItemStack armorPiece : client.player.getArmorItems()) {
+            if (isBelowDurability(armorPiece, thresholdPercent)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isBelowDurability(ItemStack stack, int thresholdPercent) {
+        if (stack == null || stack.isEmpty() || !stack.isDamageable()) return false;
+        int maximum = stack.getMaxDamage();
+        if (maximum <= 0) return false;
+        int remainingPercent = (maximum - stack.getDamage()) * 100 / maximum;
+        return remainingPercent < thresholdPercent;
+    }
+
 }
