@@ -44,9 +44,7 @@ class VectorAutomationModuleStoreTest {
         assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
         assertFalse(VectorPermissionStore.isExtensionEnabled(id));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
-        assertEquals(java.util.Set.of("hud_notify", "player_status_read", "world_info_read",
-                        "inventory_read", "player_position_read"),
-                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertEquals(java.util.Set.of("hud_notify"), VectorPermissionStore.getExtensionPermissions(id).keySet());
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
@@ -58,6 +56,52 @@ class VectorAutomationModuleStoreTest {
         assertEquals(20, rule.threshold);
         assertEquals(60, rule.cooldownSeconds);
         assertEquals("Equipment durability is low", rule.message);
+    }
+
+    @Test
+    void modelCanDeclareOnlyCatalogPermissionsAndTheyAppearAsSeparateToggles() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Player and world reader",
+                  "permissions": ["hud_notify", "player_status_read", "world_info_read", "inventory_read"],
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "action": {
+                    "type": "notify",
+                    "message": "Status changed"
+                  }
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("hud_notify", "player_status_read", "world_info_read", "inventory_read"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertTrue(VectorPermissionStore.getExtensionPermissions(id).values().stream().noneMatch(Boolean::booleanValue));
+    }
+
+    @Test
+    void modelCannotInventPermissionIdsOrOmitActionPermission() {
+        String unknown = """
+                {
+                  "displayName": "Unknown permission",
+                  "permissions": ["hud_notify", "execute_arbitrary_java"],
+                  "trigger": {"type":"hunger_below","threshold":10,"cooldownSeconds":60},
+                  "action": {"type":"notify","message":"Hello"}
+                }
+                """;
+        String missingRequired = """
+                {
+                  "displayName": "Missing action permission",
+                  "permissions": ["player_status_read"],
+                  "trigger": {"type":"hunger_below","threshold":10,"cooldownSeconds":60},
+                  "action": {"type":"notify","message":"Hello"}
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unknown));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(missingRequired));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
     @Test
