@@ -288,6 +288,24 @@ public final class VectorExtensionStore {
         }
     }
 
+    public static synchronized boolean verifyPackageIntegrity(String id) {
+        if (!isRegistered(id)) return false;
+        try {
+            Path directory = getExtensionDirectory(id);
+            Path realRoot = extensionsDirectory.toRealPath();
+            Path realDirectory = directory.toRealPath();
+            if (!realDirectory.startsWith(realRoot) || !realDirectory.equals(directory.toAbsolutePath().normalize())) {
+                return false;
+            }
+            Path manifestPath = realDirectory.resolve("manifest.json");
+            JsonObject manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
+            return isSupportedManifest(manifest, id) && hasValidPackageIntegrity(id, manifest, realDirectory);
+        } catch (Exception exception) {
+            VectorExtensionManager.log(id, "Проверка целостности пакета не пройдена: " + exception.getMessage());
+            return false;
+        }
+    }
+
     private static boolean hasValidPackageIntegrity(String id, JsonObject manifest, Path realDirectory) {
         try {
             if (!manifest.has("files")) return true; // Legacy metadata-only package.
