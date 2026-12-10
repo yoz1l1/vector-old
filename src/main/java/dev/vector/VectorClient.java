@@ -48,6 +48,7 @@ public final class VectorClient implements ClientModInitializer {
         Path gameDirectory = FabricLoader.getInstance().getGameDir();
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionManager.initialize(gameDirectory);
         VectorMemoryStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
@@ -99,6 +100,7 @@ public final class VectorClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
+            VectorExtensionManager.tick(client);
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
                 else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
@@ -117,7 +119,13 @@ public final class VectorClient implements ClientModInitializer {
             pushToTalkWasPressed = pressed;
         });
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { voiceInput.close(); if (promptVoiceInput != null) promptVoiceInput.close(); VoiceOutput.stop(); LocalQwenRuntime.shutdown(); });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            VectorExtensionManager.shutdown();
+            voiceInput.close();
+            if (promptVoiceInput != null) promptVoiceInput.close();
+            VoiceOutput.stop();
+            LocalQwenRuntime.shutdown();
+        });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             VectorHud.render(drawContext);
