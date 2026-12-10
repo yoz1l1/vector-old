@@ -19,4 +19,7 @@ public interface VectorExtension {
 
     /** Called on the Minecraft client tick thread while the extension is active. */
     default void onClientTick(VectorExtensionContext context) throws Exception {}
+
+    /** Called only after explicit subscription and the player_status_read grant. */
+    default void onPlayerSnapshot(VectorExtensionContext context, VectorExtensionSnapshot snapshot) throws Exception {}
 }
