@@ -62,19 +62,36 @@ public final class VectorExtensionLogScreen extends Screen {
                 if (y > top + 300) break;
             }
         }
-        context.drawText(textRenderer, Text.literal("R · ОБНОВИТЬ"), left + 14, top + 312, 0xFF8BE0FF, false);
+        int refreshX = left + 14;
+        int refreshY = top + 306;
+        context.fill(refreshX, refreshY, refreshX + 112, refreshY + 22, 0xFF23465A);
+        context.drawBorder(refreshX, refreshY, 112, 22, 0xFF5595B5);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("ОБНОВИТЬ"),
+                refreshX + 56, refreshY + 7, 0xFFFFFFFF);
         context.drawText(textRenderer, Text.literal("ESC · НАЗАД"), left + panelWidth - 105, top + 312, 0xFF8BE0FF, false);
         super.render(context, mouseX, mouseY, delta);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            int left = Math.max(12, (width - 620) / 2);
+            int top = Math.max(12, (height - 330) / 2);
+            int refreshX = left + 14;
+            int refreshY = top + 306;
+            if (mouseX >= refreshX && mouseX <= refreshX + 112
+                    && mouseY >= refreshY && mouseY <= refreshY + 22) {
+                reload();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 256) {
             if (client != null) client.setScreen(parent);
-            return true;
-        }
-        if (keyCode == 82) {
-            reload();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
