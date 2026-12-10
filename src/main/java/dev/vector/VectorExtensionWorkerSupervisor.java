@@ -271,6 +271,7 @@ public final class VectorExtensionWorkerSupervisor {
         if (!VectorExtensionStore.verifyPackageIntegrity(extensionId)) return false;
         JsonObject payload = new JsonObject();
         payload.addProperty("event", "inventory_snapshot");
+        payload.addProperty("selectedSlot", snapshot.selectedSlot());
         com.google.gson.JsonArray slots = new com.google.gson.JsonArray();
         for (VectorInventorySnapshot.Slot slot : snapshot.slots()) {
             JsonObject item = new JsonObject();
