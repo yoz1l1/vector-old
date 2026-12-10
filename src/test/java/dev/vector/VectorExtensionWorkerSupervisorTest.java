@@ -244,6 +244,31 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void stopsWorkerWhenApprovedPackageIntegrityChanges() throws Exception {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertTrue(supervisor.acceptHandshake("worker_test",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, System.nanoTime()));
+
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory("worker_test");
+        Path manifestPath = extensionDirectory.resolve("manifest.json");
+        JsonObject manifest = com.google.gson.JsonParser.parseString(
+                java.nio.file.Files.readString(manifestPath)).getAsJsonObject();
+        JsonObject files = new JsonObject();
+        files.addProperty("automation.json", "0".repeat(64));
+        manifest.add("files", files);
+        java.nio.file.Files.writeString(manifestPath, manifest.toString());
+
+        supervisor.tick(System.nanoTime());
+        assertEquals(VectorExtensionWorkerSession.State.STOPPING, supervisor.getState("worker_test"));
+        assertTrue(process.alive, "Integrity failure should request graceful shutdown before force termination.");
+        assertEquals(0, supervisor.getScheduledRestartCount());
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
     void supervisorDispatchesQueuedRequestsAndRechecksPermissionAtExecution() {
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("worker_test", "hud_notify", true));
         FakeProcess process = new FakeProcess();
