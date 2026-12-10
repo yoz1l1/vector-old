@@ -39,20 +39,28 @@ public final class VectorAutomationModuleStore {
         requireKeys(action, Set.of("type", "message"), "action");
 
         String triggerType = requiredString(trigger, "type", 32);
-        if (!Set.of("hunger_below", "health_below", "durability_below").contains(triggerType)) {
-            throw new IOException("Поддерживаются hunger_below, health_below и durability_below.");
+        VectorExtensionSdk.TriggerDescriptor triggerDescriptor = VectorExtensionSdk.getTrigger(triggerType);
+        if (triggerDescriptor == null) {
+            throw new IOException("Неизвестное событие SDK: " + triggerType + ".");
         }
         int threshold = requiredInt(trigger, "threshold");
-        int maximumThreshold = "durability_below".equals(triggerType) ? 99 : 19;
-        if (threshold < 1 || threshold > maximumThreshold) {
-            throw new IOException("Порог события должен быть от 1 до " + maximumThreshold + ".");
+        if (threshold < triggerDescriptor.minimumThreshold()
+                || threshold > triggerDescriptor.maximumThreshold()) {
+            throw new IOException("Порог события должен быть от " + triggerDescriptor.minimumThreshold()
+                    + " до " + triggerDescriptor.maximumThreshold() + " " + triggerDescriptor.thresholdUnit() + ".");
         }
         int cooldown = requiredInt(trigger, "cooldownSeconds");
-        if (cooldown < 30 || cooldown > 3600) throw new IOException("Пауза уведомлений должна быть от 30 до 3600 секунд.");
+        if (cooldown < VectorExtensionSdk.MIN_COOLDOWN_SECONDS
+                || cooldown > VectorExtensionSdk.MAX_COOLDOWN_SECONDS) {
+            throw new IOException("Пауза уведомлений должна быть от "
+                    + VectorExtensionSdk.MIN_COOLDOWN_SECONDS + " до "
+                    + VectorExtensionSdk.MAX_COOLDOWN_SECONDS + " секунд.");
+        }
 
         String actionType = requiredString(action, "type", 24);
-        if (!"notify".equals(actionType)) throw new IOException("Пока поддерживается только действие notify.");
-        String message = sanitizeMessage(requiredString(action, "message", 120));
+        VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(actionType);
+        if (actionDescriptor == null) throw new IOException("Неизвестное действие SDK: " + actionType + ".");
+        String message = sanitizeMessage(requiredString(action, "message", actionDescriptor.maximumTextLength()));
         if (message.isBlank()) throw new IOException("Текст уведомления пуст.");
 
         String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -118,17 +126,20 @@ public final class VectorAutomationModuleStore {
         if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
         String trigger = requiredString(spec, "trigger", 32);
         String action = requiredString(spec, "action", 24);
-        if (!Set.of("hunger_below", "health_below", "durability_below").contains(trigger)
-                || !action.equals("notify")) {
-            throw new IOException("Файл содержит неподдерживаемый тип события или действия.");
+        VectorExtensionSdk.TriggerDescriptor triggerDescriptor = VectorExtensionSdk.getTrigger(trigger);
+        VectorExtensionSdk.ActionDescriptor actionDescriptor = VectorExtensionSdk.getAction(action);
+        if (triggerDescriptor == null || actionDescriptor == null) {
+            throw new IOException("Файл содержит неподдерживаемое событие или действие SDK.");
         }
         int threshold = requiredInt(spec, "threshold");
-        int maximumThreshold = "durability_below".equals(trigger) ? 99 : 19;
         int cooldown = requiredInt(spec, "cooldownSeconds");
-        if (threshold < 1 || threshold > maximumThreshold || cooldown < 30 || cooldown > 3600) {
-            throw new IOException("Параметры автоматизации вне допустимого диапазона.");
+        if (threshold < triggerDescriptor.minimumThreshold()
+                || threshold > triggerDescriptor.maximumThreshold()
+                || cooldown < VectorExtensionSdk.MIN_COOLDOWN_SECONDS
+                || cooldown > VectorExtensionSdk.MAX_COOLDOWN_SECONDS) {
+            throw new IOException("Параметры автоматизации вне допустимого диапазона SDK.");
         }
-        String message = sanitizeMessage(requiredString(spec, "message", 120));
+        String message = sanitizeMessage(requiredString(spec, "message", actionDescriptor.maximumTextLength()));
         if (message.isBlank()) throw new IOException("Пустое сообщение автоматизации.");
         return new Rule(trigger, threshold, cooldown, message);
     }
