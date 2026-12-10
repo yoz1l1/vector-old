@@ -44,7 +44,6 @@ public final class VectorExtensionContext {
     /** Stop receiving player snapshots. */
     public void unsubscribeFromPlayerSnapshots() {
         playerSnapshotSubscribed = false;
-        inventorySnapshotSubscribed = false;
     }
 
     /** Subscribe to bounded inventory snapshots; requires inventory_read. */
@@ -67,6 +66,7 @@ public final class VectorExtensionContext {
 
     void clearSubscriptions() {
         playerSnapshotSubscribed = false;
+        inventorySnapshotSubscribed = false;
     }
 
     /** Persistent, extension-specific data directory, kept outside the mod JAR. */
