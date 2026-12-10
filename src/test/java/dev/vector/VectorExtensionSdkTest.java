@@ -16,7 +16,7 @@ class VectorExtensionSdkTest {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
         assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below"),
                 VectorExtensionSdk.getTriggerIds());
-        assertEquals(java.util.Set.of("notify"), VectorExtensionSdk.getActionIds());
+        assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
     }
 
     @Test
@@ -33,6 +33,11 @@ class VectorExtensionSdkTest {
         assertNotNull(notify);
         assertEquals(120, notify.maximumTextLength());
         assertEquals("hud_notify", notify.requiredPermission());
+
+        var chatSend = VectorExtensionSdk.getAction("chat_send");
+        assertNotNull(chatSend);
+        assertEquals(VectorExtensionSdk.MAX_CHAT_MESSAGE_LENGTH, chatSend.maximumTextLength());
+        assertEquals("chat_send", chatSend.requiredPermission());
         assertNull(VectorExtensionSdk.getAction("run_command"));
     }
 
@@ -44,6 +49,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("health_below"));
         assertTrue(contract.contains("durability_below"));
         assertTrue(contract.contains("notify"));
+        assertTrue(contract.contains("chat_send"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
         assertTrue(contract.contains("foodLevel"));
