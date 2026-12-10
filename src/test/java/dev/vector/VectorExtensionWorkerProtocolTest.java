@@ -9,6 +9,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VectorExtensionWorkerProtocolTest {
     @Test
+    void handshakeVersionMustBeAnExactIntegerAndOnlyExpectedField() throws Exception {
+        JsonObject valid = new JsonObject();
+        valid.addProperty("protocolVersion", VectorExtensionWorkerProtocol.PROTOCOL_VERSION);
+        assertEquals(VectorExtensionWorkerProtocol.PROTOCOL_VERSION,
+                VectorExtensionWorkerProtocol.readHandshakeVersion(valid));
+
+        JsonObject fractional = new JsonObject();
+        fractional.addProperty("protocolVersion", 1.5);
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.readHandshakeVersion(fractional));
+
+        JsonObject extra = new JsonObject();
+        extra.addProperty("protocolVersion", 1);
+        extra.addProperty("capability", "hud_notify");
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.readHandshakeVersion(extra));
+
+        JsonObject string = new JsonObject();
+        string.addProperty("protocolVersion", "1");
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.readHandshakeVersion(string));
+    }
+
+    @Test
     void roundTripsCapabilityRequestWithStableExtensionIdentity() throws Exception {
         JsonObject payload = new JsonObject();
         payload.addProperty("capability", "hud_notify");
