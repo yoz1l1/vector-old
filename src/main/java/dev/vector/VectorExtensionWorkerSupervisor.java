@@ -407,6 +407,7 @@ public final class VectorExtensionWorkerSupervisor {
     }
 
     private void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
+        boolean firstFailure = !entry.failureRecorded;
         entry.session.fail(reason);
         entry.failureRecorded = true;
         try {
@@ -416,9 +417,9 @@ public final class VectorExtensionWorkerSupervisor {
         }
         entry.incoming.close();
         entry.outgoing.close();
-        if (!closed) recordFailure(id, nowNanos);
+        if (firstFailure && !closed) recordFailure(id, nowNanos);
         VectorExtensionManager.log(id, "Worker остановлен: " + (reason == null ? "ошибка" : reason));
-        if (!closed) notifyPlayer("§cWorker расширения " + id + " остановлен: "
+        if (firstFailure && !closed) notifyPlayer("§cWorker расширения " + id + " остановлен: "
                 + (reason == null ? "ошибка IPC" : reason));
     }
 
