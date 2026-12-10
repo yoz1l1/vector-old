@@ -189,14 +189,32 @@ public final class VoiceOutput {
                         spoken.append(chunk.phrase()).append(" ");
                     }
                     if (generation == GENERATION.get()) {
-                        if (!synthesisFailed) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
-                        if (completed) net.minecraft.client.MinecraftClient.getInstance()
+                        if (!synthesisFailed) {
+                            lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                        } else {
+                            lastError = "Piper не смог синтезировать речь; показываю текстовый ответ.";
+                            String fallback;
+                            synchronized (StreamingSession.this) { fallback = previous; }
+                            net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+                                VectorHud.setStreamingResponse(fallback);
+                                VectorHud.markSpeechFinished();
+                            });
+                        }
+                        if (completed && !synthesisFailed) net.minecraft.client.MinecraftClient.getInstance()
                                 .execute(VectorHud::markSpeechFinished);
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
-                    if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
+                    if (generation == GENERATION.get()) {
+                        lastError = "Piper: " + safeMessage(e);
+                        String fallback;
+                        synchronized (StreamingSession.this) { fallback = previous; }
+                        net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+                            VectorHud.setStreamingResponse(fallback);
+                            VectorHud.markSpeechFinished();
+                        });
+                    }
                 } finally {
                     if (activeStreamWorker == Thread.currentThread()) activeStreamWorker = null;
                 }
