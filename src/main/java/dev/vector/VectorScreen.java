@@ -808,11 +808,15 @@ public final class VectorScreen extends Screen {
             int listStart = extensionListPage * 2;
             if (listPageCount > 1 && inside(mx, my, x + 390, sectionY + 16, x + 424, sectionY + 38)) {
                 extensionListPage = Math.max(0, extensionListPage - 1);
+                selectedExtensionIndex = extensionListPage * 2;
+                extensionPermissionPage = 0;
                 playUiSound();
                 return true;
             }
             if (listPageCount > 1 && inside(mx, my, x + 430, sectionY + 16, x + 464, sectionY + 38)) {
                 extensionListPage = Math.min(listPageCount - 1, extensionListPage + 1);
+                selectedExtensionIndex = extensionListPage * 2;
+                extensionPermissionPage = 0;
                 playUiSound();
                 return true;
             }
