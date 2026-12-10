@@ -35,7 +35,7 @@ class VectorExtensionWorkerSupervisorTest {
             return new FakeProcess();
         });
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.NOT_APPROVED_OR_DISABLED,
-                supervisor.start("worker_test", 1L));
+                supervisor.start("worker_test"));
         assertEquals(0, launches.get());
     }
 
@@ -47,11 +47,11 @@ class VectorExtensionWorkerSupervisorTest {
             launches.incrementAndGet();
             return new FakeProcess();
         });
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.ALREADY_RUNNING, supervisor.start("worker_test", 2L));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.ALREADY_RUNNING, supervisor.start("worker_test"));
         assertEquals(1, launches.get());
         assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, supervisor.getState("worker_test"));
-        assertTrue(supervisor.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 3L));
+        assertTrue(supervisor.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, System.nanoTime()));
         assertEquals(VectorExtensionWorkerSession.State.READY, supervisor.getState("worker_test"));
     }
 
@@ -60,10 +60,11 @@ class VectorExtensionWorkerSupervisorTest {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         FakeProcess process = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
-        assertTrue(supervisor.acceptHandshake("worker_test", 1, 2L));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        long readyAt = System.nanoTime();
+        assertTrue(supervisor.acceptHandshake("worker_test", 1, readyAt));
         var queue = supervisor.getIncomingQueue("worker_test");
-        supervisor.tick(2L + VectorExtensionWorkerSession.DEFAULT_HEARTBEAT_TIMEOUT_NANOS + 1L);
+        supervisor.tick(readyAt + VectorExtensionWorkerSession.DEFAULT_HEARTBEAT_TIMEOUT_NANOS + 1L);
         assertTrue(process.forceDestroyed);
         assertEquals(VectorExtensionWorkerSession.State.FAILED, supervisor.getState("worker_test"));
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.CLOSED,
@@ -102,7 +103,7 @@ class VectorExtensionWorkerSupervisorTest {
             var supervisor = new VectorExtensionWorkerSupervisor(
                     new VectorExtensionWorkerProcessLauncher(gameDirectory));
             assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
-                    supervisor.start("worker_test", System.nanoTime()));
+                    supervisor.start("worker_test")));
 
             long handshakeDeadline = System.nanoTime() + 5_000_000_000L;
             while (supervisor.getState("worker_test") == VectorExtensionWorkerSession.State.HANDSHAKING
@@ -128,8 +129,8 @@ class VectorExtensionWorkerSupervisorTest {
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("worker_test", "hud_notify", true));
         FakeProcess process = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
-        assertTrue(supervisor.acceptHandshake("worker_test", 1, 2L));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertTrue(supervisor.acceptHandshake("worker_test", 1, System.nanoTime()));
 
         JsonObject payload = new JsonObject();
         payload.addProperty("capability", "hud_notify");
@@ -156,12 +157,13 @@ class VectorExtensionWorkerSupervisorTest {
         FakeProcess second = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id ->
                 launches.incrementAndGet() == 1 ? first : second);
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
         first.alive = false;
         first.exitCode = 9;
-        supervisor.tick(10L);
+        long failureAt = System.nanoTime();
+        supervisor.tick(failureAt);
         assertEquals(1, supervisor.getScheduledRestartCount());
-        supervisor.tick(10L + VectorExtensionWorkerRestartPolicy.INITIAL_BACKOFF_NANOS);
+        supervisor.tick(failureAt + VectorExtensionWorkerRestartPolicy.INITIAL_BACKOFF_NANOS);
         long restartDeadline = System.nanoTime() + 2_000_000_000L;
         while (launches.get() < 2 && System.nanoTime() < restartDeadline) Thread.sleep(10L);
         assertEquals(2, launches.get());
@@ -173,10 +175,11 @@ class VectorExtensionWorkerSupervisorTest {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         FakeProcess process = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
-        assertTrue(supervisor.stop("worker_test", 2L));
-        supervisor.tick(2L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
-        supervisor.tick(3L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        long stopAt = System.nanoTime();
+        assertTrue(supervisor.stop("worker_test", stopAt));
+        supervisor.tick(stopAt + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        supervisor.tick(stopAt + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS + 1L);
         assertEquals(0, supervisor.getScheduledRestartCount());
     }
 
@@ -185,14 +188,15 @@ class VectorExtensionWorkerSupervisorTest {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         FakeProcess process = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
-        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
-        assertTrue(supervisor.stop("worker_test", 2L));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        long stopAt = System.nanoTime();
+        assertTrue(supervisor.stop("worker_test", stopAt));
         assertFalse(process.forceDestroyed);
-        supervisor.tick(2L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        supervisor.tick(stopAt + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
         assertTrue(process.forceDestroyed);
         process.alive = false;
         process.exitCode = 0;
-        supervisor.tick(3L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        supervisor.tick(stopAt + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS + 1L);
         assertNull(supervisor.getState("worker_test"));
     }
 
