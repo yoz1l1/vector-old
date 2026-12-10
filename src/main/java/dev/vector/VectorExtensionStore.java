@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public final class VectorExtensionStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
-    private static final int EXTENSION_API_VERSION = 1;
+    private static final int EXTENSION_API_VERSION = VectorExtensionSdk.API_VERSION;
 
     private static Path root;
     private static Path extensionsDirectory;
