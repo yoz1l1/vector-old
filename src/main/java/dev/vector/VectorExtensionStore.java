@@ -206,6 +206,9 @@ public final class VectorExtensionStore {
                 permissions.add(item);
             }
             manifest.add("permissions", permissions);
+            if (installedManifest.has("files")) {
+                manifest.add("files", installedManifest.get("files").deepCopy());
+            }
 
             if (!VectorPermissionStore.updateExtensionPermissions(id, permissionDescriptions.keySet())) {
                 return false;
