@@ -382,8 +382,8 @@ class VectorExtensionStoreTest {
         ));
         Path manifest = VectorExtensionStore.getExtensionDirectory("approval_check").resolve("manifest.json");
         String original = Files.readString(manifest);
-        Files.writeString(manifest, original.replace("\\"version\\": \\"1.0.0\\"",
-                "\\"version\\": \\"9.9.9\\""));
+        Files.writeString(manifest, original.replace("\"version\": \"1.0.0\"",
+                "\"version\": \"9.9.9\""));
 
         assertFalse(VectorExtensionStore.approveExtension("approval_check"));
         assertEquals("pending_approval", VectorExtensionStore.getStatus("approval_check"));
