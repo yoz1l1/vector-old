@@ -218,9 +218,16 @@ public final class VectorExtensionWorkerSupervisor {
             boolean stillAuthorized = "installed".equals(VectorExtensionStore.getStatus(id))
                     && VectorPermissionStore.isExtensionEnabled(id)
                     && VectorExtensionStore.verifyPackageIntegrity(id);
-            if (!stillAuthorized && entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
+            if (!stillAuthorized && !entry.authorizationRevoked) {
+                entry.authorizationRevoked = true;
                 scheduledRestarts.remove(id);
-                stop(id, nowNanos);
+                VectorExtensionManager.log(id,
+                        "Worker остановливается: расширение отключено, не установлено или проверка целостности не пройдена.");
+                if (entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
+                    if (!stop(id, nowNanos) && entry.session.getState() == VectorExtensionWorkerSession.State.FAILED) {
+                        try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+                    }
+                }
             }
 
             if (!entry.process.isAlive()) {
@@ -528,6 +535,7 @@ public final class VectorExtensionWorkerSupervisor {
         private final VectorExtensionWorkerRestartPolicy restartPolicy;
         private long stopDeadlineNanos = Long.MAX_VALUE;
         private boolean failureRecorded;
+        private boolean authorizationRevoked;
         private Thread readerThread;
         private Thread writerThread;
 
