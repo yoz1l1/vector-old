@@ -461,6 +461,8 @@ public final class VectorScreen extends Screen {
         }
 
         java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
+        java.util.Map<String, String> permissionDescriptions =
+                VectorExtensionStore.getPermissionDescriptions(selectedId);
         java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
         int pageCount = Math.max(1, (permissionEntries.size() + 1) / 2);
         extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
@@ -474,6 +476,12 @@ public final class VectorScreen extends Screen {
                 String permissionLabel = permissionId.length() > 18 ? permissionId.substring(0, 15) + "..." : permissionId;
                 drawButton(c, px, controlsY + 31, 160, 24,
                         permissionLabel + ": " + (permission.getValue() ? "ВКЛ" : "ВЫКЛ"), accent);
+                String description = permissionDescriptions.getOrDefault(permissionId, "");
+                if (!description.isBlank()) {
+                    c.drawText(textRenderer,
+                            Text.literal(textRenderer.trimToWidth(description, 164)),
+                            px, controlsY + 59, 0xFF91A9B8, false);
+                }
             }
             if (pageCount > 1) {
                 c.drawText(textRenderer, Text.literal((extensionPermissionPage + 1) + "/" + pageCount),
