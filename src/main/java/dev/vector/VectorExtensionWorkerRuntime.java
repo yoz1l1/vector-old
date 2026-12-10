@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 /**
  * Minecraft client integration for the isolated worker supervisor.
@@ -20,9 +21,22 @@ public final class VectorExtensionWorkerRuntime {
                 new VectorExtensionWorkerProcessLauncher(gameDirectory));
     }
 
-    public static synchronized VectorExtensionWorkerSupervisor.StartResult start(String extensionId) {
-        if (supervisor == null) return VectorExtensionWorkerSupervisor.StartResult.LAUNCH_FAILED;
-        return supervisor.start(extensionId, System.nanoTime());
+    public static synchronized void startAsync(String extensionId,
+            Consumer<VectorExtensionWorkerSupervisor.StartResult> callback) {
+        if (supervisor == null) {
+            if (callback != null) callback.accept(VectorExtensionWorkerSupervisor.StartResult.LAUNCH_FAILED);
+            return;
+        }
+        supervisor.startAsync(extensionId, result -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null) {
+                if (callback != null) callback.accept(result);
+                return;
+            }
+            client.execute(() -> {
+                if (callback != null) callback.accept(result);
+            });
+        });
     }
 
     public static synchronized boolean stop(String extensionId) {
