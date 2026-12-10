@@ -26,7 +26,8 @@ public final class VectorExtensionSdk {
     );
 
     private static final Map<String, String> READ_CAPABILITIES = Map.of(
-            "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира."
+            "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира.",
+            "inventory_read", "Разрешает читать номера слотов, ID предметов и количество предметов в инвентаре."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
@@ -83,6 +84,7 @@ public final class VectorExtensionSdk {
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
                 + " символов, требует отдельного разрешения chat_send; сообщения, начинающиеся с '/', запрещены.\n"
                 + "cooldownSeconds: " + MIN_COOLDOWN_SECONDS + ".." + MAX_COOLDOWN_SECONDS + ". "
+                + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета и количество (1..99); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
                 + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью). "
