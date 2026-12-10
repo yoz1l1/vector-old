@@ -30,6 +30,9 @@ public final class VectorExtensionCapabilityBroker {
                 || !VectorPermissionStore.isExtensionEnabled(trustedExtensionId)) {
             return Decision.denied("Расширение не установлено или отключено.");
         }
+        if (!VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId)) {
+            return Decision.denied("Целостность пакета расширения нарушена.");
+        }
         if (request.payload == null || !request.payload.keySet().equals(REQUEST_FIELDS)
                 || !request.payload.has("capability") || !request.payload.get("capability").isJsonPrimitive()
                 || !request.payload.getAsJsonPrimitive("capability").isString()
