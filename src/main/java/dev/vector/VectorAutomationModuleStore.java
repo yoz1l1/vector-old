@@ -89,7 +89,7 @@ public final class VectorAutomationModuleStore {
         permissions.put("world_info_read",
                 "Разрешает читать время суток, измерение и погоду мира после явной подписки.");
         permissions.put("inventory_read",
-                "Разрешает читать занятые слоты, ID предметов и количество после явной подписки.");
+                "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара после явной подписки.");
         permissions.put("player_position_read",
                 "Разрешает читать целочисленные координаты блока игрока X/Y/Z после явной подписки.");
         if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
