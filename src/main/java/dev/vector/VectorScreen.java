@@ -25,6 +25,7 @@ public final class VectorScreen extends Screen {
     private int selectedExtensionIndex;
     private int extensionListPage;
     private int extensionPermissionPage;
+    private boolean extensionAccessView;
     private String pendingDeleteExtensionId;
     private long pendingDeleteUntil;
     private final float[] tabHover = new float[8];
@@ -170,6 +171,10 @@ public final class VectorScreen extends Screen {
     }
 
     private void renderAccess(DrawContext c, int x, int y, int accent) {
+        if (extensionAccessView) {
+            renderExtensionAccess(c, x, y, accent);
+            return;
+        }
         c.drawText(textRenderer, Text.literal("ПРОМПТ И РАЗРЕШЕНИЯ"), x, y, 0xFF8BE0FF, false);
         c.drawText(textRenderer, Text.literal("Задай характер VECTOR и отдельно выбери, что ему разрешено делать."), x, y + 17, 0xFFB8CCD9, false);
         int boxY = y + 38;
@@ -196,313 +201,52 @@ public final class VectorScreen extends Screen {
         drawButton(c, x, boxY + 211, 250, 27, "НАСТРОЙКИ ИГРЫ: " + (VectorConfig.permissionSettings ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x + 266, boxY + 211, 250, 27, "МЕНЮ СЕРВЕРА: " + (VectorConfig.permissionMenuCommands ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x, boxY + 244, 250, 27, "ОТПРАВКА В ЧАТ: " + (VectorConfig.permissionChatSend ? "ВКЛ" : "ВЫКЛ"), accent);
-        c.drawText(textRenderer, Text.literal("Персонажем, камерой, атаками и произвольными кликами VECTOR не управляет."), x, boxY + 280, 0xFF91A9B8, false);
+        drawButton(c, x, boxY + 280, 340, 26, "УПРАВЛЕНИЕ ДОСТУПОМ РАСШИРЕНИЙ  →", accent);
+        c.drawText(textRenderer, Text.literal("Отдельные разрешения модулей настраиваются здесь."), x + 350, boxY + 289, 0xFF91A9B8, false);
     }
 
-    private void renderOverview(DrawContext c, int x, int y, int accent) {
-        int orbX = x + 120, orbY = y + 132;
-        drawOrb(c, orbX, orbY, accent);
-        int infoX = x + 270;
-        c.drawText(textRenderer, Text.literal("V.E.C.T.O.R."), infoX, y + 46, 0xFFFFFFFF, true);
-        c.drawText(textRenderer, Text.literal("PERSONAL AI COMPANION"), infoX, y + 65, accent, false);
-        c.drawText(textRenderer, Text.literal("Голосовой интерфейс для Minecraft"), infoX, y + 91, 0xFFD4E2EB, false);
-        drawLine(c, "ГОЛОС", VectorConfig.voiceEnabled ? "АКТИВЕН" : "ОТКЛЮЧЁН", infoX, y + 125);
-        drawLine(c, "РАСПОЗНАВАНИЕ", "VOSK / LOCAL", infoX, y + 148);
-        drawLine(c, "ОЗВУЧКА", "PIPER / LOCAL", infoX, y + 171);
-        drawLine(c, "НЕЙРОСЕТЬ", aiStatus(), infoX, y + 194);
-        c.fill(x, y + 244, panelX + panelWidth - 22, y + 286, 0x553A5669);
-        c.drawText(textRenderer, Text.literal("УДЕРЖИВАЙ " + keyName(VectorConfig.pushToTalkKey) + " ДЛЯ РАЗГОВОРА"), x + 12, y + 254, 0xFFE0EDF4, false);
-        c.drawText(textRenderer, Text.literal("Распознавание и озвучка выполняются локально."), x + 12, y + 269, 0xFFB8CCD9, false);
-    }
-    private void drawOrb(DrawContext c, int cx, int cy, int accent) {
-        long time = System.currentTimeMillis();
-        int r = 76;
-        int ar = (accent >> 16) & 255, ag = (accent >> 8) & 255, ab = accent & 255;
+    private void renderExtensionAccess(DrawContext c, int x, int y, int accent) {
+        drawButton(c, x, y, 220, 25, "← ОСНОВНЫЕ РАЗРЕШЕНИЯ", accent);
+        c.drawText(textRenderer, Text.literal("ДОСТУП РАСШИРЕНИЙ"), x, y + 38, 0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("Каждое разрешение выключено по умолчанию и применяется сразу после сохранения."),
+                x, y + 52, 0xFFB8CCD9, false);
 
-        // Low-cost scanline shading keeps the large animated sphere smooth
-        // without thousands of per-pixel GUI draw calls every frame.
-        for (int yy = -r - 18; yy <= r + 18; yy += 2) {
-            double ny = Math.abs((double) yy / (r + 18));
-            int half = (int) (Math.sqrt(Math.max(0.0, 1.0 - ny * ny)) * (r + 18));
-            int alpha = Math.max(0, (int) (22 * (1.0 - ny)));
-            if (alpha > 0) c.fill(cx - half, cy + yy, cx + half, cy + yy + 2,
-                    (alpha << 24) | (accent & 0xFFFFFF));
-        }
-
-        for (int yy = -r; yy <= r; yy += 2) {
-            double ny = (double) yy / r;
-            double edge = Math.sqrt(Math.max(0.0, 1.0 - ny * ny));
-            int half = (int) (edge * r);
-            double highlight = Math.max(0.0, 1.0 - Math.abs(ny + 0.38) * 1.65);
-            double leftShade = 0.30 + 0.38 * edge + 0.30 * highlight;
-            double rightShade = 0.22 + 0.48 * edge;
-            int shimmer = (int) (Math.sin(time / 430.0 + yy * 0.08) * 4);
-            int left = 0xE8000000
-                    | (Math.min(255, (int)(ar * leftShade) + shimmer) << 16)
-                    | (Math.min(255, (int)(ag * leftShade) + shimmer) << 8)
-                    | Math.min(255, (int)(ab * leftShade) + shimmer);
-            int right = 0xE8000000
-                    | (Math.min(255, (int)(ar * rightShade) + shimmer) << 16)
-                    | (Math.min(255, (int)(ag * rightShade) + shimmer) << 8)
-                    | Math.min(255, (int)(ab * rightShade) + shimmer);
-            c.fill(cx - half, cy + yy, cx, cy + yy + 2, left);
-            c.fill(cx, cy + yy, cx + half, cy + yy + 2, right);
-        }
-
-        // Two orbital rings and animated signal nodes.
-        for (int ring = 0; ring < 3; ring++) {
-            double tilt = ring == 0 ? 0.36 : ring == 1 ? -0.30 : 0.52;
-            double speed = ring == 0 ? 24.0 : ring == 1 ? -31.0 : 43.0;
-            double phase = Math.toRadians((time / speed) % 360.0);
-            for (int step = 0; step < 360; step += 3) {
-                double angle = Math.toRadians(step);
-                int px = cx + (int) (Math.cos(angle + phase) * (r + 10));
-                int py = cy + (int) (Math.sin(angle + phase) * (r * tilt));
-                c.fill(px, py, px + 2, py + 2, ring == 0 ? 0x777DEBFF : 0x557DEBFF);
-            }
-            int nodeX = cx + (int) (Math.cos(phase) * (r + 10));
-            int nodeY = cy + (int) (Math.sin(phase) * (r * tilt));
-            c.fill(nodeX - 4, nodeY - 4, nodeX + 5, nodeY + 5, 0xAA7DEBFF);
-            c.fill(nodeX - 2, nodeY - 2, nodeX + 3, nodeY + 3, 0xFFFFFFFF);
-        }
-        // Neural lattice: a moving constellation of nodes and synaptic links
-        // inside the core, layered behind the bright central nucleus.
-        int[] nx = new int[14];
-        int[] ny = new int[14];
-        for (int i = 0; i < nx.length; i++) {
-            double angle = (Math.PI * 2.0 * i / nx.length) + time / 2600.0;
-            double radius = 19.0 + 17.0 * (0.5 + 0.5 * Math.sin(time / 730.0 + i * 1.7));
-            nx[i] = cx + (int)(Math.cos(angle) * radius);
-            ny[i] = cy + (int)(Math.sin(angle) * radius * 0.72);
-        }
-        for (int i = 0; i < nx.length; i++) {
-            int next = (i + 1) % nx.length;
-            int cross = (i + 5) % nx.length;
-            drawNeuralLine(c, nx[i], ny[i], nx[next], ny[next], 0x557DEBFF);
-            if ((i & 1) == 0) drawNeuralLine(c, nx[i], ny[i], nx[cross], ny[cross], 0x447DEBFF);
-        }
-        for (int i = 0; i < nx.length; i++) {
-            int pulse = (int)(80 + 120 * (0.5 + 0.5 * Math.sin(time / 190.0 + i * 0.9)));
-            int node = (pulse << 24) | 0x007DEBFF;
-            c.fill(nx[i] - 3, ny[i] - 3, nx[i] + 4, ny[i] + 4, node);
-            c.fill(nx[i] - 1, ny[i] - 1, nx[i] + 2, ny[i] + 2, 0xFFE9FCFF);
-        }
-        for (int i = 0; i < 22; i++) {
-            double angle = i * 2.399963229728653 + time / 1900.0;
-            double radius = 83 + 7 * Math.sin(time / 410.0 + i);
-            int px = cx + (int)(Math.cos(angle) * radius);
-            int py = cy + (int)(Math.sin(angle) * radius * 0.58);
-            int alpha = 70 + (int)(100 * (0.5 + 0.5 * Math.sin(time / 240.0 + i)));
-            c.fill(px - 1, py - 1, px + 2, py + 2, (alpha << 24) | 0x007DEBFF);
-        }
-        c.fill(cx - 25, cy - 39, cx + 12, cy - 35, 0x99E9FCFF);
-        c.fill(cx - 34, cy - 31, cx - 25, cy - 25, 0x667DEBFF);
-        c.fill(cx - 5, cy - 5, cx + 6, cy + 6, 0xFFFFFFFF);
-        c.fill(cx - 2, cy - 2, cx + 3, cy + 3, 0xFFBDF5FF);
-    }
-    private void drawNeuralLine(DrawContext c, int x1, int y1, int x2, int y2, int color) {
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        for (int i = 0; i <= steps; i++) {
-            float p = steps == 0 ? 0f : i / (float) steps;
-            int x = Math.round(x1 + (x2 - x1) * p);
-            int y = Math.round(y1 + (y2 - y1) * p);
-            c.fill(x, y, x + 2, y + 2, color);
-        }
-    }
-
-    private void renderVoice(DrawContext c, int x, int y, int accent) {
-        int rightX = x + 272;
-        c.drawText(textRenderer, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
-        drawColumnLine(c, "МИКРОФОН", VectorConfig.voiceEnabled ? "АКТИВЕН" : "ОТКЛЮЧЁН", x, 260, y + 27);
-        drawColumnLine(c, "РАСПОЗНАВАНИЕ", "VOSK / LOCAL", x, 260, y + 51);
-        drawButton(c, x, y + 76, 260, 28,
-                VectorConfig.voiceEnabled ? "ОТКЛЮЧИТЬ МИКРОФОН" : "ВКЛЮЧИТЬ МИКРОФОН", accent);
-        drawButton(c, x, y + 112, 124, 28,
-                bindingAction != null && bindingAction.equals("ptt") ? "НАЖМИ КЛАВИШУ..." : "БИНД ЗАПИСИ", accent);
-        drawButton(c, x + 136, y + 112, 124, 28,
-                bindingAction != null && bindingAction.equals("menu") ? "НАЖМИ КЛАВИШУ..." : "БИНД МЕНЮ", accent);
-        drawColumnLine(c, "КЛАВИША ЗАПИСИ", keyName(VectorConfig.pushToTalkKey) + " / HOLD", x, 260, y + 154);
-        drawColumnLine(c, "КЛАВИША МЕНЮ", keyName(VectorConfig.menuKey), x, 260, y + 177);
-        drawButton(c, x, y + 198, 260, 26,
-                "ПОЛЬЗОВАТЕЛЯ: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "ЖЕНСКИЙ" : "МУЖСКОЙ"), accent);
-
-        c.fill(rightX - 14, y - 2, rightX - 13, y + 248, 0x66527A91);
-        c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
-        drawColumnLine(c, "ДВИЖОК", "PIPER TTS", rightX, 255, y + 27);
-        drawButton(c, rightX, y + 46, 255, 28,
-                "ГОЛОС: " + VoiceOutput.getVoiceLabel(VectorConfig.ttsVoice), accent);
-        drawButton(c, rightX, y + 82, 255, 28, "УСТАНОВИТЬ / ПРОВЕРИТЬ PIPER", accent);
-        drawButton(c, rightX, y + 118, 255, 28,
-                VectorConfig.ttsEnabled ? "ОЗВУЧКА: ВКЛЮЧЕНА" : "ОЗВУЧКА: ВЫКЛЮЧЕНА", accent);
-        drawButton(c, rightX, y + 154, 255, 28, "ТЕСТ ГОЛОСА", accent);
-        drawSlider(c, rightX, y + 194, 255, "ГРОМКОСТЬ ОЗВУЧКИ", VectorConfig.ttsVolume);
-        String status = VoiceOutput.getLastError();
-        int statusColor = status.contains("ГОТОВ") ? 0xFF8BF0BD : 0xFFFFC58B;
-        var statusLines = textRenderer.wrapLines(Text.literal(status), 255);
-        int statusY = y + 226;
-        int maxStatusLines = Math.max(1, Math.min(5, (panelY + panelHeight - 12 - statusY) / 10));
-        for (int i = 0; i < Math.min(statusLines.size(), maxStatusLines); i++) {
-            c.drawText(textRenderer, statusLines.get(i), rightX, statusY + i * 10, statusColor, false);
-        }
-        if (statusLines.size() > maxStatusLines) {
-            c.drawText(textRenderer, Text.literal("…"), rightX + 245, statusY + (maxStatusLines - 1) * 10,
-                    statusColor, false);
-        }
-    }
-
-    private void renderAI(DrawContext c, int x, int y, int accent) {
-        drawLine(c, "ПОДКЛЮЧЕНИЕ", aiStatus(), x, y);
-        drawButton(c, x, y + 27, 330, 27, "ОСНОВНАЯ СЕТЬ: " + VectorConfig.aiProvider.toUpperCase() + "  /  СМЕНИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "ФАЙЛ МОДЕЛИ (GGUF)" : "МОДЕЛЬ"), x, y + 66, 0xFFE2EDF4, false);
-        drawInput(c, x, y + 80, 330, 25, modelDraft, modelFocused);
-        c.drawText(textRenderer, Text.literal("GROQ API KEY"), x, y + 117, 0xFFE2EDF4, false);
-        String groqLabel = groqKeyDraft.isEmpty() ? (VectorConfig.groqApiKey.isBlank() ? "Вставь ключ Groq" : "Ключ Groq сохранён") : "•".repeat(Math.min(groqKeyDraft.length(), 38));
-        drawInput(c, x, y + 130, 330, 25, groqLabel, groqKeyFocused);
-        c.drawText(textRenderer, Text.literal("GEMINI API KEY"), x, y + 164, 0xFFE2EDF4, false);
-        String geminiLabel = geminiKeyDraft.isEmpty() ? (VectorConfig.geminiApiKey.isBlank() ? "Вставь ключ Gemini" : "Ключ Gemini сохранён") : "•".repeat(Math.min(geminiKeyDraft.length(), 38));
-        drawInput(c, x, y + 177, 330, 25, geminiLabel, geminiKeyFocused);
-        drawButton(c, x, y + 215, 158, 27, "СОХРАНИТЬ КЛЮЧИ", accent);
-        drawButton(c, x + 170, y + 215, 160, 27, VectorConfig.aiEnabled ? "ОТКЛЮЧИТЬ ИИ" : "ВКЛЮЧИТЬ ИИ", accent);
-        drawButton(c, x, y + 252, 330, 25, "АВТОПЕРЕКЛЮЧЕНИЕ: " + (VectorConfig.aiAutoFallback ? "ВКЛ" : "ВЫКЛ"), accent);
-        if ("local".equalsIgnoreCase(VectorConfig.aiProvider)) {
-            drawButton(c, x, y + 286, 330, 27,
-                    LocalQwenInstaller.isRunning() ? "УСТАНОВКА ЛОКАЛЬНОЙ QWEN..." : "УСТАНОВИТЬ / ПРОВЕРИТЬ QWEN", accent);
-            String installStatus = LocalQwenInstaller.getStatus();
-            int statusY = y + 320;
-            var statusLines = textRenderer.wrapLines(Text.literal(installStatus), 330);
-            for (int i = 0; i < Math.min(2, statusLines.size()); i++) {
-                c.drawText(textRenderer, statusLines.get(i), x, statusY + i * 10, 0xFFB5C9D8, false);
-            }
-        } else {
-            c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
-        }
-    }
-
-    private void renderQwen(DrawContext c, int x, int y, int accent) {
-        c.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ЛОКАЛЬНОЙ МОДЕЛИ"), x, y, 0xFF8BE0FF, false);
-        drawLine(c, "СЕРВЕР", LocalQwenRuntime.getStatus(), x, y + 27);
-        drawLine(c, "ПАМЯТЬ", LocalQwenRuntime.getMemoryModeStatus(), x, y + 51);
-        drawLine(c, "GGUF", LocalQwenRuntime.getModelFileStatus(), x, y + 75);
-        drawLine(c, "ТАЙМЕР", LocalQwenRuntime.getIdleStatus(), x, y + 99);
-        long unloadMinutes = LocalQwenRuntime.getUnloadAfterMinutes();
-        drawLine(c, "АВТОВЫГРУЗКА", unloadMinutes == 0 ? "отключена" : unloadMinutes + " мин бездействия", x, y + 123);
-        c.drawText(textRenderer, Text.literal("РЕЖИМ ЗАГРУЗКИ МОДЕЛИ"), x, y + 158, 0xFF8BE0FF, false);
-        var info = textRenderer.wrapLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
-        for (int i = 0; i < Math.min(3, info.size()); i++)
-            c.drawText(textRenderer, info.get(i), x, y + 177 + i * 11, 0xFFB5C9D8, false);
-        c.drawText(textRenderer, Text.literal("Точный лимит RAM не задан: фактическое потребление зависит от Windows, контекста и модели."),
-                x, y + 222, 0xFFFFC58B, false);
-        c.drawText(textRenderer, Text.literal("После ответа сервер остаётся готовым; по таймеру процесс полностью завершится."),
-                x, y + 240, 0xFFB5C9D8, false);
-        c.drawText(textRenderer, Text.literal("Фактическая RAM процесса llama.cpp отдельно пока не измеряется."),
-                x, y + 258, 0xFF91A9B8, false);
-    }
-
-    private void renderModules(DrawContext c, int x, int y, int accent) {
-        moduleY = y;
-        drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
-        drawModule(c, "AI PROVIDER", VectorConfig.aiProvider.toUpperCase(java.util.Locale.ROOT), VectorConfig.aiEnabled, accent);
-        drawModule(c, "LOCAL QWEN", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled ? LocalQwenRuntime.getStatus() : "НЕ АКТИВНА", VectorConfig.aiProvider.equals("local") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
-
-        int sectionY = y + 158;
-        c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
-        drawButton(c, x, sectionY + 68, 150, 25, "СОЗДАТЬ", accent);
-        drawButton(c, x + 160, sectionY + 68, 100, 25, "ЧЕРНОВИКИ", accent);
-        drawButton(c, x + 270, sectionY + 68, 90, 25, "ЖУРНАЛ", accent);
-        drawButton(c, x + 370, sectionY + 68, 115, 25, "КОПИИ", accent);
         if (ids.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
-            c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
+            c.drawText(textRenderer, Text.literal("Нет установленных расширений. Создай модуль во вкладке МОДУЛИ."),
+                    x, y + 88, 0xFF91A9B8, false);
             return;
         }
 
-        selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
         int listPageCount = Math.max(1, (ids.size() + 1) / 2);
         extensionListPage = Math.max(0, Math.min(extensionListPage, listPageCount - 1));
         int listStart = extensionListPage * 2;
         for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
             String id = ids.get(i);
-            int rowY = sectionY + 16 + (i - listStart) * 25;
-            boolean selected = i == selectedExtensionIndex;
-            drawRounded(c, x, rowY, 320, 22, 6, selected ? 0xFF31566A : 0x88304455);
-            String label = VectorExtensionStore.getDisplayName(id);
-            if (label.length() > 25) label = label.substring(0, 22) + "...";
-            c.drawText(textRenderer, Text.literal(label), x + 7, rowY + 7, 0xFFE6F1F7, false);
-            String status = VectorExtensionStore.getStatus(id).toUpperCase(java.util.Locale.ROOT);
-            int statusWidth = textRenderer.getWidth(status);
-            c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
-                    "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
+            String label = VectorExtensionStore.getDisplayName(id) + "  ·  "
+                    + VectorExtensionStore.getStatus(id).toUpperCase(java.util.Locale.ROOT);
+            if (i == selectedExtensionIndex) label = "●  " + label;
+            drawButton(c, x, y + 68 + (i - listStart) * 28, 390, 24, label, accent);
         }
         if (listPageCount > 1) {
-            c.drawText(textRenderer, Text.literal((extensionListPage + 1) + "/" + listPageCount),
-                    x + 366, sectionY + 24, 0xFFB8CCD9, false);
-            drawButton(c, x + 390, sectionY + 16, 34, 22, "‹", accent);
-            drawButton(c, x + 430, sectionY + 16, 34, 22, "›", accent);
+            drawButton(c, x + 400, y + 68, 34, 24, "‹", accent);
+            drawButton(c, x + 440, y + 68, 34, 24, "›", accent);
         }
 
+        selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
         String selectedId = ids.get(selectedExtensionIndex);
-        String status = VectorExtensionStore.getStatus(selectedId);
-        int controlsY = sectionY + 104;
-        if ("pending_approval".equals(status)) {
-            drawButton(c, x, controlsY, 156, 25, "ОДОБРИТЬ УСТАНОВКУ", accent);
-        } else {
-            drawButton(c, x, controlsY, 156, 25,
-                    VectorPermissionStore.isExtensionEnabled(selectedId) ? "ОТКЛЮЧИТЬ" : "ВКЛЮЧИТЬ", accent);
-        }
-        VectorExtensionWorkerSession.State workerState = VectorExtensionWorkerRuntime.getState(selectedId);
-        boolean workerLaunching = VectorExtensionWorkerRuntime.isLaunching(selectedId);
-        String workerLabel = workerLaunching ? "WORKER: ЗАПУСК..."
-                : workerState == null ? "WORKER: ОСТАНОВЛЕН"
-                : "WORKER: " + switch (workerState) {
-                    case STARTING -> "СТАРТ";
-                    case HANDSHAKING -> "HANDSHAKE";
-                    case READY -> "РАБОТАЕТ";
-                    case STOPPING -> "ОСТАНОВКА";
-                    case STOPPED -> "ОСТАНОВЛЕН";
-                    case FAILED -> "ОШИБКА";
-                };
-        drawButton(c, x + 166, controlsY, 160, 25, workerLabel, accent);
-        if (!"pending_approval".equals(status)) {
-            String deleteLabel = selectedId.equals(pendingDeleteExtensionId)
-                    && System.currentTimeMillis() < pendingDeleteUntil ? "ПОДТВЕРДИТЬ УДАЛЕНИЕ" : "УДАЛИТЬ";
-            drawButton(c, x + 340, controlsY, 145, 25, deleteLabel, 0xFFE07A7A);
+        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · " + VectorExtensionStore.getDisplayName(selectedId)),
+                x, y + 132, 0xFF8BE0FF, false);
+        boolean extensionActive = VectorPermissionStore.isExtensionEnabled(selectedId)
+                && "installed".equals(VectorExtensionStore.getStatus(selectedId));
+        if (!extensionActive) {
+            c.drawText(textRenderer, Text.literal("Сначала одобри и включи расширение во вкладке МОДУЛИ."),
+                    x, y + 151, 0xFFFFC58B, false);
         }
 
-        java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
-        java.util.Map<String, String> permissionDescriptions =
-                VectorExtensionStore.getPermissionDescriptions(selectedId);
-        java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
-        int pageCount = Math.max(1, (permissionEntries.size() + 1) / 2);
-        extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
-        if (!permissionEntries.isEmpty()) {
-            int start = extensionPermissionPage * 2;
-            for (int i = start; i < Math.min(start + 2, permissionEntries.size()); i++) {
-                java.util.Map.Entry<String, Boolean> permission = permissionEntries.get(i);
-                int localIndex = i - start;
-                int px = x + localIndex * 170;
-                String permissionId = permission.getKey();
-                String permissionLabel = permissionId.length() > 18 ? permissionId.substring(0, 15) + "..." : permissionId;
-                drawButton(c, px, controlsY + 31, 160, 24,
-                        permissionLabel + ": " + (permission.getValue() ? "ВКЛ" : "ВЫКЛ"), accent);
-                String description = permissionDescriptions.getOrDefault(permissionId, "");
-                if (!description.isBlank()) {
-                    c.drawText(textRenderer,
-                            Text.literal(textRenderer.trimToWidth(description, 164)),
-                            px, controlsY + 59, 0xFF91A9B8, false);
-                }
-            }
-            if (pageCount > 1) {
-                c.drawText(textRenderer, Text.literal((extensionPermissionPage + 1) + "/" + pageCount),
-                        x + 346, controlsY + 39, 0xFFB8CCD9, false);
-                drawButton(c, x + 380, controlsY + 31, 42, 24, "‹", accent);
-                drawButton(c, x + 428, controlsY + 31, 42, 24, "›", accent);
-            }
-        } else {
-            c.drawText(textRenderer, Text.literal("У расширения нет объявленных разрешений."), x, controlsY + 36, 0xFF91A9B8, false);
-        }
+        c.drawText(textRenderer, Text.literal("Разрешения настраиваются во вкладке ДОСТУП."),
+                x, controlsY + 36, 0xFF91A9B8, false);
     }
 
     private void renderSettings(DrawContext c, int x, int y, int accent) {
@@ -616,11 +360,7 @@ public final class VectorScreen extends Screen {
         c.fill(x + 21, y + 19, x + 22, y + 21, color);
     }
     private void showExtensionNotice(String message) {
-        if (client != null && client.player != null) {
-            client.player.sendMessage(Text.literal("[VECTOR] " + message), false);
-        } else {
-            VectorHud.setProviderNotice(message);
-        }
+        VectorToastHud.show("VECTOR", message);
     }
 
     private void drawModule(DrawContext c, String name, String state, boolean ready, int accent) {
@@ -950,44 +690,84 @@ public final class VectorScreen extends Screen {
                     playUiSound();
                     return true;
                 }
+            return true;
+        }
+        if (tab == Tab.ACCESS) {
+            if (extensionAccessView) {
+                if (inside(mx, my, x, y, x + 220, y + 25)) {
+                    extensionAccessView = false;
+                    playUiSound();
+                    return true;
+                }
+                java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
+                        .filter(VectorExtensionStore::isRegistered).toList();
+                if (ids.isEmpty()) return true;
+                int listPageCount = Math.max(1, (ids.size() + 1) / 2);
+                extensionListPage = Math.max(0, Math.min(extensionListPage, listPageCount - 1));
+                int listStart = extensionListPage * 2;
+                if (listPageCount > 1 && inside(mx, my, x + 400, y + 68, x + 434, y + 92)) {
+                    extensionListPage = Math.max(0, extensionListPage - 1);
+                    selectedExtensionIndex = extensionListPage * 2;
+                    extensionPermissionPage = 0;
+                    playUiSound();
+                    return true;
+                }
+                if (listPageCount > 1 && inside(mx, my, x + 440, y + 68, x + 474, y + 92)) {
+                    extensionListPage = Math.min(listPageCount - 1, extensionListPage + 1);
+                    selectedExtensionIndex = extensionListPage * 2;
+                    extensionPermissionPage = 0;
+                    playUiSound();
+                    return true;
+                }
+                for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
+                    int rowY = y + 68 + (i - listStart) * 28;
+                    if (inside(mx, my, x, rowY, x + 390, rowY + 24)) {
+                        selectedExtensionIndex = i;
+                        extensionListPage = i / 2;
+                        extensionPermissionPage = 0;
+                        playUiSound();
+                        return true;
+                    }
+                }
+                selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
+                String id = ids.get(selectedExtensionIndex);
                 java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(id);
-                java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
-                int pageCount = Math.max(1, (permissionEntries.size() + 1) / 2);
+                java.util.List<java.util.Map.Entry<String, Boolean>> entries = new java.util.ArrayList<>(permissions.entrySet());
+                int pageCount = Math.max(1, (entries.size() + 1) / 2);
                 extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
-                if (pageCount > 1 && inside(mx, my, x + 380, controlsY + 31, x + 422, controlsY + 55)) {
+                if (pageCount > 1 && inside(mx, my, x + 420, y + 238, x + 454, y + 260)) {
                     extensionPermissionPage = Math.max(0, extensionPermissionPage - 1);
                     playUiSound();
                     return true;
                 }
-                if (pageCount > 1 && inside(mx, my, x + 428, controlsY + 31, x + 470, controlsY + 55)) {
+                if (pageCount > 1 && inside(mx, my, x + 460, y + 238, x + 494, y + 260)) {
                     extensionPermissionPage = Math.min(pageCount - 1, extensionPermissionPage + 1);
                     playUiSound();
                     return true;
                 }
-                int start = extensionPermissionPage * 2;
-                for (int i = start; i < Math.min(start + 2, permissionEntries.size()); i++) {
-                    java.util.Map.Entry<String, Boolean> permission = permissionEntries.get(i);
-                    int localIndex = i - start;
-                    int px = x + localIndex * 170;
-                    if (inside(mx, my, px, controlsY + 31, px + 160, controlsY + 55)) {
-                        boolean enabled = VectorPermissionStore.isExtensionEnabled(id);
-                        if (!enabled) {
-                            showExtensionNotice("Сначала одобри и включи расширение.");
-                        } else {
+                if (VectorPermissionStore.isExtensionEnabled(id)
+                        && "installed".equals(VectorExtensionStore.getStatus(id))) {
+                    int start = extensionPermissionPage * 2;
+                    for (int i = start; i < Math.min(start + 2, entries.size()); i++) {
+                        int px = x + (i - start) * 260;
+                        if (inside(mx, my, px, y + 170, px + 250, y + 198)) {
+                            var permission = entries.get(i);
                             boolean saved = VectorPermissionStore.setExtensionPermissionEnabled(
                                     id, permission.getKey(), !permission.getValue());
                             showExtensionNotice(saved ? "Разрешение " + permission.getKey()
                                     + (permission.getValue() ? " отключено." : " включено.")
                                     : "Не удалось сохранить разрешение " + permission.getKey() + ".");
+                            playUiSound();
+                            return true;
                         }
-                        playUiSound();
-                        return true;
                     }
+                } else if (inside(mx, my, x, y + 170, x + 510, y + 205)) {
+                    showExtensionNotice("Сначала одобри и включи расширение во вкладке МОДУЛИ.");
+                    playUiSound();
+                    return true;
                 }
+                return true;
             }
-            return true;
-        }
-        if (tab == Tab.ACCESS) {
             int boxY = y + 38;
             if (inside(mx, my, x, boxY, x + 520, boxY + 112)) {
                 promptFocused = true;
@@ -1020,7 +800,12 @@ public final class VectorScreen extends Screen {
                 VectorPermissionStore.setBuiltInEnabled("menu_commands", !VectorPermissionStore.isBuiltInEnabled("menu_commands"));
             else if (inside(mx,my,x,boxY+244,x+250,boxY+271))
                 VectorPermissionStore.setBuiltInEnabled("chat_send", !VectorPermissionStore.isBuiltInEnabled("chat_send"));
-            else { promptFocused = false; return true; }
+            else if (inside(mx, my, x, boxY + 280, x + 340, boxY + 306)) {
+                extensionAccessView = true;
+                promptFocused = false;
+                playUiSound();
+                return true;
+            } else { promptFocused = false; return true; }
             VectorConfig.save(); playUiSound(); return true;
         }
         if (tab == Tab.VOICE) {
