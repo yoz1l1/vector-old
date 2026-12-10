@@ -110,6 +110,9 @@ public final class VectorPermissionStore {
      */
     public static synchronized boolean registerExtension(String extensionId, Set<String> permissionIds) {
         if (!validId(extensionId) || data == null || permissionIds == null) return false;
+        for (String permissionId : permissionIds) {
+            if (!validId(permissionId)) return false;
+        }
         JsonObject previous = data.deepCopy();
         JsonObject extensions = data.getAsJsonObject("extensions");
         JsonObject extension = extensions.has(extensionId) && extensions.get(extensionId).isJsonObject()
@@ -118,7 +121,6 @@ public final class VectorPermissionStore {
         JsonObject permissions = extension.has("permissions") && extension.get("permissions").isJsonObject()
                 ? extension.getAsJsonObject("permissions") : new JsonObject();
         for (String permissionId : permissionIds) {
-            if (!validId(permissionId)) return false;
             if (!permissions.has(permissionId)) permissions.addProperty(permissionId, false);
         }
         extension.add("permissions", permissions);
