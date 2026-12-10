@@ -1,0 +1,44 @@
+package dev.vector;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorExtensionSdkTest {
+    @Test
+    void exposesOnlyExplicitlySupportedCapabilities() {
+        assertEquals(1, VectorExtensionSdk.API_VERSION);
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below"),
+                VectorExtensionSdk.getTriggerIds());
+        assertEquals(java.util.Set.of("notify"), VectorExtensionSdk.getActionIds());
+    }
+
+    @Test
+    void triggerAndActionDescriptorsExposeTheirActualLimits() {
+        var hunger = VectorExtensionSdk.getTrigger("hunger_below");
+        assertNotNull(hunger);
+        assertEquals(1, hunger.minimumThreshold());
+        assertEquals(19, hunger.maximumThreshold());
+
+        var durability = VectorExtensionSdk.getTrigger("durability_below");
+        assertEquals(99, durability.maximumThreshold());
+
+        var notify = VectorExtensionSdk.getAction("notify");
+        assertNotNull(notify);
+        assertEquals(120, notify.maximumTextLength());
+        assertEquals("hud_notify", notify.requiredPermission());
+        assertNull(VectorExtensionSdk.getAction("run_command"));
+    }
+
+    @Test
+    void modelContractIncludesSameVersionAndBoundariesAsValidator() {
+        String contract = VectorExtensionSdk.getModelContract();
+        assertTrue(contract.contains("API version: 1"));
+        assertTrue(contract.contains("hunger_below"));
+        assertTrue(contract.contains("health_below"));
+        assertTrue(contract.contains("durability_below"));
+        assertTrue(contract.contains("notify"));
+        assertTrue(contract.contains("30..3600"));
+        assertTrue(contract.contains("hud_notify"));
+    }
+}
