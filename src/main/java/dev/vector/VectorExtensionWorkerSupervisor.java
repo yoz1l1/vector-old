@@ -378,14 +378,18 @@ public final class VectorExtensionWorkerSupervisor {
                 }
                 switch (message.type) {
                     case "hello" -> {
-                        if (entry.session.getState() != VectorExtensionWorkerSession.State.HANDSHAKING
-                                || !message.payload.has("protocolVersion")
-                                || !message.payload.get("protocolVersion").isJsonPrimitive()
-                                || !message.payload.getAsJsonPrimitive("protocolVersion").isNumber()) {
+                        final int protocolVersion;
+                        try {
+                            protocolVersion = VectorExtensionWorkerProtocol.readHandshakeVersion(message.payload);
+                        } catch (java.io.IOException invalidHandshake) {
                             failAndTerminate(id, entry, "Worker прислал некорректный handshake.", nowNanos);
                             return;
                         }
-                        if (!acceptHandshake(id, message.payload.get("protocolVersion").getAsInt(), nowNanos)) return;
+                        if (entry.session.getState() != VectorExtensionWorkerSession.State.HANDSHAKING) {
+                            failAndTerminate(id, entry, "Worker прислал handshake вне допустимого состояния.", nowNanos);
+                            return;
+                        }
+                        if (!acceptHandshake(id, protocolVersion, nowNanos)) return;
                         JsonObject ack = new JsonObject();
                         ack.addProperty("protocolVersion", VectorExtensionWorkerProtocol.PROTOCOL_VERSION);
                         if (!sendToWorker(id, new VectorExtensionWorkerProtocol.Message(
