@@ -22,14 +22,23 @@ public final class VectorExtensionWorkerRequestDispatcher {
 
     private final String trustedExtensionId;
     private final VectorExtensionWorkerMessageQueue incoming;
+    private final Consumer<Boolean> snapshotSubscriptionHandler;
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming) {
+        this(trustedExtensionId, incoming, ignored -> {});
+    }
+
+    public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
+                                                   VectorExtensionWorkerMessageQueue incoming,
+                                                   Consumer<Boolean> snapshotSubscriptionHandler) {
         if (trustedExtensionId == null || !trustedExtensionId.matches("[a-z][a-z0-9_-]{2,47}")) {
             throw new IllegalArgumentException("Некорректный доверенный ID расширения.");
         }
         this.trustedExtensionId = trustedExtensionId;
         this.incoming = Objects.requireNonNull(incoming, "incoming");
+        this.snapshotSubscriptionHandler = Objects.requireNonNull(
+                snapshotSubscriptionHandler, "snapshotSubscriptionHandler");
     }
 
     /**
@@ -56,6 +65,38 @@ public final class VectorExtensionWorkerRequestDispatcher {
             if (request == null) break;
             processed++;
             if (!"capability_request".equals(request.type) || request.requestId == null) {
+                continue;
+            }
+
+            if ("player_snapshot_subscribe".equals(safeCapabilityName(request))) {
+                String operation = request.payload.has("message")
+                        && request.payload.get("message").isJsonPrimitive()
+                        && request.payload.getAsJsonPrimitive("message").isString()
+                        ? request.payload.get("message").getAsString() : "";
+                boolean allowed = ("subscribe".equals(operation) || "unsubscribe".equals(operation))
+                        && "installed".equals(VectorExtensionStore.getStatus(trustedExtensionId))
+                        && VectorPermissionStore.isExtensionEnabled(trustedExtensionId)
+                        && VectorPermissionStore.isExtensionPermissionEnabled(
+                                trustedExtensionId, "player_status_read")
+                        && VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId);
+                String error = "Не удалось изменить подписку: требуется установленное и включённое расширение, "
+                        + "разрешение player_status_read и корректный пакет.";
+                if (allowed) {
+                    try {
+                        snapshotSubscriptionHandler.accept("subscribe".equals(operation));
+                    } catch (RuntimeException exception) {
+                        allowed = false;
+                        error = "Не удалось обновить подписку на player_snapshot.";
+                    }
+                }
+                JsonObject subscriptionPayload = new JsonObject();
+                subscriptionPayload.addProperty("allowed", allowed);
+                if (allowed) subscriptionPayload.addProperty("capability", "player_snapshot_subscribe");
+                else subscriptionPayload.addProperty("error", error);
+                try {
+                    responseSink.accept(new VectorExtensionWorkerProtocol.Message(
+                            "capability_result", trustedExtensionId, request.requestId, subscriptionPayload));
+                } catch (RuntimeException ignored) { }
                 continue;
             }
 
