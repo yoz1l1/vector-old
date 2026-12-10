@@ -68,7 +68,8 @@ public final class VectorExtensionWorkerSupervisor {
         if (!validId(extensionId)) return StartResult.NOT_APPROVED_OR_DISABLED;
         synchronized (this) {
             if (closed || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
-                    || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
+                    || !VectorPermissionStore.isExtensionEnabled(extensionId)
+                    || !VectorExtensionStore.verifyPackageIntegrity(extensionId)) {
                 return StartResult.NOT_APPROVED_OR_DISABLED;
             }
             WorkerEntry existing = workers.get(extensionId);
@@ -111,7 +112,8 @@ public final class VectorExtensionWorkerSupervisor {
         synchronized (this) {
             launching.remove(extensionId);
             if (closed || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
-                    || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
+                    || !VectorPermissionStore.isExtensionEnabled(extensionId)
+                    || !VectorExtensionStore.verifyPackageIntegrity(extensionId)) {
                 safelyDestroy(process);
                 return StartResult.NOT_APPROVED_OR_DISABLED;
             }
