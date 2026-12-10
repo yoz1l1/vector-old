@@ -256,7 +256,10 @@ public final class VectorExtensionWorkerProtocol {
                         throw new IOException("Некорректные данные события world_snapshot.");
                     }
                 } else if ("inventory_snapshot".equals(event)) {
-                    requireKeys(payload, Set.of("event", "slots"));
+                    requireKeys(payload, Set.of("event", "slots", "selectedSlot"));
+                    if (!isExactIntegerInRange(payload.get("selectedSlot"), 0, 8)) {
+                        throw new IOException("Некорректный выбранный слот inventory_snapshot.");
+                    }
                     JsonElement slotsElement = payload.get("slots");
                     if (!slotsElement.isJsonArray() || slotsElement.getAsJsonArray().size() > 41) {
                         throw new IOException("Некорректный список слотов inventory_snapshot.");
