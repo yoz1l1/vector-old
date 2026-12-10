@@ -48,6 +48,7 @@ public final class VectorClient implements ClientModInitializer {
         Path gameDirectory = FabricLoader.getInstance().getGameDir();
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionDraftStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
         VectorMemoryStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
