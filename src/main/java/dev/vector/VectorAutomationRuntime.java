@@ -40,8 +40,7 @@ public final class VectorAutomationRuntime {
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
-                    || !VectorPermissionStore.isExtensionEnabled(id)
-                    || !VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify")) {
+                    || !VectorPermissionStore.isExtensionEnabled(id)) {
                 RULES.remove(id);
                 LAST_NOTIFICATION.remove(id);
                 continue;
@@ -72,14 +71,25 @@ public final class VectorAutomationRuntime {
                 }
             }
 
+            VectorExtensionSdk.ActionDescriptor action = VectorExtensionSdk.getAction(rule.action);
+            if (action == null
+                    || !VectorPermissionStore.isExtensionPermissionEnabled(id, action.requiredPermission())) continue;
             if (!snapshot.matchesTrigger(rule.trigger, rule.threshold)) continue;
 
             long now = System.currentTimeMillis();
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
             if (now - previous < rule.cooldownSeconds * 1000L) continue;
+            if ("notify".equals(rule.action)) {
+                VectorToastHud.show(VectorExtensionStore.getDisplayName(id), rule.message);
+                VectorExtensionManager.log(id, "HUD-уведомление показано.");
+            } else if ("chat_send".equals(rule.action)) {
+                if (rule.message.startsWith("/") || client.player.networkHandler == null) continue;
+                client.player.networkHandler.sendChatMessage(rule.message);
+                VectorExtensionManager.log(id, "Сообщение отправлено в игровой чат.");
+            } else {
+                continue;
+            }
             LAST_NOTIFICATION.put(id, now);
-            VectorToastHud.show(VectorExtensionStore.getDisplayName(id), rule.message);
-            VectorExtensionManager.log(id, "HUD-уведомление показано.");
         }
     }
     /**
