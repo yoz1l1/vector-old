@@ -25,6 +25,8 @@ import java.util.function.Consumer;
 public final class VectorExtensionWorkerSupervisor {
     public static final int MAX_ACTIVE_WORKERS = 4;
     public static final long STOP_GRACE_NANOS = 2_000_000_000L;
+    private static final Set<String> HOST_TO_WORKER_TYPES =
+            Set.of("hello_ack", "capability_result", "shutdown");
 
     public interface WorkerProcess {
         boolean isAlive();
@@ -186,6 +188,8 @@ public final class VectorExtensionWorkerSupervisor {
 
     public synchronized boolean sendToWorker(String extensionId,
                                              VectorExtensionWorkerProtocol.Message message) {
+        if (!validId(extensionId) || message == null || !extensionId.equals(message.extensionId)
+                || !HOST_TO_WORKER_TYPES.contains(message.type)) return false;
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || entry.process.stdin() == null) return false;
         VectorExtensionWorkerMessageQueue.OfferResult result =
