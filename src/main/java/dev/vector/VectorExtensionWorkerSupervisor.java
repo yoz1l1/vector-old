@@ -216,7 +216,8 @@ public final class VectorExtensionWorkerSupervisor {
             WorkerEntry entry = item.getValue();
 
             boolean stillAuthorized = "installed".equals(VectorExtensionStore.getStatus(id))
-                    && VectorPermissionStore.isExtensionEnabled(id);
+                    && VectorPermissionStore.isExtensionEnabled(id)
+                    && VectorExtensionStore.verifyPackageIntegrity(id);
             if (!stillAuthorized && entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
                 scheduledRestarts.remove(id);
                 stop(id, nowNanos);
