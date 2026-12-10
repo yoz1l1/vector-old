@@ -25,6 +25,10 @@ public final class VectorExtensionSdk {
             "player_movement", "camera_control", "auto_aim", "game_exit"
     );
 
+    private static final Map<String, String> READ_CAPABILITIES = Map.of(
+            "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира."
+    );
+
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
             "hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды"),
@@ -56,6 +60,10 @@ public final class VectorExtensionSdk {
         return BLOCKED_CAPABILITY_IDS;
     }
 
+    public static Map<String, String> getReadCapabilities() {
+        return READ_CAPABILITIES;
+    }
+
     public static TriggerDescriptor getTrigger(String id) {
         return TRIGGERS.get(id);
     }
@@ -75,6 +83,7 @@ public final class VectorExtensionSdk {
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
                 + " символов, требует отдельного разрешения chat_send; сообщения, начинающиеся с '/', запрещены.\n"
                 + "cooldownSeconds: " + MIN_COOLDOWN_SECONDS + ".." + MAX_COOLDOWN_SECONDS + ". "
+                + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
                 + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью). "
                 + "Снимок не содержит Minecraft-объектов, инвентаря, NBT, мира, сущностей или ссылок на изменяемые данные. "
