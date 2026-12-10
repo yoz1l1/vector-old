@@ -413,7 +413,7 @@ class VectorExtensionWorkerSupervisorTest {
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
                 supervisor.start("snapshot_worker"));
-        long start = 1_000_000_000L;
+        long start = System.nanoTime();
         assertTrue(supervisor.acceptHandshake("snapshot_worker",
                 VectorExtensionWorkerProtocol.PROTOCOL_VERSION, start));
 
