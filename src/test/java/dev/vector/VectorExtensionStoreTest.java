@@ -441,4 +441,20 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void approvalRejectsLooseExecutableArtifactsUntilIsolatedRuntimeExists() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "executable_artifact", "Executable artifact", "1.0.0", Map.of()
+        ));
+        Path generatedClass = VectorExtensionStore.getExtensionDirectory("executable_artifact")
+                .resolve("Generated.class");
+        Files.write(generatedClass, new byte[] {0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
+
+        assertFalse(VectorExtensionStore.approveExtension("executable_artifact"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("executable_artifact"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("executable_artifact"));
+        assertTrue(Files.exists(generatedClass));
+    }
+
+
 }
