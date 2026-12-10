@@ -339,7 +339,9 @@ class VectorExtensionStoreTest {
         assertTrue(VectorExtensionStore.approveExtension("restore_extension"));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("restore_extension", "hud_notify", true));
         Path extensionDirectory = VectorExtensionStore.getExtensionDirectory("restore_extension");
-        Files.writeString(extensionDirectory.resolve("user-data.txt"), "keep this data");
+        Path persistentData = extensionDirectory.resolve("data");
+        Files.createDirectories(persistentData);
+        Files.writeString(persistentData.resolve("user-data.txt"), "keep this data");
 
         assertTrue(VectorExtensionStore.uninstallExtension("restore_extension"));
         Path backups = gameDirectory.resolve("vector-data/backups/extensions");
@@ -354,7 +356,7 @@ class VectorExtensionStoreTest {
         assertEquals("pending_approval", VectorExtensionStore.getStatus("restore_extension"));
         assertFalse(VectorPermissionStore.isExtensionEnabled("restore_extension"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("restore_extension", "hud_notify"));
-        assertEquals("keep this data", Files.readString(extensionDirectory.resolve("user-data.txt")));
+        assertEquals("keep this data", Files.readString(persistentData.resolve("user-data.txt")));
         assertFalse(Files.exists(backup));
 
         assertTrue(VectorExtensionStore.approveExtension("restore_extension"));
