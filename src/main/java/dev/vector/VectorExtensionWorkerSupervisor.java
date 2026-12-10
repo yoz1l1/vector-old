@@ -7,6 +7,11 @@ import net.minecraft.text.Text;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
@@ -42,30 +47,72 @@ public final class VectorExtensionWorkerSupervisor {
     private final Map<String, WorkerEntry> workers = new LinkedHashMap<>();
     private final Map<String, VectorExtensionWorkerRestartPolicy> restartPolicies = new LinkedHashMap<>();
     private final Map<String, Long> scheduledRestarts = new LinkedHashMap<>();
+    private final Set<String> launching = new HashSet<>();
+    private final ExecutorService launchExecutor;
+    private boolean closed;
 
     public VectorExtensionWorkerSupervisor(WorkerLauncher launcher) {
         this.launcher = Objects.requireNonNull(launcher, "launcher");
+        this.launchExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "VECTOR-worker-launcher");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     /** Must be called by trusted host code, never from extension manifest data. */
-    public synchronized StartResult start(String extensionId, long nowNanos) {
+    public StartResult start(String extensionId, long nowNanos) {
         if (!validId(extensionId)) return StartResult.NOT_APPROVED_OR_DISABLED;
-        WorkerEntry existing = workers.get(extensionId);
-        if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
-        if (existing != null) cleanup(extensionId, existing);
-        if (!"installed".equals(VectorExtensionStore.getStatus(extensionId))
-                || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
-            return StartResult.NOT_APPROVED_OR_DISABLED;
+        synchronized (this) {
+            if (closed || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
+                    || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
+                return StartResult.NOT_APPROVED_OR_DISABLED;
+            }
+            WorkerEntry existing = workers.get(extensionId);
+            if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
+            if (existing != null) cleanup(extensionId, existing);
+            if (!launching.add(extensionId)) return StartResult.ALREADY_RUNNING;
         }
 
+        final WorkerProcess process;
         try {
-            WorkerProcess process = launcher.launch(extensionId);
-            if (process == null || !process.isAlive()) {
-                if (process != null) safelyDestroy(process);
-                recordFailure(extensionId, nowNanos);
-                notifyPlayer("§cНе удалось запустить worker расширения " + extensionId + ".");
-                return StartResult.LAUNCH_FAILED;
+            // ProcessBuilder.start() runs outside the supervisor monitor so a slow OS
+            // process launch cannot stall the Minecraft client tick.
+            process = launcher.launch(extensionId);
+        } catch (Exception exception) {
+            synchronized (this) {
+                launching.remove(extensionId);
+                if (!closed) recordFailure(extensionId, nowNanos);
             }
+            VectorExtensionManager.log(extensionId, "Не удалось запустить worker: " + safeMessage(exception));
+            notifyPlayer("§cОшибка запуска worker " + extensionId + ": " + safeMessage(exception));
+            return StartResult.LAUNCH_FAILED;
+        }
+
+        if (process == null || !process.isAlive()) {
+            if (process != null) safelyDestroy(process);
+            synchronized (this) {
+                launching.remove(extensionId);
+                if (!closed) recordFailure(extensionId, nowNanos);
+            }
+            notifyPlayer("§cНе удалось запустить worker расширения " + extensionId + ".");
+            return StartResult.LAUNCH_FAILED;
+        }
+
+        synchronized (this) {
+            launching.remove(extensionId);
+            if (closed || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
+                    || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
+                safelyDestroy(process);
+                return StartResult.NOT_APPROVED_OR_DISABLED;
+            }
+            WorkerEntry existing = workers.get(extensionId);
+            if (existing != null && existing.process.isAlive()) {
+                safelyDestroy(process);
+                return StartResult.ALREADY_RUNNING;
+            }
+            if (existing != null) cleanup(extensionId, existing);
+
             VectorExtensionWorkerSession session = new VectorExtensionWorkerSession(extensionId, nowNanos);
             session.processStarted(nowNanos);
             VectorExtensionWorkerMessageQueue incoming = new VectorExtensionWorkerMessageQueue();
@@ -78,12 +125,20 @@ public final class VectorExtensionWorkerSupervisor {
             startIoThreads(extensionId, entry);
             VectorExtensionManager.log(extensionId, "Worker-процесс запущен; ожидается handshake.");
             return StartResult.STARTED;
-        } catch (Exception exception) {
-            recordFailure(extensionId, nowNanos);
-            VectorExtensionManager.log(extensionId, "Не удалось запустить worker: "
-                    + safeMessage(exception));
-            notifyPlayer("§cОшибка запуска worker " + extensionId + ": " + safeMessage(exception));
-            return StartResult.LAUNCH_FAILED;
+        }
+    }
+
+    /** Runs process creation on a dedicated daemon thread, never on the client tick. */
+    public void startAsync(String extensionId, Consumer<StartResult> callback) {
+        try {
+            launchExecutor.execute(() -> {
+                StartResult result = start(extensionId, System.nanoTime());
+                if (callback != null) {
+                    try { callback.accept(result); } catch (RuntimeException ignored) { }
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            if (callback != null) callback.accept(StartResult.NOT_APPROVED_OR_DISABLED);
         }
     }
 
@@ -196,10 +251,16 @@ public final class VectorExtensionWorkerSupervisor {
             }
             if (nowNanos >= scheduled.getValue()) {
                 scheduledRestarts.remove(id);
-                StartResult result = start(id, nowNanos);
-                if (result == StartResult.ALREADY_RUNNING) {
-                    scheduledRestarts.put(id, nowNanos + 250_000_000L);
-                }
+                try {
+                    launchExecutor.execute(() -> {
+                        StartResult result = start(id, System.nanoTime());
+                        if (result == StartResult.ALREADY_RUNNING) {
+                            synchronized (VectorExtensionWorkerSupervisor.this) {
+                                if (!closed) scheduledRestarts.put(id, System.nanoTime() + 250_000_000L);
+                            }
+                        }
+                    });
+                } catch (RejectedExecutionException ignored) { }
             }
         }
     }
@@ -234,6 +295,7 @@ public final class VectorExtensionWorkerSupervisor {
     public synchronized int getScheduledRestartCount() { return scheduledRestarts.size(); }
 
     public synchronized void shutdown(long nowNanos) {
+        closed = true;
         scheduledRestarts.clear();
         for (String id : new java.util.ArrayList<>(workers.keySet())) {
             WorkerEntry entry = workers.get(id);
@@ -247,6 +309,7 @@ public final class VectorExtensionWorkerSupervisor {
             }
         }
         workers.clear();
+        launchExecutor.shutdownNow();
     }
 
     private void startIoThreads(String id, WorkerEntry entry) {
