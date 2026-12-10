@@ -62,21 +62,32 @@ public final class VectorAutomationModuleStore {
         spec.addProperty("action", "notify");
         spec.addProperty("message", message);
 
-        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
-        Files.createDirectories(extensionDirectory);
-        Path realExtensionDirectory = extensionDirectory.toRealPath();
-        Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
-        if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
-            throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
-        }
-        Path specFile = realExtensionDirectory.resolve("automation.json");
-        writeAtomic(specFile, spec.toString());
-
         Map<String, String> permissions = new LinkedHashMap<>();
         permissions.put("hud_notify", "Разрешает показывать игровые уведомления от этого расширения.");
         if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
-            Files.deleteIfExists(specFile);
             throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
+        }
+
+        // Register first: the registry owns creation of the extension directory.
+        // The module remains pending and disabled if writing its spec fails.
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
+        Path specFile = extensionDirectory.resolve("automation.json").normalize();
+        try {
+            Files.createDirectories(extensionDirectory);
+            Path realExtensionDirectory = extensionDirectory.toRealPath();
+            Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+            if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
+                throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
+            }
+            writeAtomic(realExtensionDirectory.resolve("automation.json"), spec.toString());
+        } catch (IOException | RuntimeException exception) {
+            VectorPermissionStore.setExtensionEnabled(id, false);
+            VectorExtensionStore.setStatus(id, "failed");
+            try { Files.deleteIfExists(specFile); } catch (IOException ignored) {}
+            throw new IOException("Расширение зарегистрировано, но запись automation.json не удалась; "
+                    + "оно оставлено отключённым со статусом failed. Причина: "
+                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
+                    exception);
         }
         return id;
     }
