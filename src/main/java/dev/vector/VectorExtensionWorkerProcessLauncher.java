@@ -125,11 +125,6 @@ public final class VectorExtensionWorkerProcessLauncher
             }
             if (allowed < count) truncated = true;
         }
-        if (truncated) {
-            byte[] marker = "\n[VECTOR] stderr log truncated at 1 MiB; remaining output discarded.\n"
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (marker.length <= maxBytes - written) output.write(marker);
-        }
         output.flush();
         return truncated;
     }
