@@ -56,6 +56,10 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("camera_control"));
         assertTrue(contract.contains("auto_aim"));
         assertTrue(contract.contains("game_exit"));
+        assertEquals("Разрешает читать время суток, измерение и состояние погоды мира.",
+                VectorExtensionSdk.getReadCapabilities().get("world_info_read"));
+        assertTrue(contract.contains("world_info_read"));
+        assertTrue(contract.contains("world_snapshot_subscribe"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
         assertTrue(contract.contains("foodLevel"));
