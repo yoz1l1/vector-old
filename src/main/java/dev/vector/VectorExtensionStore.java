@@ -45,8 +45,11 @@ public final class VectorExtensionStore {
             if (Files.exists(registryFile)) {
                 try {
                     registry = GSON.fromJson(Files.readString(registryFile, StandardCharsets.UTF_8), JsonObject.class);
-                    if (registry == null || !registry.has("extensions") || !registry.get("extensions").isJsonObject()) {
-                        throw new IOException("Некорректный реестр расширений");
+                    if (registry == null || !registry.has("extensions") || !registry.get("extensions").isJsonObject()
+                            || !registry.has("schemaVersion") || !registry.get("schemaVersion").isJsonPrimitive()
+                            || !registry.getAsJsonPrimitive("schemaVersion").isNumber()
+                            || registry.get("schemaVersion").getAsInt() != 1) {
+                        throw new IOException("Повреждённый или несовместимый формат реестра расширений");
                     }
                 } catch (Exception invalid) {
                     Path damaged = registryFile.resolveSibling("extensions.corrupt-" + System.currentTimeMillis() + ".json");
