@@ -10,8 +10,8 @@ import java.util.function.Consumer;
  *
  * The caller must invoke dispatchPending on the Minecraft client thread.
  * Every capability request is authorized at dispatch time; no grant is cached.
- * This class currently implements only the explicitly supported HUD notification
- * capability and never exposes Minecraft internals to the worker.
+ * Only explicitly supported host actions and read-only snapshot subscriptions are
+ * handled; Minecraft objects are never exposed to the worker.
  */
 public final class VectorExtensionWorkerRequestDispatcher {
     public static final int MAX_MESSAGES_PER_DISPATCH = 16;
