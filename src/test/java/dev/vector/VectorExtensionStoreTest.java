@@ -1,0 +1,98 @@
+package dev.vector;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorExtensionStoreTest {
+    @TempDir
+    Path gameDirectory;
+
+    @BeforeEach
+    void initializeStores() {
+        VectorPermissionStore.initialize(gameDirectory);
+        VectorExtensionStore.initialize(gameDirectory);
+    }
+
+    @Test
+    void extensionMustBeApprovedBeforeItsCapabilitiesCanBeEnabled() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "sample_extension", "Sample extension", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+
+        assertTrue(VectorExtensionStore.isRegistered("sample_extension"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("sample_extension"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("sample_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
+        assertEquals("Sample extension", VectorExtensionStore.getDisplayName("sample_extension"));
+        assertEquals("1.0.0", VectorExtensionStore.getVersion("sample_extension"));
+        assertEquals("May show notifications.",
+                VectorExtensionStore.getPermissionDescriptions("sample_extension").get("hud_notify"));
+
+        assertTrue(VectorExtensionStore.approveExtension("sample_extension"));
+        assertEquals("installed", VectorExtensionStore.getStatus("sample_extension"));
+        assertTrue(VectorPermissionStore.isExtensionEnabled("sample_extension"));
+
+        // Approval enables the extension container, not its individual capabilities.
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("sample_extension", "hud_notify", true));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
+
+        assertTrue(VectorPermissionStore.setExtensionEnabled("sample_extension", false));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
+    }
+
+    @Test
+    void approvalIsOnlyValidForPendingExtensions() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "sample_extension", "Sample extension", "1.0.0", Map.of("hud_notify", "May show notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("sample_extension"));
+        assertFalse(VectorExtensionStore.approveExtension("sample_extension"));
+        assertFalse(VectorExtensionStore.approveExtension("missing_extension"));
+        assertEquals("installed", VectorExtensionStore.getStatus("sample_extension"));
+    }
+
+    @Test
+    void duplicateRegistrationCannotOverwriteExistingExtensionOrManifest() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "sample_extension", "Original name", "1.0.0", Map.of("hud_notify", "Original permission.")
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("sample_extension").resolve("manifest.json");
+        String originalManifest = Files.readString(manifest);
+
+        assertFalse(VectorExtensionStore.registerPendingExtension(
+                "sample_extension", "Replacement name", "9.9.9", Map.of("dangerous_new_capability", "Replacement.")
+        ));
+
+        assertEquals(originalManifest, Files.readString(manifest));
+        assertEquals("Original name", VectorExtensionStore.getDisplayName("sample_extension"));
+        assertEquals("1.0.0", VectorExtensionStore.getVersion("sample_extension"));
+        assertFalse(VectorPermissionStore.getExtensionPermissions("sample_extension")
+                .containsKey("dangerous_new_capability"));
+    }
+
+    @Test
+    void pendingAndApprovedRegistryStateSurvivesStoreReinitialization() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "sample_extension", "Sample extension", "1.0.0", Map.of("hud_notify", "May show notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("sample_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("sample_extension", "hud_notify", true));
+
+        VectorPermissionStore.initialize(gameDirectory);
+        VectorExtensionStore.initialize(gameDirectory);
+
+        assertTrue(VectorExtensionStore.isRegistered("sample_extension"));
+        assertEquals("installed", VectorExtensionStore.getStatus("sample_extension"));
+        assertTrue(VectorPermissionStore.isExtensionEnabled("sample_extension"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
+    }
+}
