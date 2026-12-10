@@ -40,6 +40,25 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void capsNumberOfConcurrentWorkerProcesses() {
+        AtomicInteger launches = new AtomicInteger();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> {
+            launches.incrementAndGet();
+            return new FakeProcess();
+        });
+        for (String id : new String[]{"worker_one", "worker_two", "worker_three"}) {
+            assertTrue(VectorExtensionStore.registerPendingExtension(
+                    id, id, "1.0.0", Map.of("hud_notify", "HUD notification")));
+            assertTrue(VectorExtensionStore.approveExtension(id));
+            assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start(id));
+        }
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.LIMIT_REACHED, supervisor.start("worker_four"));
+        assertEquals(VectorExtensionWorkerSupervisor.MAX_ACTIVE_WORKERS, launches.get());
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
     void startsOnlyOnceAndRequiresHandshakeBeforeReady() {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         AtomicInteger launches = new AtomicInteger();
