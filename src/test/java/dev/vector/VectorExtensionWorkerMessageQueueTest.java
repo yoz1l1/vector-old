@@ -8,11 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class VectorExtensionWorkerMessageQueueTest {
     private VectorExtensionWorkerProtocol.Message message(String requestId, String text) {
         JsonObject payload = new JsonObject();
-        payload.addProperty("event", "player_snapshot");
-        payload.addProperty("foodLevel", 20);
-        payload.addProperty("health", 20.0);
-        payload.addProperty("lowestEquippedDurabilityPercent", 100);
-        return new VectorExtensionWorkerProtocol.Message("event", "worker_test", null, payload);
+        payload.addProperty("error", text);
+        return new VectorExtensionWorkerProtocol.Message("error", "worker_test", null, payload);
     }
 
     @Test
@@ -25,7 +22,7 @@ class VectorExtensionWorkerMessageQueueTest {
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.FULL,
                 queue.offer(message(null, "overflow"), 200L));
         assertEquals(VectorExtensionWorkerMessageQueue.MAX_MESSAGES, queue.size(200L));
-        assertEquals("x", queue.poll(201L).payload.get("text").getAsString());
+        assertEquals("x", queue.poll(201L).payload.get("error").getAsString());
     }
 
     @Test
@@ -61,7 +58,7 @@ class VectorExtensionWorkerMessageQueueTest {
                 queue.offer(message(null, "newer"), 20L));
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.EXPIRED_OR_INVALID,
                 queue.offer(message(null, "older"), 19L));
-        assertEquals("newer", queue.poll(21L).payload.get("text").getAsString());
+        assertEquals("newer", queue.poll(21L).payload.get("error").getAsString());
     }
 
     @Test
