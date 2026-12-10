@@ -152,4 +152,51 @@ class VectorExtensionStoreTest {
         assertFalse(VectorPermissionStore.getExtensionIds().contains("valid_extension"));
     }
 
+    @Test
+    void updatePreservesExistingGrantsAndAddsNewCapabilitiesDisabled() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "updatable_extension", "Version one", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("updatable_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "updatable_extension", "hud_notify", true
+        ));
+
+        assertTrue(VectorExtensionStore.updateExtension(
+                "updatable_extension", "Version two", "2.0.0",
+                Map.of(
+                        "hud_notify", "May show notifications.",
+                        "inventory_read", "May inspect inventory."
+                )
+        ));
+
+        assertEquals("2.0.0", VectorExtensionStore.getVersion("updatable_extension"));
+        assertEquals("installed", VectorExtensionStore.getStatus("updatable_extension"));
+        assertTrue(VectorPermissionStore.isExtensionEnabled("updatable_extension"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("updatable_extension", "hud_notify"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("updatable_extension", "inventory_read"));
+        assertEquals("Version two", VectorExtensionStore.getDisplayName("updatable_extension"));
+    }
+
+    @Test
+    void updateRejectsPendingExtensionsAndInvalidPermissionIds() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "pending_extension", "Pending", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+        assertFalse(VectorExtensionStore.updateExtension(
+                "pending_extension", "Changed", "2.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+        assertEquals("1.0.0", VectorExtensionStore.getVersion("pending_extension"));
+
+        assertTrue(VectorExtensionStore.approveExtension("pending_extension"));
+        assertFalse(VectorExtensionStore.updateExtension(
+                "pending_extension", "Changed", "2.0.0",
+                Map.of("../escape", "Invalid.")
+        ));
+        assertEquals("1.0.0", VectorExtensionStore.getVersion("pending_extension"));
+    }
+
 }
