@@ -70,27 +70,19 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
-    void deniesRequestsWithExtraFieldsOrOversizedNotificationText() {
+    void rejectsMalformedRequestsAtTheQueueBoundary() {
         var queue = new VectorExtensionWorkerMessageQueue();
         JsonObject extra = new JsonObject();
         extra.addProperty("capability", "hud_notify");
         extra.addProperty("message", "Нельзя");
         extra.addProperty("command", "/op");
-        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.EXPIRED_OR_INVALID,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
                         "capability_request", "worker_test", "req_extra", extra), 1L));
 
-        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.EXPIRED_OR_INVALID,
                 queue.offer(request("worker_test", "req_long", "x".repeat(121)), 2L));
-
-        var dispatcher = new VectorExtensionWorkerRequestDispatcher("worker_test", queue);
-        List<String> notifications = new ArrayList<>();
-        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
-        assertEquals(2, dispatcher.dispatchPending(3L, notifications::add, responses::add));
-        assertTrue(notifications.isEmpty());
-        assertEquals(2, responses.size());
-        assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
-        assertFalse(responses.get(1).payload.get("allowed").getAsBoolean());
+        assertEquals(0, queue.size(3L));
     }
 
     @Test
