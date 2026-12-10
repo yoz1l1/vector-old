@@ -85,6 +85,27 @@ class VectorExtensionCapabilityBrokerTest {
                 notificationRequest(id, "x".repeat(121))).allowed);
     }
 
+    @Test
+    void deniesCapabilityWhenPackageIsTamperedAfterApproval() throws Exception {
+        String id = createPendingExtension();
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(id, "hud_notify", true));
+
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
+        Path automation = extensionDirectory.resolve("automation.json");
+        java.nio.file.Files.writeString(automation, "{\\"changed\\":true}");
+
+        JsonObject manifest = com.google.gson.JsonParser.parseString(
+                java.nio.file.Files.readString(extensionDirectory.resolve("manifest.json"))).getAsJsonObject();
+        JsonObject files = new JsonObject();
+        files.addProperty("automation.json", "0".repeat(64));
+        manifest.add("files", files);
+        java.nio.file.Files.writeString(extensionDirectory.resolve("manifest.json"), manifest.toString());
+
+        assertFalse(VectorExtensionCapabilityBroker.authorize(id,
+                notificationRequest(id, "Should be denied")).allowed);
+    }
+
     private String createPendingExtension() {
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "worker_test", "Worker test", "1.0.0",
