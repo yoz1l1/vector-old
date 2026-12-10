@@ -25,6 +25,8 @@ public final class VectorScreen extends Screen {
     private int selectedExtensionIndex;
     private int extensionListPage;
     private int extensionPermissionPage;
+    private String pendingDeleteExtensionId;
+    private long pendingDeleteUntil;
     private final float[] tabHover = new float[8];
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
@@ -450,6 +452,11 @@ public final class VectorScreen extends Screen {
         }
         c.drawText(textRenderer, Text.literal("v" + VectorExtensionStore.getVersion(selectedId)
                 + "  ·  ID: " + selectedId), x + 166, controlsY + 8, 0xFF91A9B8, false);
+        if (!"pending_approval".equals(status)) {
+            String deleteLabel = selectedId.equals(pendingDeleteExtensionId)
+                    && System.currentTimeMillis() < pendingDeleteUntil ? "ПОДТВЕРДИТЬ УДАЛЕНИЕ" : "УДАЛИТЬ";
+            drawButton(c, x + 340, controlsY, 145, 25, deleteLabel, 0xFFE07A7A);
+        }
 
         java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
         java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
@@ -841,16 +848,38 @@ public final class VectorScreen extends Screen {
                         success = VectorExtensionStore.approveExtension(id);
                         showExtensionNotice(success ? "Расширение " + id + " одобрено. Его отдельные разрешения пока выключены."
                                 : "Не удалось одобрить " + id + ". Проверь файлы и хранилище.");
-                    } else if (VectorPermissionStore.isExtensionEnabled(id)) {
-                        success = VectorPermissionStore.setExtensionEnabled(id, false)
-                                && VectorExtensionStore.setStatus(id, "disabled");
-                        if (!success) VectorPermissionStore.setExtensionEnabled(id, true);
+                    } else if ("disabled".equals(status) && !VectorPermissionStore.isExtensionEnabled(id)) {
+                        success = VectorExtensionStore.enableExtension(id);
+                        showExtensionNotice(success ? "Расширение " + id + " включено." : "Не удалось включить " + id + ".");
+                    } else if (VectorPermissionStore.isExtensionEnabled(id)
+                            || "installed".equals(status) || "failed".equals(status)) {
+                        success = VectorExtensionStore.disableExtension(id);
                         showExtensionNotice(success ? "Расширение " + id + " отключено." : "Не удалось отключить " + id + ".");
                     } else {
-                        success = VectorPermissionStore.setExtensionEnabled(id, true)
-                                && VectorExtensionStore.setStatus(id, "installed");
-                        if (!success) VectorPermissionStore.setExtensionEnabled(id, false);
-                        showExtensionNotice(success ? "Расширение " + id + " включено." : "Не удалось включить " + id + ".");
+                        success = false;
+                        showExtensionNotice("Нельзя изменить состояние расширения: " + status);
+                    }
+                    playUiSound();
+                    return true;
+                }
+                if (!"pending_approval".equals(status)
+                        && inside(mx, my, x + 340, controlsY, x + 485, controlsY + 25)) {
+                    if (!id.equals(pendingDeleteExtensionId) || System.currentTimeMillis() >= pendingDeleteUntil) {
+                        pendingDeleteExtensionId = id;
+                        pendingDeleteUntil = System.currentTimeMillis() + 5000L;
+                        showExtensionNotice("Нажми «ПОДТВЕРДИТЬ УДАЛЕНИЕ» ещё раз в течение 5 секунд. Будет создана резервная копия.");
+                    } else {
+                        boolean removed = VectorExtensionStore.uninstallExtension(id);
+                        pendingDeleteExtensionId = null;
+                        pendingDeleteUntil = 0L;
+                        if (removed) {
+                            selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 2));
+                            extensionPermissionPage = 0;
+                            extensionListPage = selectedExtensionIndex / 2;
+                        }
+                        showExtensionNotice(removed ? "Расширение " + id
+                                + " удалено. Резервная копия сохранена в vector-data/backups/extensions."
+                                : "Удаление " + id + " не завершено. Проверь журнал расширений.");
                     }
                     playUiSound();
                     return true;
