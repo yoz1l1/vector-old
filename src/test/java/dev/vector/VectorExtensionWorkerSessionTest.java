@@ -40,6 +40,28 @@ class VectorExtensionWorkerSessionTest {
     }
 
     @Test
+    void rejectsHandshakeAndTimeoutChecksWithClockBeforeProcessStart() {
+        var session = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
+        assertTrue(session.processStarted(100L));
+        assertFalse(session.acceptHandshake("worker_test", 1, 99L));
+        assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
+
+        var second = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
+        assertTrue(second.processStarted(100L));
+        assertFalse(second.checkTimeouts(99L));
+        assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, second.getState());
+    }
+
+    @Test
+    void heartbeatTimeoutRejectsAtExactDeadline() {
+        var session = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
+        assertTrue(session.processStarted(1L));
+        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.checkTimeouts(22L));
+        assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
+    }
+
+    @Test
     void gracefulStopRequiresSuccessfulProcessExit() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L);
         assertTrue(session.processStarted(1L));
