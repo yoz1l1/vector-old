@@ -17,6 +17,8 @@ class VectorAutomationModuleStoreTest {
     void initializeStores() {
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionManager.initialize(gameDirectory);
+        VectorAutomationRuntime.initialize();
     }
 
     @Test
@@ -175,6 +177,42 @@ class VectorAutomationModuleStoreTest {
         java.nio.file.Files.writeString(automation, content.replace("Health warning", "Changed later"));
 
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.loadRule(id));
+    }
+
+    @Test
+    void runtimeDetectsPackageTamperingAfterRuleWasLoadedAndDisablesOnlyThatExtension() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Loaded integrity check",
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "action": {
+                    "type": "notify",
+                    "message": "Original message"
+                  }
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.setExtensionEnabled(id, true));
+
+        // Simulate a rule already parsed and held in the runtime cache.
+        VectorAutomationModuleStore.Rule loaded = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("hunger_below", loaded.trigger);
+
+        Path automation = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
+        String content = java.nio.file.Files.readString(automation);
+        java.nio.file.Files.writeString(automation, content.replace("Original message", "Tampered message"));
+
+        assertFalse(VectorAutomationRuntime.verifyPackageBeforeExecution(id, null));
+        assertFalse(VectorAutomationRuntime.verifyPackageBeforeExecution(id, null));
+        assertEquals("failed", VectorExtensionStore.getStatus(id));
+        assertFalse(VectorPermissionStore.isExtensionEnabled(id));
+        assertEquals(1, java.nio.file.Files.readString(VectorExtensionManager.getLogFile())
+                .split("контроля целостности во время выполнения", -1).length - 1);
     }
 
 }
