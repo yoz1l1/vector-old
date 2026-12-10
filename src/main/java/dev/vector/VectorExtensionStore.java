@@ -181,6 +181,12 @@ public final class VectorExtensionStore {
             if (!isSupportedManifest(installedManifest, id)) {
                 throw new IOException("Несовместимый или повреждённый manifest; обновление заблокировано.");
             }
+            JsonObject registryEntry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
+            if (registryEntry == null || !registryEntry.has("version")
+                    || !registryEntry.get("version").isJsonPrimitive()
+                    || !registryEntry.get("version").getAsString().equals(installedManifest.get("version").getAsString())) {
+                throw new IOException("Версия в реестре не совпадает с manifest; требуется восстановление.");
+            }
 
             JsonObject manifest = new JsonObject();
             manifest.addProperty("schemaVersion", 1);
@@ -266,6 +272,7 @@ public final class VectorExtensionStore {
             if (!element.isJsonObject()) return false;
             JsonObject permission = element.getAsJsonObject();
             if (!permission.has("id") || !permission.get("id").isJsonPrimitive()
+                    || !permission.getAsJsonPrimitive("id").isString()
                     || !validId(permission.get("id").getAsString())
                     || !seen.add(permission.get("id").getAsString())) return false;
         }
