@@ -212,11 +212,13 @@ class VectorExtensionWorkerSupervisorTest {
                 assertTrue(supervisor.stop("worker_test", System.nanoTime()));
 
                 long stopDeadline = System.nanoTime() + 5_000_000_000L;
-                while (supervisor.getState("worker_test") != null && System.nanoTime() < stopDeadline) {
+                while (supervisor.getState("worker_test") != VectorExtensionWorkerSession.State.STOPPED
+                        && supervisor.getState("worker_test") != VectorExtensionWorkerSession.State.FAILED
+                        && System.nanoTime() < stopDeadline) {
                     supervisor.tick(System.nanoTime());
                     Thread.sleep(10L);
                 }
-                assertNull(supervisor.getState("worker_test"));
+                assertEquals(VectorExtensionWorkerSession.State.STOPPED, supervisor.getState("worker_test"));
                 assertEquals(0, supervisor.getScheduledRestartCount());
             } finally {
                 supervisor.shutdown(System.nanoTime());
@@ -368,7 +370,7 @@ class VectorExtensionWorkerSupervisorTest {
         process.alive = false;
         process.exitCode = 0;
         supervisor.tick(stopAt + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS + 1L);
-        assertNull(supervisor.getState("worker_test"));
+        assertEquals(VectorExtensionWorkerSession.State.STOPPED, supervisor.getState("worker_test"));
     }
 
     @Test
