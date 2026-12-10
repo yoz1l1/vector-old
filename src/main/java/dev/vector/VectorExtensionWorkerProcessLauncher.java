@@ -42,18 +42,36 @@ public final class VectorExtensionWorkerProcessLauncher
         }
 
         String classpath = workerClasspath();
-        Path workingDirectory = gameDirectory.resolve("vector-data").resolve("workers")
-                .resolve(trustedExtensionId).normalize();
-        Path workersRoot = gameDirectory.resolve("vector-data").resolve("workers").normalize();
-        if (!workingDirectory.startsWith(workersRoot)) throw new IOException("Недопустимый каталог worker.");
-        Files.createDirectories(workersRoot);
-        Files.createDirectories(workingDirectory);
         Path realGameDirectory = gameDirectory.toRealPath();
+        Path vectorDataRoot = gameDirectory.resolve("vector-data").normalize();
+        if (Files.isSymbolicLink(vectorDataRoot)) {
+            throw new IOException("Каталог vector-data не может быть символической ссылкой.");
+        }
+        Files.createDirectories(vectorDataRoot);
+        Path realVectorDataRoot = vectorDataRoot.toRealPath();
+        if (!realVectorDataRoot.startsWith(realGameDirectory)
+                || !realVectorDataRoot.equals(realGameDirectory.resolve("vector-data"))) {
+            throw new IOException("Каталог vector-data выходит за пределы хранилища игры.");
+        }
+
+        Path workersRoot = realVectorDataRoot.resolve("workers");
+        if (Files.isSymbolicLink(workersRoot)) {
+            throw new IOException("Каталог workers не может быть символической ссылкой.");
+        }
+        Files.createDirectories(workersRoot);
         Path realWorkersRoot = workersRoot.toRealPath();
+        if (!realWorkersRoot.equals(realVectorDataRoot.resolve("workers"))) {
+            throw new IOException("Каталог workers подменён или выходит за пределы vector-data.");
+        }
+
+        Path workingDirectory = realWorkersRoot.resolve(trustedExtensionId);
+        if (Files.isSymbolicLink(workingDirectory)) {
+            throw new IOException("Рабочий каталог расширения не может быть символической ссылкой.");
+        }
+        Files.createDirectories(workingDirectory);
         Path realWorkingDirectory = workingDirectory.toRealPath();
-        if (!realWorkersRoot.startsWith(realGameDirectory)
-                || !realWorkingDirectory.startsWith(realWorkersRoot)) {
-            throw new IOException("Каталог worker выходит за пределы хранилища VECTOR.");
+        if (!realWorkingDirectory.equals(realWorkersRoot.resolve(trustedExtensionId))) {
+            throw new IOException("Рабочий каталог worker подменён.");
         }
         Path temporaryDirectory = realWorkingDirectory.resolve("tmp");
         Files.createDirectories(temporaryDirectory);
