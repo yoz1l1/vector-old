@@ -192,15 +192,17 @@ public final class VectorExtensionWorkerSupervisor {
                 || entry.session.getState() != VectorExtensionWorkerSession.State.READY
                 || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
                 || !VectorPermissionStore.isExtensionEnabled(extensionId)
-                || !VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")
-                || !VectorExtensionStore.verifyPackageIntegrity(extensionId)) {
+                || !VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")) {
             return false;
         }
+        // Check the cheap permission gates every tick, but hash package files only
+        // when an event is actually due for delivery.
         if (entry.lastSnapshotSentNanos != Long.MIN_VALUE
                 && (nowNanos < entry.lastSnapshotSentNanos
                     || nowNanos - entry.lastSnapshotSentNanos < 500_000_000L)) {
             return false;
         }
+        if (!VectorExtensionStore.verifyPackageIntegrity(extensionId)) return false;
         JsonObject payload = new JsonObject();
         payload.addProperty("event", "player_snapshot");
         payload.addProperty("foodLevel", snapshot.foodLevel());
