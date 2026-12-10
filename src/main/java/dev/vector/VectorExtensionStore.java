@@ -288,6 +288,23 @@ public final class VectorExtensionStore {
         }
     }
 
+    private static boolean hasValidPackageIntegrity(String id, JsonObject manifest, Path realDirectory) {
+        try {
+            if (!manifest.has("files")) return true; // Legacy metadata-only package.
+            if (!manifest.get("files").isJsonObject()) return false;
+            JsonObject digests = manifest.getAsJsonObject("files");
+            if (!digests.has("automation.json") || digests.size() != 1
+                    || !digests.get("automation.json").isJsonPrimitive()
+                    || !digests.getAsJsonPrimitive("automation.json").isString()) return false;
+            Path file = realDirectory.resolve("automation.json");
+            return Files.isRegularFile(file) && file.toRealPath().equals(file)
+                    && sha256(file).equals(digests.get("automation.json").getAsString());
+        } catch (Exception exception) {
+            VectorExtensionManager.log(id, "Проверка целостности пакета не пройдена: " + exception.getMessage());
+            return false;
+        }
+    }
+
     private static String sha256(Path file) throws Exception {
         java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
         try (var input = Files.newInputStream(file)) {
@@ -741,17 +758,7 @@ public final class VectorExtensionStore {
             }
         }
 
-        // Verify every declared package digest before parsing or approving package content.
-        if (manifest.has("files")) {
-            if (!manifest.get("files").isJsonObject()) return false;
-            JsonObject digests = manifest.getAsJsonObject("files");
-            if (!digests.has("automation.json") || digests.size() != 1
-                    || !digests.get("automation.json").isJsonPrimitive()
-                    || !digests.getAsJsonPrimitive("automation.json").isString()) return false;
-            Path integrityFile = realDirectory.resolve("automation.json");
-            if (!Files.isRegularFile(integrityFile)
-                    || !sha256(integrityFile).equals(digests.get("automation.json").getAsString())) return false;
-        }
+        if (!hasValidPackageIntegrity(id, manifest, realDirectory)) return false;
 
         // If this package contains a declarative automation, validate its complete schema now.
         Path automation = realDirectory.resolve("automation.json");
