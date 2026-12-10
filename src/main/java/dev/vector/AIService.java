@@ -149,6 +149,8 @@ public final class AIService {
                     return;
                 }
                 if (!"gemini".equals(provider)) provider = "groq";
+                String alternate = "groq".equals(provider) ? "gemini" : "groq";
+                if (apiKey(provider).isBlank() && !apiKey(alternate).isBlank()) provider = alternate;
                 String answer;
                 String used = provider;
                 try {
