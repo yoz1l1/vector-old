@@ -494,4 +494,36 @@ class VectorExtensionStoreTest {
         }
     }
 
+
+    @Test
+    void approvalRejectsNonStringPermissionIdentifiers() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "numeric_permission", "Numeric permission", "1.0.0",
+                Map.of("hud_notify", "Notifications.")
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("numeric_permission").resolve("manifest.json");
+        String content = Files.readString(manifest);
+        Files.writeString(manifest, content.replace("\"id\": \"hud_notify\"", "\"id\": 123"));
+
+        assertFalse(VectorExtensionStore.approveExtension("numeric_permission"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("numeric_permission"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("numeric_permission"));
+    }
+
+    @Test
+    void approvalRejectsNonStringPermissionDescriptions() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "numeric_description", "Numeric description", "1.0.0",
+                Map.of("hud_notify", "Notifications.")
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("numeric_description").resolve("manifest.json");
+        String content = Files.readString(manifest);
+        Files.writeString(manifest, content.replace(
+                "\"description\": \"Notifications.\"", "\"description\": 123"));
+
+        assertFalse(VectorExtensionStore.approveExtension("numeric_description"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("numeric_description"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("numeric_description"));
+    }
+
 }
