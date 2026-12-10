@@ -20,11 +20,15 @@ public final class VectorExtensionWorkerMessageQueue {
 
     private final ArrayDeque<Entry> entries = new ArrayDeque<>();
     private int queuedBytes;
+    private long lastOfferNanos = Long.MIN_VALUE;
     private boolean closed;
 
     public synchronized OfferResult offer(VectorExtensionWorkerProtocol.Message message,
                                            long nowNanos) {
         if (closed) return OfferResult.CLOSED;
+        if (lastOfferNanos != Long.MIN_VALUE && nowNanos < lastOfferNanos) {
+            return OfferResult.EXPIRED_OR_INVALID;
+        }
         pruneExpired(nowNanos);
         final int messageBytes;
         try {
@@ -39,6 +43,7 @@ public final class VectorExtensionWorkerMessageQueue {
         }
         entries.addLast(new Entry(message, nowNanos, messageBytes));
         queuedBytes += messageBytes;
+        lastOfferNanos = nowNanos;
         return OfferResult.ACCEPTED;
     }
 
@@ -64,6 +69,7 @@ public final class VectorExtensionWorkerMessageQueue {
         closed = true;
         entries.clear();
         queuedBytes = 0;
+        lastOfferNanos = Long.MIN_VALUE;
     }
 
     private void pruneExpired(long nowNanos) {
