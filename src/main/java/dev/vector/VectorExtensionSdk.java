@@ -33,14 +33,13 @@ public final class VectorExtensionSdk {
     );
 
     /** All permission IDs the model may declare in a generated module. */
-    private static final Map<String, String> PERMISSION_CATALOG = Map.of(
+    private static final Map<String, String> BASE_PERMISSION_CATALOG = Map.of(
             "hud_notify", "Разрешает показывать уведомления VECTOR на HUD.",
             "chat_send", "Разрешает отправлять обычный текст в чат; slash-команды запрещены.",
             "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.",
             "world_info_read", "Разрешает читать время, измерение и погоду мира.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
             "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z.",
-            "hud_actionbar", "Разрешает показывать обычный текст в строке actionbar над панелью быстрого доступа."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
@@ -79,7 +78,11 @@ public final class VectorExtensionSdk {
     }
 
     public static Map<String, String> getPermissionCatalog() {
-        return PERMISSION_CATALOG;
+        // Operation permissions are derived from the operation registry, so a new
+        // safe adapter automatically becomes a visible, default-off permission.
+        Map<String, String> catalog = new java.util.LinkedHashMap<>(BASE_PERMISSION_CATALOG);
+        catalog.putAll(VectorOperationRegistry.getRequiredPermissions());
+        return Map.copyOf(catalog);
     }
 
     public static TriggerDescriptor getTrigger(String id) {

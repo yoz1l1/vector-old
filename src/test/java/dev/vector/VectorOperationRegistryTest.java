@@ -27,9 +27,9 @@ class VectorOperationRegistryTest {
     void exposesClosedOperationCatalogAndPermissionMapping() {
         assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar"),
                 VectorOperationRegistry.getCatalog().keySet());
-        assertEquals("hud_actionbar", VectorOperationRegistry.getRequiredPermissions()
-                .entrySet().stream().filter(e -> e.getValue() != null).filter(e -> e.getKey().equals("hud_actionbar"))
-                .findFirst().orElseThrow().getKey());
+        assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_actionbar"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("hud_actionbar"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_actionbar").contains("actionbar"));
         assertFalse(VectorOperationRegistry.getCatalog().containsKey("player_movement"));
     }
 

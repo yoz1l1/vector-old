@@ -19,7 +19,7 @@ import java.util.Set;
  */
 public final class VectorOperationRegistry {
     public record OperationDescriptor(String id, String description, String permissionId,
-                                      int maximumMessageLength) {}
+                                      String permissionDescription, int maximumMessageLength) {}
     public record OperationCall(String id, String message) {}
 
     @FunctionalInterface
@@ -38,7 +38,7 @@ public final class VectorOperationRegistry {
         Map<String, RegisteredOperation> operations = new LinkedHashMap<>();
         register(operations, new OperationDescriptor("hud.notify",
                 "Показывает короткое уведомление VECTOR поверх игрового интерфейса.",
-                "hud_notify", 120),
+                "hud_notify", "Разрешает показывать уведомления VECTOR на HUD.", 120),
                 (client, id, message) -> {
                     VectorToastHud.show(VectorExtensionStore.getDisplayName(id), message);
                     VectorExtensionManager.log(id, "HUD-уведомление показано.");
@@ -46,7 +46,7 @@ public final class VectorOperationRegistry {
                 });
         register(operations, new OperationDescriptor("chat.send",
                 "Отправляет обычный текст в игровой чат; slash-команды запрещены.",
-                "chat_send", 256),
+                "chat_send", "Разрешает отправлять обычный текст в чат; slash-команды запрещены.", 256),
                 (client, id, message) -> {
                     if (client.player == null || client.player.networkHandler == null
                             || message.startsWith("/")) return false;
@@ -56,7 +56,7 @@ public final class VectorOperationRegistry {
                 });
         register(operations, new OperationDescriptor("hud.actionbar",
                 "Показывает короткий текст в строке над панелью быстрого доступа.",
-                "hud_actionbar", 256),
+                "hud_actionbar", "Разрешает показывать обычный текст в строке actionbar над панелью быстрого доступа.", 256),
                 (client, id, message) -> {
                     if (client.player == null) return false;
                     client.player.sendMessage(Text.literal(message), true);
@@ -85,7 +85,7 @@ public final class VectorOperationRegistry {
         Map<String, String> result = new LinkedHashMap<>();
         for (RegisteredOperation operation : OPERATIONS.values()) {
             result.put(operation.descriptor().permissionId(),
-                    VectorExtensionSdk.getPermissionCatalog().get(operation.descriptor().permissionId()));
+                    operation.descriptor().permissionDescription());
         }
         return Map.copyOf(result);
     }
