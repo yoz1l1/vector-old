@@ -50,6 +50,7 @@ public final class VectorClient implements ClientModInitializer {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionDraftStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
+        VectorExtensionWorkerRuntime.initialize(gameDirectory);
         VectorAutomationRuntime.initialize();
         VectorMemoryStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
@@ -103,6 +104,7 @@ public final class VectorClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
             VectorExtensionManager.tick(client);
+            VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
@@ -123,6 +125,7 @@ public final class VectorClient implements ClientModInitializer {
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            VectorExtensionWorkerRuntime.shutdown();
             VectorExtensionManager.shutdown();
             voiceInput.close();
             if (promptVoiceInput != null) promptVoiceInput.close();
