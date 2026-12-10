@@ -438,9 +438,11 @@ class VectorExtensionWorkerSupervisorTest {
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
-        private int exitCode;\n        private final java.io.ByteArrayOutputStream input = new java.io.ByteArrayOutputStream();
+        private int exitCode;
+        private final java.io.ByteArrayOutputStream input = new java.io.ByteArrayOutputStream();
 
-        @Override public boolean isAlive() { return alive; }\n        @Override public java.io.OutputStream stdin() { return input; }
+        @Override public boolean isAlive() { return alive; }
+        @Override public java.io.OutputStream stdin() { return input; }
         @Override public int exitValue() {
             if (alive) throw new IllegalThreadStateException("still running");
             return exitCode;
