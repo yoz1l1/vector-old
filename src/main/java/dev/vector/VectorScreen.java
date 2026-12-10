@@ -730,11 +730,16 @@ public final class VectorScreen extends Screen {
             if (inside(mx, my, x + 344, boxY + 120, x + 494, boxY + 146)) {
                 promptDraft = ""; VectorConfig.customPrompt = ""; VectorConfig.save(); promptFocused = true; return true;
             }
-            if (inside(mx,my,x,boxY+178,x+250,boxY+205)) VectorConfig.permissionInventory = !VectorConfig.permissionInventory;
-            else if (inside(mx,my,x+266,boxY+178,x+516,boxY+205)) VectorConfig.permissionDrop = !VectorConfig.permissionDrop;
-            else if (inside(mx,my,x,boxY+211,x+250,boxY+238)) VectorConfig.permissionSettings = !VectorConfig.permissionSettings;
-            else if (inside(mx,my,x+266,boxY+211,x+516,boxY+238)) VectorConfig.permissionMenuCommands = !VectorConfig.permissionMenuCommands;
-            else if (inside(mx,my,x,boxY+244,x+250,boxY+271)) VectorConfig.permissionChatSend = !VectorConfig.permissionChatSend;
+            if (inside(mx,my,x,boxY+178,x+250,boxY+205))
+                VectorPermissionStore.setBuiltInEnabled("inventory", !VectorPermissionStore.isBuiltInEnabled("inventory"));
+            else if (inside(mx,my,x+266,boxY+178,x+516,boxY+205))
+                VectorPermissionStore.setBuiltInEnabled("drop", !VectorPermissionStore.isBuiltInEnabled("drop"));
+            else if (inside(mx,my,x,boxY+211,x+250,boxY+238))
+                VectorPermissionStore.setBuiltInEnabled("settings", !VectorPermissionStore.isBuiltInEnabled("settings"));
+            else if (inside(mx,my,x+266,boxY+211,x+516,boxY+238))
+                VectorPermissionStore.setBuiltInEnabled("menu_commands", !VectorPermissionStore.isBuiltInEnabled("menu_commands"));
+            else if (inside(mx,my,x,boxY+244,x+250,boxY+271))
+                VectorPermissionStore.setBuiltInEnabled("chat_send", !VectorPermissionStore.isBuiltInEnabled("chat_send"));
             else { promptFocused = false; return true; }
             VectorConfig.save(); playUiSound(); return true;
         }
