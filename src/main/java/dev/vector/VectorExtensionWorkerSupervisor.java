@@ -221,9 +221,11 @@ public final class VectorExtensionWorkerSupervisor {
                 if (entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
                     entry.session.requestStop();
                 }
+                entry.incoming.close();
                 try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
             }
         }
+        workers.clear();
     }
 
     private void startReader(String id, WorkerEntry entry) {
