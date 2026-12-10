@@ -40,5 +40,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
+        assertTrue(contract.contains("foodLevel"));
+        assertTrue(contract.contains("lowestEquippedDurabilityPercent"));
+        assertTrue(contract.contains("Minecraft-объектов"));
     }
 }
