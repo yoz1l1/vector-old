@@ -400,12 +400,47 @@ class VectorExtensionWorkerSupervisorTest {
         supervisor.shutdown(System.nanoTime());
     }
 
+
+    @Test
+    void sendsOnlyPermissionGrantedPlayerSnapshotsAtBoundedRate() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "snapshot_worker", "Snapshot worker", "1.0.0",
+                Map.of("player_status_read", "Read limited player status.")));
+        assertTrue(VectorExtensionStore.approveExtension("snapshot_worker"));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("snapshot_worker", true));
+
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                supervisor.start("snapshot_worker"));
+        long start = 1_000_000_000L;
+        assertTrue(supervisor.acceptHandshake("snapshot_worker",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, start));
+
+        var snapshot = new VectorExtensionSnapshot(17, 18.0f, 64);
+        assertFalse(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start),
+                "Snapshot delivery must be denied before the dedicated grant.");
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_worker", "player_status_read", true));
+        assertTrue(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start));
+        assertFalse(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 100_000_000L),
+                "Snapshot events must be rate-limited.");
+        assertTrue(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 500_000_000L));
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_worker", "player_status_read", false));
+        assertFalse(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 1_000_000_000L),
+                "Revoking the grant must immediately stop delivery.");
+        supervisor.shutdown(System.nanoTime());
+    }
+
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
-        private int exitCode;
+        private int exitCode;\n        private final java.io.ByteArrayOutputStream input = new java.io.ByteArrayOutputStream();
 
-        @Override public boolean isAlive() { return alive; }
+        @Override public boolean isAlive() { return alive; }\n        @Override public java.io.OutputStream stdin() { return input; }
         @Override public int exitValue() {
             if (alive) throw new IllegalThreadStateException("still running");
             return exitCode;
