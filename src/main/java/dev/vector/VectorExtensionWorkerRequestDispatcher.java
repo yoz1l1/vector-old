@@ -23,15 +23,23 @@ public final class VectorExtensionWorkerRequestDispatcher {
     private final String trustedExtensionId;
     private final VectorExtensionWorkerMessageQueue incoming;
     private final Consumer<Boolean> snapshotSubscriptionHandler;
+    private final Consumer<Boolean> worldSnapshotSubscriptionHandler;
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming) {
-        this(trustedExtensionId, incoming, ignored -> {});
+        this(trustedExtensionId, incoming, ignored -> {}, ignored -> {});
     }
 
     public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
                                                    VectorExtensionWorkerMessageQueue incoming,
                                                    Consumer<Boolean> snapshotSubscriptionHandler) {
+        this(trustedExtensionId, incoming, snapshotSubscriptionHandler, ignored -> {});
+    }
+
+    public VectorExtensionWorkerRequestDispatcher(String trustedExtensionId,
+                                                   VectorExtensionWorkerMessageQueue incoming,
+                                                   Consumer<Boolean> snapshotSubscriptionHandler,
+                                                   Consumer<Boolean> worldSnapshotSubscriptionHandler) {
         if (trustedExtensionId == null || !trustedExtensionId.matches("[a-z][a-z0-9_-]{2,47}")) {
             throw new IllegalArgumentException("Некорректный доверенный ID расширения.");
         }
@@ -39,6 +47,8 @@ public final class VectorExtensionWorkerRequestDispatcher {
         this.incoming = Objects.requireNonNull(incoming, "incoming");
         this.snapshotSubscriptionHandler = Objects.requireNonNull(
                 snapshotSubscriptionHandler, "snapshotSubscriptionHandler");
+        this.worldSnapshotSubscriptionHandler = Objects.requireNonNull(
+                worldSnapshotSubscriptionHandler, "worldSnapshotSubscriptionHandler");
     }
 
     /**
@@ -99,6 +109,36 @@ public final class VectorExtensionWorkerRequestDispatcher {
                     } catch (RuntimeException ignored) {
                         // The supervisor callback is an in-memory state update and should not fail.
                     }
+                }
+                continue;
+            }
+
+            if ("world_snapshot_subscribe".equals(safeCapabilityName(request))) {
+                String operation = request.payload.has("message")
+                        && request.payload.get("message").isJsonPrimitive()
+                        && request.payload.getAsJsonPrimitive("message").isString()
+                        ? request.payload.get("message").getAsString() : "";
+                boolean allowed = ("subscribe".equals(operation) || "unsubscribe".equals(operation))
+                        && "installed".equals(VectorExtensionStore.getStatus(trustedExtensionId))
+                        && VectorPermissionStore.isExtensionEnabled(trustedExtensionId)
+                        && VectorPermissionStore.isExtensionPermissionEnabled(
+                                trustedExtensionId, "world_info_read")
+                        && VectorExtensionStore.verifyPackageIntegrity(trustedExtensionId);
+                String error = "Требуются установленное и включённое расширение, разрешение world_info_read и корректный пакет.";
+                JsonObject subscriptionPayload = new JsonObject();
+                subscriptionPayload.addProperty("allowed", allowed);
+                if (allowed) subscriptionPayload.addProperty("capability", "world_snapshot_subscribe");
+                else subscriptionPayload.addProperty("error", error);
+                boolean responseQueued = false;
+                try {
+                    responseSink.accept(new VectorExtensionWorkerProtocol.Message(
+                            "capability_result", trustedExtensionId, request.requestId, subscriptionPayload));
+                    responseQueued = true;
+                } catch (RuntimeException ignored) { }
+                if (allowed && responseQueued) {
+                    try {
+                        worldSnapshotSubscriptionHandler.accept("subscribe".equals(operation));
+                    } catch (RuntimeException ignored) { }
                 }
                 continue;
             }
