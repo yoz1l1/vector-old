@@ -721,11 +721,17 @@ public final class VectorExtensionStore {
             throw new IllegalArgumentException("Недопустимый путь данных расширения");
         }
         try {
-            Files.createDirectories(directory);
             Path realRoot = extensionsDirectory.toRealPath();
+            Path extensionDirectory = getExtensionDirectory(id);
+            Path realExtensionDirectory = extensionDirectory.toRealPath();
+            if (!realExtensionDirectory.startsWith(realRoot)
+                    || !realExtensionDirectory.equals(extensionDirectory.toAbsolutePath().normalize())) {
+                throw new SecurityException("Каталог расширения подменён ссылкой или находится вне extensions.");
+            }
+            Files.createDirectories(directory);
             Path realDirectory = directory.toRealPath();
-            if (!realDirectory.startsWith(realRoot)) {
-                throw new SecurityException("Каталог данных расширения выходит за пределы vector-data/extensions");
+            if (!realDirectory.startsWith(realExtensionDirectory) || realDirectory.equals(realExtensionDirectory)) {
+                throw new SecurityException("Каталог данных выходит за пределы собственного каталога расширения.");
             }
             return realDirectory;
         } catch (IOException exception) {
