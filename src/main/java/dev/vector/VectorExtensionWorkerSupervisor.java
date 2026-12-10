@@ -120,7 +120,13 @@ public final class VectorExtensionWorkerSupervisor {
             VectorExtensionWorkerTransport.writeMessage(entry.process.stdin(), message);
             return true;
         } catch (java.io.IOException exception) {
-            failAndTerminate(extensionId, entry, "Ошибка записи IPC: " + exception.getMessage(), System.nanoTime());
+            if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
+                entry.incoming.close();
+                try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+                VectorExtensionManager.log(extensionId, "Worker не принял shutdown; процесс принудительно остановлен.");
+            } else {
+                failAndTerminate(extensionId, entry, "Ошибка записи IPC: " + exception.getMessage(), System.nanoTime());
+            }
             return false;
         }
     }
