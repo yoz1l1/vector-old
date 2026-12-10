@@ -132,6 +132,19 @@ public final class VectorPermissionStore {
         return true;
     }
 
+    /** Removes only a disabled extension permission record; used for failed installation rollback. */
+    public static synchronized boolean removeDisabledExtension(String extensionId) {
+        JsonObject extension = getExtension(extensionId);
+        if (extension == null || (extension.has("enabled") && extension.get("enabled").getAsBoolean())) return false;
+        JsonObject previous = data.deepCopy();
+        data.getAsJsonObject("extensions").remove(extensionId);
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
+        return true;
+    }
+
     /** An extension remains disabled until the user explicitly approves it. */
     public static synchronized boolean isExtensionEnabled(String extensionId) {
         JsonObject extension = getExtension(extensionId);
