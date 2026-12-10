@@ -110,7 +110,7 @@ public final class VectorExtensionStore {
             manifest.add("permissions", permissions);
             writeAtomic(manifestPath, GSON.toJson(manifest));
 
-            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) {
+            if (!VectorPermissionStore.registerNewExtension(id, permissionDescriptions.keySet())) {
                 throw new IOException("Не удалось сохранить разрешения расширения.");
             }
             permissionsRegistered = true;
