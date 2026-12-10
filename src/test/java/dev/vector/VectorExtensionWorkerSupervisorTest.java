@@ -299,6 +299,32 @@ class VectorExtensionWorkerSupervisorTest {
         assertNull(supervisor.getState("worker_test"));
     }
 
+    @Test
+    void refusesToLaunchWorkerWhenPackageIntegrityCheckFails() throws Exception {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        Path directory = VectorExtensionStore.getExtensionDirectory("worker_test");
+        Path automation = directory.resolve("automation.json");
+        java.nio.file.Files.writeString(automation, "{\\"test\\":true}");
+        Path manifestPath = directory.resolve("manifest.json");
+        JsonObject manifest = com.google.gson.JsonParser.parseString(
+                java.nio.file.Files.readString(manifestPath)).getAsJsonObject();
+        JsonObject files = new JsonObject();
+        files.addProperty("automation.json", "0".repeat(64));
+        manifest.add("files", files);
+        java.nio.file.Files.writeString(manifestPath, manifest.toString());
+
+        AtomicInteger launches = new AtomicInteger();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> {
+            launches.incrementAndGet();
+            return new FakeProcess();
+        });
+
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.NOT_APPROVED_OR_DISABLED,
+                supervisor.start("worker_test"));
+        assertEquals(0, launches.get());
+        supervisor.shutdown(System.nanoTime());
+    }
+
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
