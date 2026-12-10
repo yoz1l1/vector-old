@@ -61,7 +61,7 @@ public final class VectorExtensionWorkerSupervisor {
     }
 
     /** Must be called by trusted host code, never from extension manifest data. */
-    public StartResult start(String extensionId, long nowNanos) {
+    public StartResult start(String extensionId) {
         if (!validId(extensionId)) return StartResult.NOT_APPROVED_OR_DISABLED;
         synchronized (this) {
             if (closed || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
@@ -82,7 +82,7 @@ public final class VectorExtensionWorkerSupervisor {
         } catch (Exception exception) {
             synchronized (this) {
                 launching.remove(extensionId);
-                if (!closed) recordFailure(extensionId, nowNanos);
+                if (!closed) recordFailure(extensionId, System.nanoTime());
             }
             VectorExtensionManager.log(extensionId, "Не удалось запустить worker: " + safeMessage(exception));
             notifyPlayer("§cОшибка запуска worker " + extensionId + ": " + safeMessage(exception));
@@ -113,12 +113,13 @@ public final class VectorExtensionWorkerSupervisor {
             }
             if (existing != null) cleanup(extensionId, existing);
 
-            VectorExtensionWorkerSession session = new VectorExtensionWorkerSession(extensionId, nowNanos);
-            session.processStarted(nowNanos);
+            long processStartedAtNanos = System.nanoTime();
+            VectorExtensionWorkerSession session = new VectorExtensionWorkerSession(extensionId, processStartedAtNanos);
+            session.processStarted(processStartedAtNanos);
             VectorExtensionWorkerMessageQueue incoming = new VectorExtensionWorkerMessageQueue();
             VectorExtensionWorkerRestartPolicy restartPolicy =
                     restartPolicies.computeIfAbsent(extensionId, ignored -> new VectorExtensionWorkerRestartPolicy());
-            restartPolicy.processStarted(nowNanos);
+            restartPolicy.processStarted(processStartedAtNanos);
             WorkerEntry entry = new WorkerEntry(process, session, incoming,
                     new VectorExtensionWorkerMessageQueue(), restartPolicy);
             workers.put(extensionId, entry);
@@ -132,7 +133,7 @@ public final class VectorExtensionWorkerSupervisor {
     public void startAsync(String extensionId, Consumer<StartResult> callback) {
         try {
             launchExecutor.execute(() -> {
-                StartResult result = start(extensionId, System.nanoTime());
+                StartResult result = start(extensionId);
                 if (callback != null) {
                     try { callback.accept(result); } catch (RuntimeException ignored) { }
                 }
@@ -254,7 +255,7 @@ public final class VectorExtensionWorkerSupervisor {
                 scheduledRestarts.remove(id);
                 try {
                     launchExecutor.execute(() -> {
-                        StartResult result = start(id, System.nanoTime());
+                        StartResult result = start(id);
                         if (result == StartResult.ALREADY_RUNNING) {
                             synchronized (VectorExtensionWorkerSupervisor.this) {
                                 if (!closed) scheduledRestarts.put(id, System.nanoTime() + 250_000_000L);
