@@ -39,11 +39,14 @@ public final class VectorAutomationModuleStore {
         requireKeys(action, Set.of("type", "message"), "action");
 
         String triggerType = requiredString(trigger, "type", 32);
-        if (!"hunger_below".equals(triggerType) && !"health_below".equals(triggerType)) {
-            throw new IOException("Пока поддерживаются только события hunger_below и health_below.");
+        if (!Set.of("hunger_below", "health_below", "durability_below").contains(triggerType)) {
+            throw new IOException("Поддерживаются hunger_below, health_below и durability_below.");
         }
         int threshold = requiredInt(trigger, "threshold");
-        if (threshold < 1 || threshold > 19) throw new IOException("Порог события должен быть от 1 до 19.");
+        int maximumThreshold = "durability_below".equals(triggerType) ? 99 : 19;
+        if (threshold < 1 || threshold > maximumThreshold) {
+            throw new IOException("Порог события должен быть от 1 до " + maximumThreshold + ".");
+        }
         int cooldown = requiredInt(trigger, "cooldownSeconds");
         if (cooldown < 30 || cooldown > 3600) throw new IOException("Пауза уведомлений должна быть от 30 до 3600 секунд.");
 
@@ -109,12 +112,14 @@ public final class VectorAutomationModuleStore {
         if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
         String trigger = requiredString(spec, "trigger", 32);
         String action = requiredString(spec, "action", 24);
-        if ((!trigger.equals("hunger_below") && !trigger.equals("health_below")) || !action.equals("notify")) {
+        if (!Set.of("hunger_below", "health_below", "durability_below").contains(trigger)
+                || !action.equals("notify")) {
             throw new IOException("Файл содержит неподдерживаемый тип события или действия.");
         }
         int threshold = requiredInt(spec, "threshold");
+        int maximumThreshold = "durability_below".equals(trigger) ? 99 : 19;
         int cooldown = requiredInt(spec, "cooldownSeconds");
-        if (threshold < 1 || threshold > 19 || cooldown < 30 || cooldown > 3600) {
+        if (threshold < 1 || threshold > maximumThreshold || cooldown < 30 || cooldown > 3600) {
             throw new IOException("Параметры автоматизации вне допустимого диапазона.");
         }
         String message = sanitizeMessage(requiredString(spec, "message", 120));
