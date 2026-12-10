@@ -242,7 +242,7 @@ public final class VectorExtensionWorkerProtocol {
                 if (!"player_snapshot".equals(payload.get("event").getAsString())
                         || !isNumberInRange(payload.get("foodLevel"), 0, 20)
                         || !isNumberInRange(payload.get("health"), 0, 2048)
-                        || !isNumberInRange(payload.get("lowestEquippedDurabilityPercent"), 0, 100)) {
+                        || !isNumberInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)) {
                     throw new IOException("Некорректные данные события player_snapshot.");
                 }
             }
