@@ -93,9 +93,14 @@ public final class VectorPermissionStore {
     /** Changes a built-in permission and persists it immediately. */
     public static synchronized boolean setBuiltInEnabled(String permissionId, boolean enabled) {
         if (!BUILT_INS.contains(permissionId) || data == null) return false;
+        JsonObject previous = data.deepCopy();
         data.getAsJsonObject("builtin").addProperty(permissionId, enabled);
+        if (!saveInternal()) {
+            data = previous;
+            syncLegacyFields();
+            return false;
+        }
         syncLegacyFields();
-        saveInternal();
         return true;
     }
 
@@ -105,6 +110,7 @@ public final class VectorPermissionStore {
      */
     public static synchronized boolean registerExtension(String extensionId, Set<String> permissionIds) {
         if (!validId(extensionId) || data == null || permissionIds == null) return false;
+        JsonObject previous = data.deepCopy();
         JsonObject extensions = data.getAsJsonObject("extensions");
         JsonObject extension = extensions.has(extensionId) && extensions.get(extensionId).isJsonObject()
                 ? extensions.getAsJsonObject(extensionId) : new JsonObject();
@@ -117,7 +123,10 @@ public final class VectorPermissionStore {
         }
         extension.add("permissions", permissions);
         extensions.add(extensionId, extension);
-        saveInternal();
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
         return true;
     }
 
@@ -130,8 +139,12 @@ public final class VectorPermissionStore {
     public static synchronized boolean setExtensionEnabled(String extensionId, boolean enabled) {
         JsonObject extension = getExtension(extensionId);
         if (extension == null) return false;
+        JsonObject previous = data.deepCopy();
         extension.addProperty("enabled", enabled);
-        saveInternal();
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
         return true;
     }
 
@@ -153,9 +166,13 @@ public final class VectorPermissionStore {
         JsonObject permissions = extension.has("permissions") && extension.get("permissions").isJsonObject()
                 ? extension.getAsJsonObject("permissions") : new JsonObject();
         if (!permissions.has(permissionId)) return false;
+        JsonObject previous = data.deepCopy();
         permissions.addProperty(permissionId, enabled);
         extension.add("permissions", permissions);
-        saveInternal();
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
         return true;
     }
 
@@ -218,8 +235,8 @@ public final class VectorPermissionStore {
         VectorConfig.permissionChatSend = builtins.get("chat_send").getAsBoolean();
     }
 
-    private static void saveInternal() {
-        if (file == null || data == null) return;
+    private static boolean saveInternal() {
+        if (file == null || data == null) return false;
         Path temporary = file.resolveSibling("permissions.json.tmp");
         Path backup = file.resolveSibling("permissions.backup.json");
         try {
@@ -231,9 +248,11 @@ public final class VectorPermissionStore {
             } catch (AtomicMoveNotSupportedException ignored) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
+            return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить разрешения: " + exception.getMessage());
             try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            return false;
         }
     }
 }
