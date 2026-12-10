@@ -301,7 +301,7 @@ public final class VectorExtensionStore {
             JsonObject manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
             return isSupportedManifest(manifest, id) && hasValidPackageIntegrity(id, manifest, realDirectory);
         } catch (Exception exception) {
-            VectorExtensionManager.log(id, "Проверка целостности пакета не пройдена: " + exception.getMessage());
+            // Callers decide how to report failure; verification may run every client tick.
             return false;
         }
     }
@@ -318,7 +318,6 @@ public final class VectorExtensionStore {
             return Files.isRegularFile(file) && file.toRealPath().equals(file)
                     && sha256(file).equals(digests.get("automation.json").getAsString());
         } catch (Exception exception) {
-            VectorExtensionManager.log(id, "Проверка целостности пакета не пройдена: " + exception.getMessage());
             return false;
         }
     }
