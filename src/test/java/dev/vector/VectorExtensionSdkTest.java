@@ -1,10 +1,16 @@
 package dev.vector;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class VectorExtensionSdkTest {
+    @TempDir Path gameDirectory;
+
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
@@ -43,5 +49,27 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("foodLevel"));
         assertTrue(contract.contains("lowestEquippedDurabilityPercent"));
         assertTrue(contract.contains("Minecraft-объектов"));
+        assertTrue(contract.contains("player_status_read"));
     }
-}
+    @Test
+    void snapshotSubscriptionRequiresGrantAndCanBeRevoked() {
+        VectorPermissionStore.initialize(gameDirectory);
+        assertTrue(VectorPermissionStore.registerNewExtension("snapshot_test",
+                Set.of("player_status_read")));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("snapshot_test", true));
+        VectorExtensionContext context = new VectorExtensionContext("snapshot_test");
+
+        assertThrows(SecurityException.class, context::subscribeToPlayerSnapshots);
+        assertFalse(context.isPlayerSnapshotSubscribed());
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_test", "player_status_read", true));
+        context.subscribeToPlayerSnapshots();
+        assertTrue(context.isPlayerSnapshotSubscribed());
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_test", "player_status_read", false));
+        assertFalse(context.hasPermission("player_status_read"));
+        context.unsubscribeFromPlayerSnapshots();
+        assertFalse(context.isPlayerSnapshotSubscribed());
+    }
