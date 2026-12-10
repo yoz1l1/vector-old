@@ -3,6 +3,7 @@ package dev.vector;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Host-owned supervisor for isolated worker processes.
@@ -94,6 +95,17 @@ public final class VectorExtensionWorkerSupervisor {
         return entry == null ? null : entry.incoming;
     }
 
+    /** Must be called on the Minecraft client thread; authorization is rechecked for every request. */
+    public synchronized int dispatchIncoming(String extensionId, long nowNanos,
+                                             Consumer<String> hudNotifier,
+                                             Consumer<VectorExtensionWorkerProtocol.Message> responseSink) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (entry == null || entry.session.getState() != VectorExtensionWorkerSession.State.READY) return 0;
+        VectorExtensionWorkerRequestDispatcher dispatcher =
+                new VectorExtensionWorkerRequestDispatcher(extensionId, entry.incoming);
+        return dispatcher.dispatchPending(nowNanos, hudNotifier, responseSink);
+    }
+
     /** Poll from a host tick. It never waits for a process to exit. */
     public synchronized void tick(long nowNanos) {
         for (Map.Entry<String, WorkerEntry> item : new java.util.ArrayList<>(workers.entrySet())) {
@@ -159,6 +171,7 @@ public final class VectorExtensionWorkerSupervisor {
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || !entry.session.requestStop()) return false;
         scheduledRestarts.remove(extensionId);
+        entry.incoming.close();
         entry.stopDeadlineNanos = nowNanos + STOP_GRACE_NANOS;
         try {
             entry.process.destroy();
