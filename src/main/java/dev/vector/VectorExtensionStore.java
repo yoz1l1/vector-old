@@ -363,17 +363,26 @@ public final class VectorExtensionStore {
             return true;
         } catch (Exception exception) {
             registry = previousRegistry;
+            boolean rollbackComplete = true;
             if (moved) {
                 try {
                     Files.createDirectories(directory.getParent());
                     Files.move(backup, directory, StandardCopyOption.REPLACE_EXISTING);
                 } catch (Exception rollbackError) {
+                    rollbackComplete = false;
                     System.err.println("[VECTOR] Не удалось вернуть файлы расширения " + id
                             + " из резервной копии: " + rollbackError.getMessage());
                 }
             }
             if (!VectorPermissionStore.restoreExtensionRecord(id, previousPermissions)) {
+                rollbackComplete = false;
                 System.err.println("[VECTOR] Не удалось восстановить разрешения расширения " + id);
+            }
+            if (!rollbackComplete) {
+                // Fail closed: never let an extension run when its files or grants could not be restored.
+                VectorPermissionStore.setExtensionEnabled(id, false);
+                JsonObject failedEntry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
+                if (failedEntry != null) failedEntry.addProperty("status", "failed");
             }
             saveRegistry();
             String detail = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
