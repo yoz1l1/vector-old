@@ -48,6 +48,7 @@ public final class VectorExtensionWorkerSupervisor {
 
     private final WorkerLauncher launcher;
     private final Map<String, WorkerEntry> workers = new LinkedHashMap<>();
+    private final Map<String, VectorExtensionWorkerSession.State> terminalStates = new LinkedHashMap<>();
     private final Map<String, VectorExtensionWorkerRestartPolicy> restartPolicies = new LinkedHashMap<>();
     private final Map<String, Long> scheduledRestarts = new LinkedHashMap<>();
     private final Set<String> launching = new HashSet<>();
@@ -82,6 +83,7 @@ public final class VectorExtensionWorkerSupervisor {
                 return StartResult.LIMIT_REACHED;
             }
             launching.add(extensionId);
+            terminalStates.remove(extensionId);
         }
 
         final WorkerProcess process;
@@ -305,7 +307,7 @@ public final class VectorExtensionWorkerSupervisor {
 
     public synchronized VectorExtensionWorkerSession.State getState(String extensionId) {
         WorkerEntry entry = workers.get(extensionId);
-        return entry == null ? null : entry.session.getState();
+        return entry == null ? terminalStates.get(extensionId) : entry.session.getState();
     }
 
     public synchronized boolean isLaunching(String extensionId) {
@@ -483,7 +485,9 @@ public final class VectorExtensionWorkerSupervisor {
         entry.incoming.close();
         entry.outgoing.close();
         closeProcessIo(entry);
-        workers.remove(id, entry);
+        if (workers.remove(id, entry)) {
+            terminalStates.put(id, entry.session.getState());
+        }
     }
 
     /** Closes process pipes and interrupts their daemon I/O loops after process termination. */
