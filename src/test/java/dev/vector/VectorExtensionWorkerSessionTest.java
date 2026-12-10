@@ -68,5 +68,10 @@ class VectorExtensionWorkerSessionTest {
         assertTrue(exactDeadline.processStarted(2_000L));
         assertFalse(exactDeadline.acceptHandshake("worker_test", 1, 2_050L));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, exactDeadline.getState());
+
+        var timeoutCheck = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
+        assertTrue(timeoutCheck.processStarted(3_000L));
+        assertTrue(timeoutCheck.checkTimeouts(3_050L));
+        assertEquals(VectorExtensionWorkerSession.State.FAILED, timeoutCheck.getState());
     }
 }
