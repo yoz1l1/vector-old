@@ -15,7 +15,7 @@ import java.util.Map;
  */
 public final class VectorExtensionWorkerMessageQueue {
     public static final int MAX_MESSAGES = 128;
-    public static final int MAX_QUEUED_BYTES = 256 * 1024;
+    public static final int MAX_QUEUED_BYTES = 16 * 1024;
     public static final long MAX_MESSAGE_AGE_NANOS = 30_000_000_000L;
 
     public enum OfferResult { ACCEPTED, CLOSED, FULL, EXPIRED_OR_INVALID }

@@ -38,7 +38,7 @@ class VectorExtensionWorkerMessageQueueTest {
     @Test
     void enforcesAggregateByteLimit() {
         var queue = new VectorExtensionWorkerMessageQueue();
-        String payload = "x".repeat(32_000);
+        String payload = "x".repeat(160);
         int accepted = 0;
         VectorExtensionWorkerMessageQueue.OfferResult result;
         do {
@@ -47,6 +47,8 @@ class VectorExtensionWorkerMessageQueueTest {
         } while (result == VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED);
 
         assertTrue(accepted > 0);
+        assertTrue(accepted < VectorExtensionWorkerMessageQueue.MAX_MESSAGES,
+                "aggregate byte limit should be reached before the message-count limit");
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.FULL, result);
         assertTrue(queue.queuedBytes(accepted + 1L) <= VectorExtensionWorkerMessageQueue.MAX_QUEUED_BYTES);
     }
