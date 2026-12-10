@@ -38,6 +38,14 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void decodingRequiresHostOwnedExtensionIdentity() {
+        assertThrows(IOException.class, () -> VectorExtensionWorkerProtocol.decode(
+                "{\"protocolVersion\":1,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
+                        + "\"requestId\":null,\"payload\":{}}", null
+        ));
+    }
+
+    @Test
     void rejectsUnknownFieldsAndUnsupportedProtocolVersions() {
         String unknownField = """
                 {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
