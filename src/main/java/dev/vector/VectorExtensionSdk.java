@@ -28,7 +28,7 @@ public final class VectorExtensionSdk {
     private static final Map<String, String> READ_CAPABILITIES = Map.of(
             "player_status_read", "Разрешает читать здоровье, голод и минимальную сводку прочности экипировки. Требуется явная подписка.",
             "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира. Требуется явная подписка.",
-            "inventory_read", "Разрешает читать номера слотов, ID предметов и количество предметов в инвентаре.",
+            "inventory_read", "Разрешает читать номера слотов, ID предметов, количество и выбранный слот хотбара в инвентаре.",
             "player_position_read", "Разрешает читать целочисленные координаты блока игрока (X/Y/Z). Требуется явная подписка."
     );
 
@@ -87,7 +87,7 @@ public final class VectorExtensionSdk {
                 + " символов, требует отдельного разрешения chat_send; сообщения, начинающиеся с '/', запрещены.\n"
                 + "cooldownSeconds: " + MIN_COOLDOWN_SECONDS + ".." + MAX_COOLDOWN_SECONDS + ". "
                 + "Read capability player_position_read: после явной подписки position_snapshot_subscribe=subscribe worker получает position_snapshot не чаще двух раз в секунду с целочисленными координатами блока x, y, z. Точные дробные координаты, направление взгляда, скорость и управление игроком не предоставляются. Для остановки используется unsubscribe; отзыв разрешения прекращает передачу.\n"
-                + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета и количество (1..99); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
+                + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
                 + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью). "
