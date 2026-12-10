@@ -36,6 +36,20 @@ public final class VectorExtensionWorkerProtocol {
 
     private VectorExtensionWorkerProtocol() {}
 
+    /** Reads the exact, integer protocol version from a handshake payload. */
+    public static int readHandshakeVersion(JsonObject payload) throws IOException {
+        if (payload == null || !payload.keySet().equals(Set.of("protocolVersion"))
+                || !payload.get("protocolVersion").isJsonPrimitive()
+                || !payload.getAsJsonPrimitive("protocolVersion").isNumber()) {
+            throw new IOException("Некорректная структура версии протокола worker.");
+        }
+        try {
+            return payload.getAsJsonPrimitive("protocolVersion").getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException | NumberFormatException exception) {
+            throw new IOException("Версия протокола worker должна быть целым числом.", exception);
+        }
+    }
+
     public static String encode(Message message) throws IOException {
         validate(message, null);
         JsonObject root = new JsonObject();
