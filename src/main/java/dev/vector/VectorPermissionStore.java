@@ -57,7 +57,9 @@ public final class VectorPermissionStore {
                     Path damaged = file.resolveSibling("permissions.corrupt-" + System.currentTimeMillis() + ".json");
                     Files.move(file, damaged, StandardCopyOption.REPLACE_EXISTING);
                     System.err.println("[VECTOR] Файл разрешений повреждён; сохранена копия: " + damaged.getFileName());
-                    data = createInitialDataFromLegacyConfig();
+                    // Fail closed after corruption: never restore previously granted
+                    // capabilities from the legacy config when the canonical file is damaged.
+                    data = createDeniedInitialData();
                 }
             } else {
                 // One-time migration from config.json. Afterwards this file is canonical.
@@ -221,6 +223,16 @@ public final class VectorPermissionStore {
 
     private static boolean validId(String id) {
         return id != null && ID_PATTERN.matcher(id).matches();
+    }
+
+    private static JsonObject createDeniedInitialData() {
+        JsonObject initial = new JsonObject();
+        initial.addProperty("schemaVersion", SCHEMA_VERSION);
+        JsonObject builtins = new JsonObject();
+        for (String permissionId : BUILT_INS) builtins.addProperty(permissionId, false);
+        initial.add("builtin", builtins);
+        initial.add("extensions", new JsonObject());
+        return initial;
     }
 
     private static JsonObject createInitialDataFromLegacyConfig() {
