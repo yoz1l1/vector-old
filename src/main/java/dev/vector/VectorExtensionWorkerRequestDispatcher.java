@@ -45,6 +45,9 @@ public final class VectorExtensionWorkerRequestDispatcher {
             VectorExtensionWorkerProtocol.Message request = incoming.poll(nowNanos);
             if (request == null) break;
             processed++;
+            if (!"capability_request".equals(request.type) || request.requestId == null) {
+                continue;
+            }
 
             VectorExtensionCapabilityBroker.Decision decision =
                     VectorExtensionCapabilityBroker.authorize(trustedExtensionId, request);
