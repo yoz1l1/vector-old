@@ -90,6 +90,11 @@ public final class VectorOperationRegistry {
         return Map.copyOf(result);
     }
 
+    public static String getRequiredPermission(String operationId) {
+        RegisteredOperation operation = OPERATIONS.get(operationId);
+        return operation == null ? null : operation.descriptor().permissionId();
+    }
+
     public static List<OperationCall> parseOperations(JsonArray source) throws IOException {
         if (source == null || source.isEmpty() || source.size() > MAX_OPERATIONS_PER_MODULE) {
             throw new IOException("Модуль должен содержать от 1 до " + MAX_OPERATIONS_PER_MODULE + " операций.");

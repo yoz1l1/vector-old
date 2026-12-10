@@ -41,7 +41,7 @@ public final class VectorAutomationModuleStore {
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
         JsonObject trigger = requiredObject(model, "trigger");
-        JsonObject action = requiredObject(model, "action");
+        JsonObject action = operationFormat ? null : requiredObject(model, "action");
         requireKeys(trigger, Set.of("type", "threshold", "cooldownSeconds"), "trigger");
         requireKeys(action, Set.of("type", "message"), "action");
 
@@ -135,16 +135,7 @@ public final class VectorAutomationModuleStore {
         }
         if (operationFormat) {
             for (VectorOperationRegistry.OperationCall call : operationCalls) {
-                String requiredPermission = VectorOperationRegistry.getRequiredPermissions().entrySet().stream()
-                        .filter(entry -> entry.getKey().equals(
-                                VectorOperationRegistry.getRequiredPermissions().get(entry.getKey())))
-                        .map(Map.Entry::getKey).findFirst().orElse(null);
-                String permissionId = switch (call.id()) {
-                    case "hud.notify" -> "hud_notify";
-                    case "chat.send" -> "chat_send";
-                    case "hud.actionbar" -> "hud_actionbar";
-                    default -> null;
-                };
+                String permissionId = VectorOperationRegistry.getRequiredPermission(call.id());
                 if (permissionId == null || !permissions.containsKey(permissionId)) {
                     throw new IOException("Для операции " + call.id()
                             + " обязательно отдельное разрешение " + permissionId + ".");
@@ -304,6 +295,10 @@ public final class VectorAutomationModuleStore {
     public static final class Rule {
         public final String trigger;
         public final java.util.List<VectorOperationRegistry.OperationCall> operations;
+        /** Compatibility view for callers that inspect legacy one-action modules. */
+        public final String action;
+        /** Compatibility view for callers that inspect legacy one-action modules. */
+        public final String message;
         public final int threshold;
         public final int cooldownSeconds;
 
@@ -311,6 +306,10 @@ public final class VectorAutomationModuleStore {
                      int threshold, int cooldownSeconds) {
             this.trigger = trigger;
             this.operations = java.util.List.copyOf(operations);
+            this.action = operations.size() == 1
+                    ? ("hud.notify".equals(operations.get(0).id()) ? "notify"
+                    : "chat.send".equals(operations.get(0).id()) ? "chat_send" : null) : null;
+            this.message = operations.size() == 1 ? operations.get(0).message() : null;
             this.threshold = threshold;
             this.cooldownSeconds = cooldownSeconds;
         }

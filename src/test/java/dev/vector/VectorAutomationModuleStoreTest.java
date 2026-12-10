@@ -309,4 +309,49 @@ class VectorAutomationModuleStoreTest {
                 .split("проверки целостности во время выполнения", -1).length - 1);
     }
 
+
+    @Test
+    void createsAndLoadsVersionTwoModuleWithComposableOperations() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Combined HUD helper",
+                  "permissions": ["hud_notify", "hud_actionbar"],
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Food is low"}},
+                    {"id": "hud.actionbar", "arguments": {"message": "Find food"}}
+                  ]
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("hud_notify", "hud_actionbar"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(2, rule.operations.size());
+        assertEquals("hud.notify", rule.operations.get(0).id());
+        assertEquals("hud.actionbar", rule.operations.get(1).id());
+        assertNull(rule.action);
+    }
+
+    @Test
+    void rejectsVersionTwoModuleWhenItOmitsAnOperationPermission() {
+        String proposal = """
+                {
+                  "displayName": "Missing operation grant",
+                  "permissions": ["hud_notify"],
+                  "trigger": {"type":"hunger_below","threshold":10,"cooldownSeconds":60},
+                  "operations": [
+                    {"id":"hud.notify","arguments":{"message":"Hello"}},
+                    {"id":"hud.actionbar","arguments":{"message":"Status"}}
+                  ]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(proposal));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
 }
