@@ -47,9 +47,52 @@ class VectorAutomationModuleStoreTest {
 
         VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
         assertEquals("durability_below", rule.trigger);
+        assertEquals("notify", rule.action);
         assertEquals(20, rule.threshold);
         assertEquals(60, rule.cooldownSeconds);
         assertEquals("Equipment durability is low", rule.message);
+    }
+
+    @Test
+    void chatSendActionDeclaresItsOwnPermissionAndRejectsSlashCommands() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Chat announcement",
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "action": {
+                    "type": "chat_send",
+                    "message": "I need food"
+                  }
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertTrue(VectorPermissionStore.getExtensionPermissions(id).containsKey("chat_send"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_send"));
+        assertFalse(VectorPermissionStore.getExtensionPermissions(id).containsKey("hud_notify"));
+        assertEquals("chat_send", VectorAutomationModuleStore.loadRule(id).action);
+
+        String slashCommand = """
+                {
+                  "displayName": "Slash command",
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "action": {
+                    "type": "chat_send",
+                    "message": "/say hello"
+                  }
+                }
+                """;
+        assertThrows(IOException.class,
+                () -> VectorAutomationModuleStore.createPendingModule(slashCommand));
+        assertEquals(1, VectorPermissionStore.getExtensionIds().size());
     }
 
     @Test
