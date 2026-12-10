@@ -523,7 +523,9 @@ public final class VectorExtensionWorkerSupervisor {
         if (client == null) return;
         try {
             client.execute(() -> {
-                if (client.player != null) client.player.sendMessage(Text.literal("§b[VECTOR] " + message), false);
+                if (client.player != null) {
+                    VectorToastHud.show("VECTOR · WORKER", message.replaceAll("§[0-9a-fk-or]", ""));
+                }
             });
         } catch (RuntimeException ignored) {
             // Client shutdown may reject notifications from worker threads.
