@@ -1,13 +1,17 @@
 package dev.vector;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
+import java.io.StringReader;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.regex.Pattern;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 
 /**
  * Versioned, bounded JSON envelope for a future out-of-process extension worker.
@@ -62,9 +66,18 @@ public final class VectorExtensionWorkerProtocol {
 
         final JsonObject root;
         try {
-            JsonElement parsed = JsonParser.parseString(encoded);
-            if (!parsed.isJsonObject()) throw new IOException("Сообщение worker должно быть JSON-объектом.");
+            JsonReader reader = new JsonReader(new StringReader(encoded));
+            reader.setLenient(false);
+            JsonElement parsed = readStrictValue(reader, 0, new int[]{0});
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IOException("После JSON-сообщения обнаружены лишние данные.");
+            }
+            if (parsed == null || !parsed.isJsonObject()) {
+                throw new IOException("Сообщение worker должно быть JSON-объектом.");
+            }
             root = parsed.getAsJsonObject();
+        } catch (IOException exception) {
+            throw exception;
         } catch (RuntimeException exception) {
             throw new IOException("Некорректный JSON от worker.", exception);
         }
@@ -99,6 +112,58 @@ public final class VectorExtensionWorkerProtocol {
                 root.get("extensionId").getAsString(), requestId, root.getAsJsonObject("payload"));
         validate(message, expectedExtensionId);
         return message;
+    }
+
+
+    /**
+     * Parses JSON while rejecting duplicate keys, excessive nesting and excessive
+     * element counts. Gson's convenience parser otherwise silently keeps the last
+     * value for duplicate object keys, which is ambiguous for an authorization protocol.
+     */
+    private static JsonElement readStrictValue(JsonReader reader, int depth, int[] elements)
+            throws IOException {
+        if (depth > 32 || ++elements[0] > 4096) {
+            throw new IOException("JSON worker-сообщения слишком сложный.");
+        }
+        JsonToken token = reader.peek();
+        switch (token) {
+            case BEGIN_OBJECT -> {
+                JsonObject object = new JsonObject();
+                reader.beginObject();
+                while (reader.hasNext()) {
+                    String name = reader.nextName();
+                    if (object.has(name)) {
+                        throw new IOException("JSON worker-сообщение содержит повторяющийся ключ.");
+                    }
+                    object.add(name, readStrictValue(reader, depth + 1, elements));
+                }
+                reader.endObject();
+                return object;
+            }
+            case BEGIN_ARRAY -> {
+                JsonArray array = new JsonArray();
+                reader.beginArray();
+                while (reader.hasNext()) {
+                    array.add(readStrictValue(reader, depth + 1, elements));
+                }
+                reader.endArray();
+                return array;
+            }
+            case STRING -> {
+                return new JsonPrimitive(reader.nextString());
+            }
+            case NUMBER -> {
+                return new JsonPrimitive(new BigDecimal(reader.nextString()));
+            }
+            case BOOLEAN -> {
+                return new JsonPrimitive(reader.nextBoolean());
+            }
+            case NULL -> {
+                reader.nextNull();
+                return com.google.gson.JsonNull.INSTANCE;
+            }
+            default -> throw new IOException("Недопустимый JSON-токен в worker-сообщении.");
+        }
     }
 
     private static void validate(Message message, String expectedExtensionId) throws IOException {
