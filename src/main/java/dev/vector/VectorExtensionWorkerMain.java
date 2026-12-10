@@ -29,9 +29,7 @@ public final class VectorExtensionWorkerMain {
             VectorExtensionWorkerProtocol.Message acknowledgement =
                     VectorExtensionWorkerTransport.readMessage(System.in, extensionId);
             if (!"hello_ack".equals(acknowledgement.type)
-                    || !acknowledgement.payload.has("protocolVersion")
-                    || !acknowledgement.payload.get("protocolVersion").isJsonPrimitive()
-                    || acknowledgement.payload.get("protocolVersion").getAsInt()
+                    || VectorExtensionWorkerProtocol.readHandshakeVersion(acknowledgement.payload)
                         != VectorExtensionWorkerProtocol.PROTOCOL_VERSION) {
                 System.exit(3);
                 return;
