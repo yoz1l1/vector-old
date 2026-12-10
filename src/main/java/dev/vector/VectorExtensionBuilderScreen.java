@@ -35,18 +35,29 @@ public final class VectorExtensionBuilderScreen extends Screen {
         addDrawableChild(requestField);
         setInitialFocus(requestField);
 
+        int buttonTotal = Math.min(420, width - 32);
+        int buttonGap = 8;
+        int usableButtonWidth = buttonTotal - buttonGap * 2;
+        int draftWidth = usableButtonWidth * 34 / 100;
+        int moduleWidth = usableButtonWidth * 40 / 100;
+        int backWidth = usableButtonWidth - draftWidth - moduleWidth;
+        int buttonX = (width - buttonTotal) / 2;
+        int buttonY = fieldY + 42;
         createButton = ButtonWidget.builder(Text.literal("ЧЕРНОВИК ТЗ"), button -> generateProposal())
-                .dimensions(width / 2 - 185, fieldY + 42, 132, 22).build();
+                .dimensions(buttonX, buttonY, draftWidth, 24).build();
         addDrawableChild(createButton);
         moduleButton = ButtonWidget.builder(Text.literal("СОЗДАТЬ МОДУЛЬ"), button -> generateSafeModule())
-                .dimensions(width / 2 - 47, fieldY + 42, 150, 22).build();
+                .dimensions(buttonX + draftWidth + buttonGap, buttonY, moduleWidth, 24).build();
         addDrawableChild(moduleButton);
         addDrawableChild(ButtonWidget.builder(Text.literal("НАЗАД"), button -> {
+            VectorToastHud.playClick();
             if (client != null) client.setScreen(parent);
-        }).dimensions(width / 2 + 109, fieldY + 42, 76, 22).build());
+        }).dimensions(buttonX + draftWidth + buttonGap + moduleWidth + buttonGap,
+                buttonY, backWidth, 24).build());
     }
 
     private void generateProposal() {
+        VectorToastHud.playClick();
         if (generating || client == null) return;
         String request = requestField.getText().trim();
         if (request.isBlank()) {
@@ -92,6 +103,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
     }
 
     private void generateSafeModule() {
+        VectorToastHud.playClick();
         if (generating || client == null) return;
         String request = requestField.getText().trim();
         if (request.isBlank()) {
@@ -154,11 +166,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
     }
 
     private void showNotice(String message) {
-        if (client != null && client.player != null) {
-            client.player.sendMessage(Text.literal("[VECTOR] " + message), false);
-        } else {
-            VectorHud.setProviderNotice(message);
-        }
+        VectorToastHud.show("VECTOR", message);
     }
 
     @Override
@@ -171,10 +179,10 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 width / 2, height / 2 - 55, 0xFFE0EAF0);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Пока доступны только безопасные уведомления о здоровье и голоде."),
-                width / 2, height / 2 + 10, 0xFFFFD18A);
+                width / 2, height / 2 + 54, 0xFFFFD18A);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Любой модуль сначала ожидает твоего одобрения и выдачи разрешений."),
-                width / 2, height / 2 + 22, 0xFF91A9B8);
+                width / 2, height / 2 + 68, 0xFF91A9B8);
         super.render(context, mouseX, mouseY, delta);
     }
 
