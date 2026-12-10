@@ -24,9 +24,12 @@ public final class VectorAutomationModuleStore {
 
     public static synchronized String createPendingModule(String modelResponse) throws IOException {
         JsonObject model = parseObject(modelResponse);
-        String displayName = requiredString(model, "displayName", 48);
+        requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
+        String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         JsonObject trigger = requiredObject(model, "trigger");
         JsonObject action = requiredObject(model, "action");
+        requireKeys(trigger, Set.of("type", "threshold", "cooldownSeconds"), "trigger");
+        requireKeys(action, Set.of("type", "message"), "action");
 
         String triggerType = requiredString(trigger, "type", 32);
         if (!"hunger_below".equals(triggerType) && !"health_below".equals(triggerType)) {
@@ -34,8 +37,7 @@ public final class VectorAutomationModuleStore {
         }
         int threshold = requiredInt(trigger, "threshold");
         if (threshold < 1 || threshold > 19) throw new IOException("Порог события должен быть от 1 до 19.");
-        int cooldown = trigger.has("cooldownSeconds") && trigger.get("cooldownSeconds").isJsonPrimitive()
-                ? trigger.get("cooldownSeconds").getAsInt() : 120;
+        int cooldown = requiredInt(trigger, "cooldownSeconds");
         if (cooldown < 30 || cooldown > 3600) throw new IOException("Пауза уведомлений должна быть от 30 до 3600 секунд.");
 
         String actionType = requiredString(action, "type", 24);
@@ -113,7 +115,10 @@ public final class VectorAutomationModuleStore {
     }
 
     private static String requiredString(JsonObject source, String key, int maxLength) throws IOException {
-        if (!source.has(key) || !source.get(key).isJsonPrimitive()) throw new IOException("Отсутствует строковое поле " + key + ".");
+        if (!source.has(key) || !source.get(key).isJsonPrimitive()
+                || !source.get(key).getAsJsonPrimitive().isString()) {
+            throw new IOException("Отсутствует строковое поле " + key + ".");
+        }
         String value = source.get(key).getAsString().trim();
         if (value.isBlank() || value.length() > maxLength) throw new IOException("Недопустимое значение поля " + key + ".");
         return value;
@@ -121,10 +126,19 @@ public final class VectorAutomationModuleStore {
 
     private static int requiredInt(JsonObject source, String key) throws IOException {
         try {
-            if (!source.has(key) || !source.get(key).isJsonPrimitive()) throw new NumberFormatException();
-            return source.get(key).getAsInt();
+            if (!source.has(key) || !source.get(key).isJsonPrimitive()
+                    || !source.get(key).getAsJsonPrimitive().isNumber()) throw new NumberFormatException();
+            String number = source.get(key).getAsString();
+            if (!number.matches("-?\\d+")) throw new NumberFormatException();
+            return Integer.parseInt(number);
         } catch (RuntimeException exception) {
             throw new IOException("Поле " + key + " должно быть целым числом.");
+        }
+    }
+
+    private static void requireKeys(JsonObject object, java.util.Set<String> allowed, String label) throws IOException {
+        if (!object.keySet().equals(allowed)) {
+            throw new IOException("Недопустимый набор полей в " + label + ".");
         }
     }
 
