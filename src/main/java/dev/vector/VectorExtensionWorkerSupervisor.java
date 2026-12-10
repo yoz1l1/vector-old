@@ -416,7 +416,7 @@ public final class VectorExtensionWorkerSupervisor {
         }
     }
 
-    private void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
+    private synchronized void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
         boolean firstFailure = !entry.failureRecorded;
         entry.session.fail(reason);
         entry.failureRecorded = true;
