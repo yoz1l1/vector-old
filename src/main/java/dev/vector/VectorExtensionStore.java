@@ -566,10 +566,88 @@ public final class VectorExtensionStore {
     /** Approves a pending extension. Its individual capabilities remain OFF until granted separately. */
     public static synchronized boolean approveExtension(String id) {
         if (!isRegistered(id) || !"pending_approval".equals(getStatus(id))) return false;
+        try {
+            if (!validatePendingPackage(id)) {
+                VectorExtensionManager.log(id, "Одобрение отклонено: проверка пакета не пройдена.");
+                return false;
+            }
+        } catch (Exception exception) {
+            VectorExtensionManager.log(id, "Одобрение отклонено: " + exception.getMessage());
+            return false;
+        }
         if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
             return false;
+        }
+        VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем.");
+        return true;
+    }
+
+    /**
+     * Checks that pending metadata, registry and permission declarations agree before approval.
+     * This is package consistency validation, not a sandbox or proof that arbitrary code is safe.
+     */
+    private static boolean validatePendingPackage(String id) throws IOException {
+        Path directory = getExtensionDirectory(id);
+        if (!Files.isDirectory(directory)) return false;
+        Path realRoot = extensionsDirectory.toRealPath();
+        Path realDirectory = directory.toRealPath();
+        if (!realDirectory.startsWith(realRoot)
+                || !realDirectory.equals(directory.toAbsolutePath().normalize())) return false;
+
+        Path manifestPath = realDirectory.resolve("manifest.json");
+        if (!Files.isRegularFile(manifestPath)) return false;
+        Path realManifest = manifestPath.toRealPath();
+        if (!realManifest.equals(manifestPath)) return false;
+        JsonObject manifest = GSON.fromJson(
+                Files.readString(realManifest, StandardCharsets.UTF_8), JsonObject.class);
+        if (!isSupportedManifest(manifest, id)
+                || !manifest.has("displayName") || !manifest.get("displayName").isJsonPrimitive()
+                || !manifest.getAsJsonPrimitive("displayName").isString()
+                || manifest.get("displayName").getAsString().isBlank()
+                || !manifest.has("version") || !manifest.get("version").isJsonPrimitive()
+                || !manifest.getAsJsonPrimitive("version").isString()
+                || manifest.get("version").getAsString().isBlank()
+                || !manifest.has("status") || !manifest.get("status").isJsonPrimitive()
+                || !"pending_approval".equals(manifest.get("status").getAsString())) return false;
+
+        JsonObject entries = registry.getAsJsonObject("extensions");
+        JsonObject entry = entries.getAsJsonObject(id);
+        if (entry == null || !entry.has("status") || !entry.get("status").isJsonPrimitive()
+                || !"pending_approval".equals(entry.get("status").getAsString())
+                || !entry.has("version") || !entry.get("version").isJsonPrimitive()
+                || !entry.get("version").getAsString().equals(manifest.get("version").getAsString())
+                || !entry.has("manifest") || !entry.get("manifest").isJsonPrimitive()
+                || !("extensions/" + id + "/manifest.json").equals(entry.get("manifest").getAsString())) {
+            return false;
+        }
+
+        JsonObject permissionRecord = VectorPermissionStore.snapshotExtensionRecord(id);
+        if (permissionRecord == null || !permissionRecord.has("enabled")
+                || !permissionRecord.get("enabled").isJsonPrimitive()
+                || !permissionRecord.has("permissions") || !permissionRecord.get("permissions").isJsonObject()) {
+            return false;
+        }
+        JsonObject storedPermissions = permissionRecord.getAsJsonObject("permissions");
+        Set<String> declaredPermissions = new java.util.HashSet<>();
+        for (var element : manifest.getAsJsonArray("permissions")) {
+            declaredPermissions.add(element.getAsJsonObject().get("id").getAsString());
+        }
+        if (!declaredPermissions.equals(storedPermissions.keySet())) return false;
+        for (String permissionId : declaredPermissions) {
+            if (!storedPermissions.get(permissionId).isJsonPrimitive()
+                    || !storedPermissions.getAsJsonPrimitive(permissionId).isBoolean()
+                    || storedPermissions.get(permissionId).getAsBoolean()) return false;
+        }
+        if (permissionRecord.get("enabled").getAsBoolean()) return false;
+
+        // If this package contains a declarative automation, validate its complete schema now.
+        Path automation = realDirectory.resolve("automation.json");
+        if (Files.exists(automation)) {
+            Path realAutomation = automation.toRealPath();
+            if (!realAutomation.equals(automation) || !Files.isRegularFile(realAutomation)) return false;
+            VectorAutomationModuleStore.loadRule(id);
         }
         return true;
     }
