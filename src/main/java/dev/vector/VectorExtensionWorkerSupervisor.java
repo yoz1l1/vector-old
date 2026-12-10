@@ -286,6 +286,35 @@ public final class VectorExtensionWorkerSupervisor {
         return sent;
     }
 
+    /** Sends integer block coordinates only after an explicit player_position_read subscription. */
+    public synchronized boolean sendPositionSnapshot(String extensionId,
+                                                      VectorPositionSnapshot snapshot,
+                                                      long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (entry == null) return false;
+        if (!VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_position_read")
+                || !VectorPermissionStore.isExtensionEnabled(extensionId)
+                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))) {
+            entry.positionSnapshotSubscribed = false;
+            return false;
+        }
+        if (snapshot == null || !entry.positionSnapshotSubscribed
+                || entry.session.getState() != VectorExtensionWorkerSession.State.READY) return false;
+        if (entry.lastPositionSnapshotSentNanos != Long.MIN_VALUE
+                && (nowNanos < entry.lastPositionSnapshotSentNanos
+                    || nowNanos - entry.lastPositionSnapshotSentNanos < 500_000_000L)) return false;
+        if (!VectorExtensionStore.verifyPackageIntegrity(extensionId)) return false;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("event", "position_snapshot");
+        payload.addProperty("x", snapshot.x());
+        payload.addProperty("y", snapshot.y());
+        payload.addProperty("z", snapshot.z());
+        boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
+                "event", extensionId, null, payload));
+        if (sent) entry.lastPositionSnapshotSentNanos = nowNanos;
+        return sent;
+    }
+
     /** Must be called on the Minecraft client thread; authorization is rechecked for every request. */
     public synchronized int dispatchIncoming(String extensionId, long nowNanos,
                                              Consumer<String> hudNotifier,
@@ -296,7 +325,8 @@ public final class VectorExtensionWorkerSupervisor {
                 new VectorExtensionWorkerRequestDispatcher(extensionId, entry.incoming,
                         subscribed -> entry.snapshotSubscribed = subscribed,
                         subscribed -> entry.worldSnapshotSubscribed = subscribed,
-                        subscribed -> entry.inventorySnapshotSubscribed = subscribed);
+                        subscribed -> entry.inventorySnapshotSubscribed = subscribed,
+                        subscribed -> entry.positionSnapshotSubscribed = subscribed);
         return dispatcher.dispatchPending(nowNanos, hudNotifier, responseSink);
     }
 
@@ -653,9 +683,11 @@ public final class VectorExtensionWorkerSupervisor {
         private boolean snapshotSubscribed;
         private boolean worldSnapshotSubscribed;
         private boolean inventorySnapshotSubscribed;
+        private boolean positionSnapshotSubscribed;
         private long lastSnapshotSentNanos = Long.MIN_VALUE;
         private long lastWorldSnapshotSentNanos = Long.MIN_VALUE;
         private long lastInventorySnapshotSentNanos = Long.MIN_VALUE;
+        private long lastPositionSnapshotSentNanos = Long.MIN_VALUE;
         private Thread readerThread;
         private Thread writerThread;
 
