@@ -404,4 +404,22 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void approvalRejectsInvalidDeclarativeAutomationBeforeEnablingPackage() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "automation_check", "Automation check", "1.0.0", Map.of("hud_notify", "Notifications.")
+        ));
+        Path automation = VectorExtensionStore.getExtensionDirectory("automation_check")
+                .resolve("automation.json");
+        Files.writeString(automation, """
+                {"schemaVersion":1,"id":"automation_check","trigger":"arbitrary_event",
+                 "threshold":10,"cooldownSeconds":60,"action":"notify","message":"Hello"}
+                """);
+
+        assertFalse(VectorExtensionStore.approveExtension("automation_check"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("automation_check"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("automation_check"));
+    }
+
+
 }
