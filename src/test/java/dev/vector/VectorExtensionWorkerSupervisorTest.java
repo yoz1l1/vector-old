@@ -281,6 +281,8 @@ class VectorExtensionWorkerSupervisorTest {
         first.exitCode = 9;
         long failureAt = System.nanoTime();
         supervisor.tick(failureAt);
+        assertEquals(VectorExtensionWorkerSession.State.FAILED, supervisor.getState("worker_test"),
+                "The UI should retain the last terminal failure after the process entry is cleaned up.");
         assertEquals(1, supervisor.getScheduledRestartCount());
         supervisor.tick(failureAt + VectorExtensionWorkerRestartPolicy.INITIAL_BACKOFF_NANOS);
         long restartDeadline = System.nanoTime() + 2_000_000_000L;
