@@ -44,6 +44,13 @@ class VectorAutomationModuleStoreTest {
         assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
         assertFalse(VectorPermissionStore.isExtensionEnabled(id));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+        assertEquals(java.util.Set.of("hud_notify", "player_status_read", "world_info_read",
+                        "inventory_read", "player_position_read"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_position_read"));
 
         VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
         assertEquals("durability_below", rule.trigger);
