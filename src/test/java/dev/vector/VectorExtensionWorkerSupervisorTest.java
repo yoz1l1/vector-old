@@ -225,6 +225,25 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void revokingExtensionMasterPermissionRequestsWorkerShutdownOnNextTick() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertTrue(supervisor.acceptHandshake("worker_test",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, System.nanoTime()));
+
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", false));
+        supervisor.tick(System.nanoTime());
+
+        assertEquals(VectorExtensionWorkerSession.State.STOPPING, supervisor.getState("worker_test"));
+        assertTrue(process.alive, "The supervisor should first request graceful shutdown.");
+        assertEquals(0, supervisor.getScheduledRestartCount());
+        supervisor.shutdown(System.nanoTime());
+        assertFalse(process.alive);
+    }
+
+    @Test
     void supervisorDispatchesQueuedRequestsAndRechecksPermissionAtExecution() {
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("worker_test", "hud_notify", true));
         FakeProcess process = new FakeProcess();
