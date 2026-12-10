@@ -137,7 +137,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     generating = false;
                     resetBuilderButtons();
                     showNotice("Модуль " + id + " зарегистрирован как ожидающий одобрения. "
-                            + "Открой вкладку МОДУЛИ, одобри его, затем выдай требуемое действием разрешение во вкладке ДОСТУП.");
+                            + "Открой МОДУЛИ, одобри модуль, затем включай нужные разрешения чтения и действий отдельно во вкладке ДОСТУП.");
                 } catch (IOException exception) {
                     finishWithError("Модуль не создан: " + exception.getMessage());
                 }
@@ -178,7 +178,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 Text.literal("Опиши функцию обычным языком. VECTOR подготовит документ для проверки."),
                 width / 2, height / 2 - 55, 0xFFE0EAF0);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("События: голод, здоровье и прочность. Действия: HUD-уведомление и разрешённое отправление текста в чат."),
+                Text.literal("Чтение: игрок, мир, инвентарь. Действия: HUD-уведомление и обычный текст в чат."),
                 width / 2, height / 2 + 54, 0xFFFFD18A);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Любой модуль сначала ожидает твоего одобрения и выдачи разрешений."),
