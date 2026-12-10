@@ -1,0 +1,40 @@
+package dev.vector;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorInventorySnapshotTest {
+    @Test
+    void acceptsBoundedOccupiedSlotValues() {
+        var snapshot = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:stone", 64),
+                new VectorInventorySnapshot.Slot(40, "minecraft:diamond", 1)));
+        assertEquals(2, snapshot.slots().size());
+        assertEquals("minecraft:stone", snapshot.slots().get(0).itemId());
+    }
+
+    @Test
+    void rejectsInvalidSlotItemAndCountValues() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorInventorySnapshot.Slot(41, "minecraft:stone", 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorInventorySnapshot.Slot(0, "../stone", 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorInventorySnapshot.Slot(0, "minecraft:stone", 100));
+    }
+
+    @Test
+    void snapshotCopiesItsSlotList() {
+        List<VectorInventorySnapshot.Slot> source = new ArrayList<>();
+        source.add(new VectorInventorySnapshot.Slot(0, "minecraft:stone", 1));
+        var snapshot = new VectorInventorySnapshot(source);
+        source.clear();
+        assertEquals(1, snapshot.slots().size());
+        assertThrows(UnsupportedOperationException.class,
+                () -> snapshot.slots().add(new VectorInventorySnapshot.Slot(1, "minecraft:dirt", 1)));
+    }
+}
