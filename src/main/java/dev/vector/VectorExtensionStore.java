@@ -78,14 +78,19 @@ public final class VectorExtensionStore {
             String id, String displayName, String version, Map<String, String> permissionDescriptions) {
         if (!validId(id) || displayName == null || displayName.isBlank()
                 || version == null || version.isBlank() || permissionDescriptions == null
-                || registry == null) return false;
+                || registry == null || isRegistered(id)) return false;
 
         for (Map.Entry<String, String> permission : permissionDescriptions.entrySet()) {
             if (!validId(permission.getKey())) return false;
         }
 
+        Path directory = getExtensionDirectory(id);
+        boolean permissionsRegistered = false;
+        JsonObject previousRegistry = registry.deepCopy();
         try {
-            Path directory = getExtensionDirectory(id);
+            // Generated IDs are unique. Refuse to overwrite any existing folder,
+            // including an orphan left by an interrupted earlier installation.
+            if (Files.exists(directory)) return false;
             Files.createDirectories(directory);
             Path manifestPath = directory.resolve("manifest.json");
             JsonObject manifest = new JsonObject();
@@ -105,22 +110,53 @@ public final class VectorExtensionStore {
             manifest.add("permissions", permissions);
             writeAtomic(manifestPath, GSON.toJson(manifest));
 
-            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) return false;
-            // A new or updated extension must be reviewed again before it can run.
-            if (!VectorPermissionStore.setExtensionEnabled(id, false)) return false;
+            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) {
+                throw new IOException("Не удалось сохранить разрешения расширения.");
+            }
+            permissionsRegistered = true;
+            if (!VectorPermissionStore.setExtensionEnabled(id, false)) {
+                throw new IOException("Не удалось отключить новое расширение по умолчанию.");
+            }
+
             JsonObject entries = registry.getAsJsonObject("extensions");
-            JsonObject entry = entries.has(id) && entries.get(id).isJsonObject()
-                    ? entries.getAsJsonObject(id) : new JsonObject();
+            JsonObject entry = new JsonObject();
             entry.addProperty("version", version.trim());
             entry.addProperty("status", "pending_approval");
             entry.addProperty("manifest", "extensions/" + id + "/manifest.json");
             entry.addProperty("updatedAt", System.currentTimeMillis());
             entries.add(id, entry);
-            if (!saveRegistry()) return false;
+            if (!saveRegistry()) throw new IOException("Не удалось сохранить реестр расширений.");
             return true;
-        } catch (IOException exception) {
-            System.err.println("[VECTOR] Не удалось создать расширение " + id + ": " + exception.getMessage());
+        } catch (Exception exception) {
+            registry = previousRegistry;
+            if (permissionsRegistered && !VectorPermissionStore.removeDisabledExtension(id)) {
+                System.err.println("[VECTOR] Не удалось откатить разрешения расширения " + id + ".");
+            }
+            try {
+                deleteDirectoryTree(directory);
+            } catch (IOException cleanupError) {
+                System.err.println("[VECTOR] Не удалось очистить незавершённое расширение " + id
+                        + ": " + cleanupError.getMessage());
+            }
+            System.err.println("[VECTOR] Не удалось зарегистрировать расширение " + id + ": "
+                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
             return false;
+        }
+    }
+
+    private static void deleteDirectoryTree(Path directory) throws IOException {
+        if (directory == null || !Files.exists(directory)) return;
+        Path rootPath = extensionsDirectory.toRealPath();
+        Path target = directory.toAbsolutePath().normalize();
+        if (!target.startsWith(extensionsDirectory.toAbsolutePath().normalize())) {
+            throw new IOException("Отказ очистки каталога за пределами extensions.");
+        }
+        Path realTarget = target.toRealPath();
+        if (!realTarget.startsWith(rootPath)) throw new IOException("Недопустимый путь очистки расширения.");
+        try (var paths = Files.walk(realTarget)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
         }
     }
 
