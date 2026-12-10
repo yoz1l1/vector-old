@@ -135,6 +135,37 @@ public final class VectorPermissionStore {
     }
 
     /**
+     * Reconciles an installed extension's declared capabilities during update.
+     * Existing decisions survive for capabilities that remain declared; new
+     * capabilities default OFF; removed capabilities are deleted so stale grants
+     * cannot remain usable by updated extension code.
+     */
+    public static synchronized boolean updateExtensionPermissions(String extensionId, Set<String> permissionIds) {
+        if (!validId(extensionId) || data == null || permissionIds == null) return false;
+        for (String permissionId : permissionIds) {
+            if (!validId(permissionId)) return false;
+        }
+        JsonObject existing = getExtension(extensionId);
+        if (existing == null) return false;
+        JsonObject previous = data.deepCopy();
+        JsonObject updated = existing.deepCopy();
+        JsonObject oldPermissions = updated.has("permissions") && updated.get("permissions").isJsonObject()
+                ? updated.getAsJsonObject("permissions") : new JsonObject();
+        JsonObject reconciled = new JsonObject();
+        for (String permissionId : permissionIds) {
+            JsonElement oldValue = oldPermissions.get(permissionId);
+            reconciled.add(permissionId, oldValue == null ? new com.google.gson.JsonPrimitive(false) : oldValue.deepCopy());
+        }
+        updated.add("permissions", reconciled);
+        data.getAsJsonObject("extensions").add(extensionId, updated);
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Creates a brand-new extension permission record with every capability OFF.
      * Unlike registerExtension, this intentionally discards any orphaned record
      * left behind by a damaged registry or an interrupted earlier installation.
