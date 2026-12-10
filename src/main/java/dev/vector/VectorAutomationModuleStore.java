@@ -25,6 +25,11 @@ public final class VectorAutomationModuleStore {
 
     public static synchronized String createPendingModule(String modelResponse) throws IOException {
         JsonObject model = parseObject(modelResponse);
+        if (model.has("error") && model.has("reason")
+                && model.get("error").isJsonPrimitive() && model.get("reason").isJsonPrimitive()) {
+            throw new IOException("Запрос не поддерживается текущим конструктором: "
+                    + sanitizeMessage(model.get("reason").getAsString()));
+        }
         requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
