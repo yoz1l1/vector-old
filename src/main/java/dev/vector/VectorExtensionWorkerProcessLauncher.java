@@ -8,6 +8,9 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.Locale;
 
 /**
  * Creates the fixed VECTOR worker command. No executable, arguments, classpath,
@@ -63,13 +66,17 @@ public final class VectorExtensionWorkerProcessLauncher
         builder.directory(realWorkingDirectory.toFile());
         builder.redirectError(ProcessBuilder.Redirect.appendTo(errorLog.toFile()));
         // Preserve only variables required by the host OS/runtime. No model/API keys are inherited.
-        Map<String, String> inherited = Map.copyOf(builder.environment());
-        builder.environment().clear();
-        for (String key : new String[]{"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME",
-                "USERPROFILE", "APPDATA", "LOCALAPPDATA"}) {
-            String value = inherited.get(key);
-            if (value != null) builder.environment().put(key, value);
+        Map<String, String> inherited = builder.environment();
+        Map<String, String> safeEnvironment = new HashMap<>();
+        Set<String> allowedEnvironment = Set.of("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME",
+                "USERPROFILE", "APPDATA", "LOCALAPPDATA");
+        for (Map.Entry<String, String> variable : inherited.entrySet()) {
+            if (allowedEnvironment.contains(variable.getKey().toUpperCase(Locale.ROOT))) {
+                safeEnvironment.put(variable.getKey(), variable.getValue());
+            }
         }
+        inherited.clear();
+        inherited.putAll(safeEnvironment);
 
         Process process = builder.start();
         return new SystemWorkerProcess(process);
