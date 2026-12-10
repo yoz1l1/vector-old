@@ -57,8 +57,8 @@ public final class VectorExtensionWorkerRuntime {
         supervisor.tick(nowNanos);
         if (client == null || client.player == null) return;
 
-        // Capture once on the client thread; each worker receives only the scalar
-        // fields authorized by its own player_status_read grant.
+        // Capture immutable scalar snapshots on the client thread. Player and world
+        // streams have independent subscriptions and permission checks.
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
         VectorWorldSnapshot worldSnapshot = VectorWorldSnapshot.capture(client);
         for (String extensionId : supervisor.getActiveExtensionIds()) {
