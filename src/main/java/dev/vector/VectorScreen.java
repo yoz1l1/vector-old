@@ -409,9 +409,10 @@ public final class VectorScreen extends Screen {
         c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
-        drawButton(c, x, sectionY + 68, 205, 25, "СОЗДАТЬ РАСШИРЕНИЕ", accent);
-        drawButton(c, x + 214, sectionY + 68, 145, 25, "ЧЕРНОВИКИ", accent);
-        drawButton(c, x + 370, sectionY + 68, 115, 25, "ЖУРНАЛ", accent);
+        drawButton(c, x, sectionY + 68, 150, 25, "СОЗДАТЬ", accent);
+        drawButton(c, x + 160, sectionY + 68, 100, 25, "ЧЕРНОВИКИ", accent);
+        drawButton(c, x + 270, sectionY + 68, 90, 25, "ЖУРНАЛ", accent);
+        drawButton(c, x + 370, sectionY + 68, 115, 25, "КОПИИ", accent);
         if (ids.isEmpty()) {
             c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
             c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
@@ -801,18 +802,23 @@ public final class VectorScreen extends Screen {
             java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                     .filter(VectorExtensionStore::isRegistered).toList();
             int sectionY = y + 158;
-            if (inside(mx, my, x, sectionY + 68, x + 205, sectionY + 93)) {
+            if (inside(mx, my, x, sectionY + 68, x + 150, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionBuilderScreen(this));
                 playUiSound();
                 return true;
             }
-            if (inside(mx, my, x + 214, sectionY + 68, x + 359, sectionY + 93)) {
+            if (inside(mx, my, x + 160, sectionY + 68, x + 260, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionDraftReviewScreen(this));
                 playUiSound();
                 return true;
             }
-            if (inside(mx, my, x + 370, sectionY + 68, x + 485, sectionY + 93)) {
+            if (inside(mx, my, x + 270, sectionY + 68, x + 360, sectionY + 93)) {
                 if (client != null) client.setScreen(new VectorExtensionLogScreen(this));
+                playUiSound();
+                return true;
+            }
+            if (inside(mx, my, x + 370, sectionY + 68, x + 485, sectionY + 93)) {
+                if (client != null) client.setScreen(new VectorExtensionBackupScreen(this));
                 playUiSound();
                 return true;
             }
