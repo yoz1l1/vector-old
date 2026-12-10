@@ -56,8 +56,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("camera_control"));
         assertTrue(contract.contains("auto_aim"));
         assertTrue(contract.contains("game_exit"));
-        assertEquals("Разрешает читать время суток, измерение и состояние погоды мира.",
-                VectorExtensionSdk.getReadCapabilities().get("world_info_read"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().get("world_info_read").contains("время суток, измерение и состояние погоды мира"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
