@@ -116,7 +116,7 @@ public final class VectorExtensionStore {
             entry.addProperty("manifest", "extensions/" + id + "/manifest.json");
             entry.addProperty("updatedAt", System.currentTimeMillis());
             entries.add(id, entry);
-            saveRegistry();
+            if (!saveRegistry()) return false;
             return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось создать расширение " + id + ": " + exception.getMessage());
@@ -133,7 +133,7 @@ public final class VectorExtensionStore {
         if (!entries.has(id) || !entries.get(id).isJsonObject()) return false;
         entries.getAsJsonObject(id).addProperty("status", status);
         entries.getAsJsonObject(id).addProperty("updatedAt", System.currentTimeMillis());
-        saveRegistry();
+        if (!saveRegistry()) return false;
         return true;
     }
 
@@ -152,12 +152,14 @@ public final class VectorExtensionStore {
         return id != null && ID_PATTERN.matcher(id).matches();
     }
 
-    private static void saveRegistry() {
-        if (registryFile == null || registry == null) return;
+    private static boolean saveRegistry() {
+        if (registryFile == null || registry == null) return false;
         try {
             writeAtomic(registryFile, GSON.toJson(registry));
+            return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить реестр расширений: " + exception.getMessage());
+            return false;
         }
     }
 
