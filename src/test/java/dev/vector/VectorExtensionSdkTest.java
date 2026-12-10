@@ -59,10 +59,14 @@ class VectorExtensionSdkTest {
         assertEquals("Разрешает читать время суток, измерение и состояние погоды мира.",
                 VectorExtensionSdk.getReadCapabilities().get("world_info_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertTrue(contract.contains("world_info_read"));
         assertTrue(contract.contains("inventory_read"));
         assertTrue(contract.contains("inventory_snapshot_subscribe"));
         assertTrue(contract.contains("inventory_snapshot"));
+        assertTrue(contract.contains("player_position_read"));
+        assertTrue(contract.contains("position_snapshot_subscribe"));
+        assertTrue(contract.contains("position_snapshot"));
         assertTrue(contract.contains("world_snapshot_subscribe"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
