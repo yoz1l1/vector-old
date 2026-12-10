@@ -74,8 +74,11 @@ public final class VectorExtensionDraftStore {
                 || !Files.isRegularFile(normalized)) {
             throw new IOException("Недопустимый путь черновика.");
         }
-        if (Files.size(normalized) > 16000) throw new IOException("Черновик превышает допустимый размер.");
-        return Files.readString(normalized, StandardCharsets.UTF_8);
+        Path realDraft = normalized.toRealPath();
+        if (!realDraft.startsWith(draftsDirectory) || Files.size(realDraft) > 16000) {
+            throw new IOException("Недопустимое расположение или размер черновика.");
+        }
+        return Files.readString(realDraft, StandardCharsets.UTF_8);
     }
 
     public static synchronized Path getDraftsDirectory() {
