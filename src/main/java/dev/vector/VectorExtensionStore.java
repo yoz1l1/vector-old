@@ -618,14 +618,13 @@ public final class VectorExtensionStore {
         JsonObject entries = registry.getAsJsonObject("extensions");
         JsonObject entry = entries.getAsJsonObject(id);
         if (entry == null || !entry.has("status") || !entry.get("status").isJsonPrimitive()
+                || !entry.getAsJsonPrimitive("status").isString()
                 || !"pending_approval".equals(entry.get("status").getAsString())
                 || !entry.has("version") || !entry.get("version").isJsonPrimitive()
                 || !entry.getAsJsonPrimitive("version").isString()
                 || !entry.get("version").getAsString().equals(manifest.get("version").getAsString())
                 || !entry.has("manifest") || !entry.get("manifest").isJsonPrimitive()
                 || !entry.getAsJsonPrimitive("manifest").isString()
-                || !("extensions/" + id + "/manifest.json").equals(entry.get("manifest").getAsString())) {
-                || !entry.has("manifest") || !entry.get("manifest").isJsonPrimitive()
                 || !("extensions/" + id + "/manifest.json").equals(entry.get("manifest").getAsString())) {
             return false;
         }
