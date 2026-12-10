@@ -126,9 +126,11 @@ class VectorExtensionWorkerSupervisorTest {
             callbackFinished.countDown();
         });
         assertTrue(launcherEntered.await(2, TimeUnit.SECONDS));
+        assertTrue(supervisor.isLaunching("worker_test"));
         assertTimeoutPreemptively(Duration.ofSeconds(1), () -> supervisor.tick(System.nanoTime()));
         allowLaunchToFinish.countDown();
         assertTrue(callbackFinished.await(2, TimeUnit.SECONDS));
+        assertFalse(supervisor.isLaunching("worker_test"));
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, result.get());
         supervisor.shutdown(System.nanoTime());
     }
