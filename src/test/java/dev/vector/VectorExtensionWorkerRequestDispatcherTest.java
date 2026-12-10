@@ -23,7 +23,8 @@ class VectorExtensionWorkerRequestDispatcherTest {
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "worker_test", "Worker test", "1.0.0",
                 Map.of("hud_notify", "Разрешает уведомления.",
-                        "player_status_read", "Разрешает чтение минимального снимка игрока.")
+                        "player_status_read", "Разрешает чтение минимального снимка игрока.",
+                        "world_info_read", "Разрешает чтение времени, измерения и погоды мира.")
         ));
         assertTrue(VectorExtensionStore.approveExtension("worker_test"));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
@@ -140,6 +141,30 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
+    void requiresDedicatedWorldPermissionForWorldSnapshotSubscription() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        List<Boolean> changes = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher(
+                "worker_test", queue, ignored -> {}, changes::add);
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(worldSubscriptionRequest("req_world_sub", "subscribe"), 1L));
+        dispatcher.dispatchPending(2L, ignored -> {}, responses::add);
+        assertEquals(List.of(true), changes);
+        assertTrue(responses.get(0).payload.get("allowed").getAsBoolean());
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "world_info_read", false));
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(worldSubscriptionRequest("req_world_unsub", "unsubscribe"), 3L));
+        dispatcher.dispatchPending(4L, ignored -> {}, responses::add);
+        assertEquals(List.of(true), changes,
+                "Revoked permission must prevent even a new unsubscribe state change.");
+        assertFalse(responses.get(1).payload.get("allowed").getAsBoolean());
+    }
+
+    @Test
     void ignoresNonCapabilityMessagesWithoutConstructingInvalidResponses() {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
@@ -167,6 +192,14 @@ class VectorExtensionWorkerRequestDispatcherTest {
     private VectorExtensionWorkerProtocol.Message subscriptionRequest(String requestId, String operation) {
         JsonObject payload = new JsonObject();
         payload.addProperty("capability", "player_snapshot_subscribe");
+        payload.addProperty("message", operation);
+        return new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", requestId, payload);
+    }
+
+    private VectorExtensionWorkerProtocol.Message worldSubscriptionRequest(String requestId, String operation) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "world_snapshot_subscribe");
         payload.addProperty("message", operation);
         return new VectorExtensionWorkerProtocol.Message(
                 "capability_request", "worker_test", requestId, payload);
