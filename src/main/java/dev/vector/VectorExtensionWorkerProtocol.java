@@ -178,6 +178,7 @@ public final class VectorExtensionWorkerProtocol {
             throw new IOException("Worker прислал сообщение от другого extensionId.");
         }
         if (message.payload == null) throw new IOException("Отсутствует payload.");
+        validateJsonTree(message.payload, 0, new int[]{0});
         boolean requiresRequestId = "capability_request".equals(message.type)
                 || "capability_result".equals(message.type);
         if (requiresRequestId != (message.requestId != null)) {
@@ -186,6 +187,25 @@ public final class VectorExtensionWorkerProtocol {
         }
         if (message.requestId != null && !REQUEST_ID_PATTERN.matcher(message.requestId).matches()) {
             throw new IOException("Некорректный requestId.");
+        }
+    }
+
+    private static void validateJsonTree(JsonElement value, int depth, int[] elements)
+            throws IOException {
+        if (value == null || depth > 32 || ++elements[0] > 4096) {
+            throw new IOException("JSON worker-сообщения слишком сложный.");
+        }
+        if (value.isJsonObject()) {
+            for (var entry : value.getAsJsonObject().entrySet()) {
+                if (entry.getKey() == null) {
+                    throw new IOException("JSON worker-сообщение содержит пустой ключ.");
+                }
+                validateJsonTree(entry.getValue(), depth + 1, elements);
+            }
+        } else if (value.isJsonArray()) {
+            for (JsonElement item : value.getAsJsonArray()) {
+                validateJsonTree(item, depth + 1, elements);
+            }
         }
     }
 
