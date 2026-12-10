@@ -21,6 +21,7 @@ class VectorExtensionWorkerSupervisorTest {
     void initializeStores() {
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "worker_test", "Worker test", "1.0.0", Map.of("hud_notify", "HUD notification")));
         assertTrue(VectorExtensionStore.approveExtension("worker_test"));
