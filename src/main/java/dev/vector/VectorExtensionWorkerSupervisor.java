@@ -234,8 +234,12 @@ public final class VectorExtensionWorkerSupervisor {
                     recordFailure(id, nowNanos);
                     notifyPlayer("§cWorker расширения " + id + " завершился с ошибкой (код " + exitCode + ").");
                 }
-                VectorExtensionManager.log(id, expectedStop && exitCode == 0
-                        ? "Worker остановлен штатно." : "Worker завершился с ошибкой (код " + exitCode + ").");
+                if (expectedStop && exitCode == 0) {
+                    VectorExtensionManager.log(id, "Worker остановлен штатно.");
+                    notifyPlayer("§7Worker расширения " + id + " остановлен.");
+                } else {
+                    VectorExtensionManager.log(id, "Worker завершился с ошибкой (код " + exitCode + ").");
+                }
                 continue;
             }
 
