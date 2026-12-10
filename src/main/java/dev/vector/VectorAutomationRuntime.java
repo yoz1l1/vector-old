@@ -79,14 +79,12 @@ public final class VectorAutomationRuntime {
             boolean authorized = rule.operations.stream()
                     .allMatch(operation -> VectorOperationRegistry.isAuthorized(id, operation.id()));
             if (!authorized) continue;
-            boolean completed = true;
             for (VectorOperationRegistry.OperationCall operation : rule.operations) {
-                if (!VectorOperationRegistry.execute(id, operation, client)) {
-                    completed = false;
-                    break;
-                }
+                if (!VectorOperationRegistry.execute(id, operation, client)) break;
+                // Record cooldown after each successful effect so a later operation
+                // failure cannot cause an earlier notification to repeat every tick.
+                LAST_NOTIFICATION.put(id, now);
             }
-            if (completed) LAST_NOTIFICATION.put(id, now);
         }
     }
     /**

@@ -133,7 +133,7 @@ public final class VectorOperationRegistry {
     public static boolean execute(String extensionId, OperationCall call, MinecraftClient client) {
         if (extensionId == null || call == null || client == null) return false;
         RegisteredOperation operation = OPERATIONS.get(call.id());
-        if (operation == null || !isPermissionAuthorized(extensionId, operation.descriptor().permissionId())) return false;
+        if (operation == null || !isAuthorized(extensionId, operation.descriptor().permissionId())) return false;
         if (call.message() == null || call.message().isBlank()
                 || call.message().length() > operation.descriptor().maximumMessageLength()
                 || ("chat.send".equals(call.id()) && call.message().startsWith("/"))) return false;
@@ -148,10 +148,10 @@ public final class VectorOperationRegistry {
 
     public static boolean isAuthorized(String extensionId, String operationId) {
         RegisteredOperation operation = OPERATIONS.get(operationId);
-        return operation != null && isPermissionAuthorized(extensionId, operation.descriptor().permissionId());
+        return operation != null && isAuthorized(extensionId, operation.descriptor().permissionId());
     }
 
-    private static boolean isPermissionAuthorized(String extensionId, String permissionId) {
+    private static boolean isAuthorized(String extensionId, String permissionId) {
         return VectorExtensionStore.isRegistered(extensionId)
                 && "installed".equals(VectorExtensionStore.getStatus(extensionId))
                 && VectorPermissionStore.isExtensionEnabled(extensionId)
