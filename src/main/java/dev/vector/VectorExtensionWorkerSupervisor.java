@@ -242,6 +242,10 @@ public final class VectorExtensionWorkerSupervisor {
                 VectorExtensionWorkerProtocol.Message message =
                         VectorExtensionWorkerTransport.readMessage(stdout, id);
                 long nowNanos = System.nanoTime();
+                if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
+                    if ("heartbeat".equals(message.type)) continue;
+                    return;
+                }
                 switch (message.type) {
                     case "hello" -> {
                         if (entry.session.getState() != VectorExtensionWorkerSession.State.HANDSHAKING
