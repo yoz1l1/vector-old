@@ -444,6 +444,50 @@ class VectorExtensionWorkerSupervisorTest {
         supervisor.shutdown(System.nanoTime());
     }
 
+    @Test
+    void sendsWorldSnapshotsOnlyAfterPermissionAndExplicitSubscription() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "world_worker", "World worker", "1.0.0",
+                Map.of("world_info_read", "Read world time, dimension and weather.")));
+        assertTrue(VectorExtensionStore.approveExtension("world_worker"));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("world_worker", true));
+
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                supervisor.start("world_worker"));
+        long start = System.nanoTime();
+        assertTrue(supervisor.acceptHandshake("world_worker",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, start));
+        var snapshot = new VectorWorldSnapshot(6000, "minecraft:overworld", true, false);
+
+        assertFalse(supervisor.sendWorldSnapshot("world_worker", snapshot, start),
+                "World metadata must be denied before its dedicated grant.");
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "world_worker", "world_info_read", true));
+
+        JsonObject subscribe = new JsonObject();
+        subscribe.addProperty("capability", "world_snapshot_subscribe");
+        subscribe.addProperty("message", "subscribe");
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                supervisor.getIncomingQueue("world_worker").offer(
+                        new VectorExtensionWorkerProtocol.Message(
+                                "capability_request", "world_worker", "world_sub_1", subscribe), start));
+        assertEquals(1, supervisor.dispatchIncoming("world_worker", start,
+                ignored -> fail("No notification expected"), ignored -> {}));
+
+        assertTrue(supervisor.sendWorldSnapshot("world_worker", snapshot, start));
+        assertFalse(supervisor.sendWorldSnapshot("world_worker", snapshot, start + 100_000_000L),
+                "World snapshots must be rate-limited.");
+        assertTrue(supervisor.sendWorldSnapshot("world_worker", snapshot, start + 500_000_000L));
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "world_worker", "world_info_read", false));
+        assertFalse(supervisor.sendWorldSnapshot("world_worker", snapshot, start + 1_000_000_000L),
+                "Revoking world_info_read must immediately stop delivery.");
+        supervisor.shutdown(System.nanoTime());
+    }
+
     private static final class FakeProcess implements VectorExtensionWorkerSupervisor.WorkerProcess {
         private boolean alive = true;
         private boolean forceDestroyed;
