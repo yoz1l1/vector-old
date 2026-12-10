@@ -383,6 +383,43 @@ public final class VectorExtensionStore {
         }
     }
 
+    /** Returns backup directory names with a readable, supported manifest. */
+    public static synchronized java.util.List<String> getAvailableBackupNames() {
+        if (root == null) return java.util.List.of();
+        Path backupRoot = root.resolve("backups").resolve("extensions");
+        if (!Files.isDirectory(backupRoot)) return java.util.List.of();
+        java.util.List<String> result = new java.util.ArrayList<>();
+        try {
+            Path realBackupRoot = backupRoot.toRealPath();
+            try (var entries = Files.list(realBackupRoot)) {
+                for (Path entry : entries.toList()) {
+                    try {
+                        Path realEntry = entry.toRealPath();
+                        if (!realEntry.startsWith(realBackupRoot) || !Files.isDirectory(realEntry)) continue;
+                        Path manifestPath = realEntry.resolve("manifest.json").toRealPath();
+                        if (!manifestPath.startsWith(realEntry)) continue;
+                        JsonObject manifest = GSON.fromJson(
+                                Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
+                        if (manifest == null || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
+                                || !manifest.getAsJsonPrimitive("id").isString()) continue;
+                        String id = manifest.get("id").getAsString();
+                        if (validId(id) && isSupportedManifest(manifest, id)
+                                && manifest.has("displayName") && manifest.get("displayName").isJsonPrimitive()
+                                && manifest.has("version") && manifest.get("version").isJsonPrimitive()) {
+                            result.add(entry.getFileName().toString());
+                        }
+                    } catch (Exception ignored) {
+                        // Corrupt backups remain on disk for manual recovery but are not offered for restore.
+                    }
+                }
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось просканировать резервные копии: " + exception.getMessage());
+        }
+        result.sort(java.util.Comparator.reverseOrder());
+        return java.util.List.copyOf(result);
+    }
+
     /**
      * Restores a previously uninstalled extension as a pending approval.
      * Its old grants are deliberately not restored: every capability starts OFF.
