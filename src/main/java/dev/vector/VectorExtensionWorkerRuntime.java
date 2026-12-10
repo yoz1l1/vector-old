@@ -57,7 +57,11 @@ public final class VectorExtensionWorkerRuntime {
         supervisor.tick(nowNanos);
         if (client == null || client.player == null) return;
 
+        // Capture once on the client thread; each worker receives only the scalar
+        // fields authorized by its own player_status_read grant.
+        VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
         for (String extensionId : supervisor.getActiveExtensionIds()) {
+            supervisor.sendPlayerSnapshot(extensionId, snapshot, nowNanos);
             supervisor.dispatchIncoming(extensionId, nowNanos,
                     message -> client.player.sendMessage(
                             Text.literal("§b[VECTOR] §f" + message), false),
