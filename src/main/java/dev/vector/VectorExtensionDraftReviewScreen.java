@@ -46,11 +46,13 @@ public final class VectorExtensionDraftReviewScreen extends Screen {
             if (name.length() > 19) name = name.substring(0, 16) + "...";
             addDrawableChild(ButtonWidget.builder(Text.literal((i == selectedIndex ? "› " : "") + name),
                     button -> {
+                        VectorToastHud.playClick();
                         selectedIndex = index;
                         loadSelected();
                     }).dimensions(left, top + i * 27, listWidth, 23).build());
         }
         addDrawableChild(ButtonWidget.builder(Text.literal("НАЗАД"), button -> {
+            VectorToastHud.playClick();
             if (client != null) client.setScreen(parent);
         }).dimensions(width - 98, height - 30, 80, 20).build());
     }
