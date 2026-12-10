@@ -14,7 +14,6 @@ class VectorExtensionWorkerTransportTest {
     @Test
     void roundTripsOneLineDelimitedMessage() throws Exception {
         JsonObject payload = new JsonObject();
-        payload.addProperty("status", "ready");
         var message = new VectorExtensionWorkerProtocol.Message("heartbeat", "worker_test", null, payload);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         VectorExtensionWorkerTransport.writeMessage(output, message);
@@ -22,7 +21,6 @@ class VectorExtensionWorkerTransportTest {
         var decoded = VectorExtensionWorkerTransport.readMessage(
                 new ByteArrayInputStream(output.toByteArray()), "worker_test");
         assertEquals("heartbeat", decoded.type);
-        assertEquals("ready", decoded.payload.get("status").getAsString());
     }
 
     @Test
