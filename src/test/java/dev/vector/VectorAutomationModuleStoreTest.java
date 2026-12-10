@@ -212,7 +212,7 @@ class VectorAutomationModuleStoreTest {
         assertEquals("failed", VectorExtensionStore.getStatus(id));
         assertFalse(VectorPermissionStore.isExtensionEnabled(id));
         assertEquals(1, java.nio.file.Files.readString(VectorExtensionManager.getLogFile())
-                .split("контроля целостности во время выполнения", -1).length - 1);
+                .split("проверки целостности во время выполнения", -1).length - 1);
     }
 
 }
