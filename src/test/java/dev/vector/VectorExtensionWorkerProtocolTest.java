@@ -86,4 +86,33 @@ class VectorExtensionWorkerProtocolTest {
                 " ".repeat(VectorExtensionWorkerProtocol.MAX_MESSAGE_BYTES + 1), "worker_test"
         ));
     }
+
+    @Test
+    void rejectsDuplicateNestedKeysAndTrailingJsonValues() {
+        String duplicateNested = """
+                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                 "requestId":null,"payload":{"meta":{"role":"user","role":"host"}}}
+                """;
+        String trailingValue = """
+                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                 "requestId":null,"payload":{}} {}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(duplicateNested, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(trailingValue, "worker_test"));
+    }
+
+    @Test
+    void rejectsExcessiveNestingAndElementCounts() {
+        String prefix = "{\"protocolVersion\":1,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
+                + "\"requestId\":null,\"payload\":";
+        String deep = "{}";
+        for (int i = 0; i < 40; i++) deep = "{\"nested\":" + deep + "}";
+        String many = "[" + String.join(",", java.util.Collections.nCopies(4100, "0")) + "]";
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(prefix + deep + "}", "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(prefix + many + "}", "worker_test"));
+    }
 }
