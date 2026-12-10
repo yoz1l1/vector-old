@@ -202,6 +202,88 @@ public final class VectorExtensionWorkerProtocol {
         if (message.requestId != null && !REQUEST_ID_PATTERN.matcher(message.requestId).matches()) {
             throw new IOException("Некорректный requestId.");
         }
+        validatePayload(message);
+    }
+
+    /**
+     * Enforces the v1 message contract. Worker-originated messages are deliberately
+     * narrower than host-originated messages; unknown fields are rejected rather
+     * than silently ignored by future handlers.
+     */
+    private static void validatePayload(Message message) throws IOException {
+        JsonObject payload = message.payload;
+        switch (message.type) {
+            case "hello", "hello_ack" -> {
+                requireKeys(payload, Set.of("protocolVersion"));
+                if (!isExactInteger(payload.get("protocolVersion"), PROTOCOL_VERSION)) {
+                    throw new IOException("Некорректная версия протокола в handshake.");
+                }
+            }
+            case "heartbeat", "shutdown" -> requireKeys(payload, Set.of());
+            case "capability_request" -> {
+                requireKeys(payload, Set.of("capability", "message"));
+                requireString(payload, "capability", 1, 48);
+                requireString(payload, "message", 1, 120);
+            }
+            case "capability_result" -> {
+                if (!payload.has("allowed") || !payload.get("allowed").isJsonPrimitive()
+                        || !payload.getAsJsonPrimitive("allowed").isBoolean()) {
+                    throw new IOException("capability_result должен содержать allowed.");
+                }
+                boolean allowed = payload.get("allowed").getAsBoolean();
+                requireKeys(payload, allowed ? Set.of("allowed", "capability") : Set.of("allowed", "error"));
+                requireString(payload, allowed ? "capability" : "error", 1, 160);
+            }
+            case "event" -> {
+                requireKeys(payload, Set.of("event", "foodLevel", "health",
+                        "lowestEquippedDurabilityPercent"));
+                requireString(payload, "event", 1, 64);
+                if (!"player_snapshot".equals(payload.get("event").getAsString())
+                        || !isNumberInRange(payload.get("foodLevel"), 0, 20)
+                        || !isNumberInRange(payload.get("health"), 0, 2048)
+                        || !isNumberInRange(payload.get("lowestEquippedDurabilityPercent"), 0, 100)) {
+                    throw new IOException("Некорректные данные события player_snapshot.");
+                }
+            }
+            case "error" -> {
+                requireKeys(payload, Set.of("error"));
+                requireString(payload, "error", 1, 160);
+            }
+            default -> throw new IOException("Неизвестный тип сообщения worker.");
+        }
+    }
+
+    private static void requireKeys(JsonObject payload, Set<String> expected) throws IOException {
+        if (!payload.keySet().equals(expected)) {
+            throw new IOException("Payload содержит отсутствующие или неизвестные поля.");
+        }
+    }
+
+    private static void requireString(JsonObject payload, String key, int min, int max)
+            throws IOException {
+        JsonElement value = payload.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IOException("Поле " + key + " должно быть строкой.");
+        }
+        String text = value.getAsString();
+        if (text.length() < min || text.length() > max || text.isBlank()) {
+            throw new IOException("Поле " + key + " имеет недопустимую длину.");
+        }
+    }
+
+    private static boolean isExactInteger(JsonElement value, int expected) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+        try {
+            return value.getAsBigDecimal().intValueExact() == expected;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isNumberInRange(JsonElement value, double min, double max) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+        double number = value.getAsDouble();
+        return Double.isFinite(number) && number >= min && number <= max;
     }
 
     private static void validateJsonTree(JsonElement value, int depth, int[] elements)
