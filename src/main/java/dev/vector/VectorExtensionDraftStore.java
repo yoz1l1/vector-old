@@ -52,6 +52,32 @@ public final class VectorExtensionDraftStore {
         return destination;
     }
 
+    public static synchronized java.util.List<Path> listDrafts() throws IOException {
+        if (draftsDirectory == null) throw new IOException("Каталог черновиков недоступен.");
+        try (var files = Files.list(draftsDirectory)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(".md"))
+                    .sorted((left, right) -> {
+                        try {
+                            return Files.getLastModifiedTime(right).compareTo(Files.getLastModifiedTime(left));
+                        } catch (IOException ignored) {
+                            return right.getFileName().toString().compareTo(left.getFileName().toString());
+                        }
+                    }).limit(50).toList();
+        }
+    }
+
+    public static synchronized String readDraft(Path draft) throws IOException {
+        if (draftsDirectory == null || draft == null) throw new IOException("Черновик недоступен.");
+        Path normalized = draft.toAbsolutePath().normalize();
+        if (!normalized.startsWith(draftsDirectory) || !normalized.getFileName().toString().endsWith(".md")
+                || !Files.isRegularFile(normalized)) {
+            throw new IOException("Недопустимый путь черновика.");
+        }
+        if (Files.size(normalized) > 16000) throw new IOException("Черновик превышает допустимый размер.");
+        return Files.readString(normalized, StandardCharsets.UTF_8);
+    }
+
     public static synchronized Path getDraftsDirectory() {
         return draftsDirectory;
     }
