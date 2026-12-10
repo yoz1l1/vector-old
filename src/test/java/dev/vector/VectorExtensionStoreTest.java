@@ -156,11 +156,17 @@ class VectorExtensionStoreTest {
     void updatePreservesExistingGrantsAndAddsNewCapabilitiesDisabled() throws Exception {
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "updatable_extension", "Version one", "1.0.0",
-                Map.of("hud_notify", "May show notifications.")
+                Map.of(
+                        "hud_notify", "May show notifications.",
+                        "legacy_capability", "Old capability."
+                )
         ));
         assertTrue(VectorExtensionStore.approveExtension("updatable_extension"));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "updatable_extension", "hud_notify", true
+        ));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "updatable_extension", "legacy_capability", true
         ));
 
         assertTrue(VectorExtensionStore.updateExtension(
@@ -176,6 +182,9 @@ class VectorExtensionStoreTest {
         assertTrue(VectorPermissionStore.isExtensionEnabled("updatable_extension"));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("updatable_extension", "hud_notify"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("updatable_extension", "inventory_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("updatable_extension", "legacy_capability"));
+        assertFalse(VectorPermissionStore.getExtensionPermissions("updatable_extension")
+                .containsKey("legacy_capability"));
         assertEquals("Version two", VectorExtensionStore.getDisplayName("updatable_extension"));
     }
 
