@@ -13,7 +13,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEqu
 
     public VectorExtensionSnapshot {
         if (foodLevel < 0 || foodLevel > 20) throw new IllegalArgumentException("foodLevel must be 0..20");
-        if (!Float.isFinite(health) || health < 0.0f || health > 2048.0f) {
+        if (!Float.isFinite(health) || health < 0.0f) {
             throw new IllegalArgumentException("health must be finite and non-negative");
         }
         if (lowestEquippedDurabilityPercent != NO_DURABILITY_DATA
@@ -52,7 +52,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEqu
         if (stack == null || stack.isEmpty() || !stack.isDamageable()) return currentMinimum;
         int maximum = stack.getMaxDamage();
         if (maximum <= 0) return currentMinimum;
-        int remaining = Math.max(0, Math.min(100, (maximum - stack.getDamage()) * 100 / maximum));
+        int remaining = (int) Math.max(0L, Math.min(100L,
+                ((long) maximum - stack.getDamage()) * 100L / maximum));
         return currentMinimum == NO_DURABILITY_DATA ? remaining : Math.min(currentMinimum, remaining);
     }
 }
