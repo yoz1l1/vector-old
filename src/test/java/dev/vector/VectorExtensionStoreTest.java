@@ -366,8 +366,9 @@ class VectorExtensionStoreTest {
         Path backup = gameDirectory.resolve("vector-data/backups/extensions/future_extension-123");
         Files.createDirectories(backup);
         Files.writeString(backup.resolve("manifest.json"),
-                "{\\"schemaVersion\\":99,\\"id\\":\\"future_extension\\","
-                        + "\\"displayName\\":\\"Future\\",\\"version\\":\\"1.0\\",\\"permissions\\":[]}");
+                """
+                {"schemaVersion":99,"id":"future_extension","displayName":"Future","version":"1.0","permissions":[]}
+                """);
         assertFalse(VectorExtensionStore.restoreBackup(backup.getFileName().toString()));
         assertTrue(Files.exists(backup.resolve("manifest.json")));
         assertFalse(VectorExtensionStore.isRegistered("future_extension"));
