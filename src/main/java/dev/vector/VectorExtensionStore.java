@@ -737,6 +737,18 @@ public final class VectorExtensionStore {
             }
         }
 
+        // Verify every declared package digest before parsing or approving package content.
+        if (manifest.has("files")) {
+            if (!manifest.get("files").isJsonObject()) return false;
+            JsonObject digests = manifest.getAsJsonObject("files");
+            if (!digests.has("automation.json") || digests.size() != 1
+                    || !digests.get("automation.json").isJsonPrimitive()
+                    || !digests.getAsJsonPrimitive("automation.json").isString()) return false;
+            Path integrityFile = realDirectory.resolve("automation.json");
+            if (!Files.isRegularFile(integrityFile)
+                    || !sha256(integrityFile).equals(digests.get("automation.json").getAsString())) return false;
+        }
+
         // If this package contains a declarative automation, validate its complete schema now.
         Path automation = realDirectory.resolve("automation.json");
         if (Files.exists(automation)) {
