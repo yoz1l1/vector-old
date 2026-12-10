@@ -122,7 +122,7 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
-    void unexpectedExitSchedulesBoundedAutomaticRestart() {
+    void unexpectedExitSchedulesBoundedAutomaticRestart() throws Exception {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         AtomicInteger launches = new AtomicInteger();
         FakeProcess first = new FakeProcess();
@@ -135,6 +135,8 @@ class VectorExtensionWorkerSupervisorTest {
         supervisor.tick(10L);
         assertEquals(1, supervisor.getScheduledRestartCount());
         supervisor.tick(10L + VectorExtensionWorkerRestartPolicy.INITIAL_BACKOFF_NANOS);
+        long restartDeadline = System.nanoTime() + 2_000_000_000L;
+        while (launches.get() < 2 && System.nanoTime() < restartDeadline) Thread.sleep(10L);
         assertEquals(2, launches.get());
         assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, supervisor.getState("worker_test"));
     }
