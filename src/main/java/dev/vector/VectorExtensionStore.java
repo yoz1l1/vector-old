@@ -131,10 +131,66 @@ public final class VectorExtensionStore {
         ).contains(status)) return false;
         JsonObject entries = registry.getAsJsonObject("extensions");
         if (!entries.has(id) || !entries.get(id).isJsonObject()) return false;
+        JsonObject previous = registry.deepCopy();
         entries.getAsJsonObject(id).addProperty("status", status);
         entries.getAsJsonObject(id).addProperty("updatedAt", System.currentTimeMillis());
-        if (!saveRegistry()) return false;
+        if (!saveRegistry()) {
+            registry = previous;
+            return false;
+        }
         return true;
+    }
+
+    /** Approves a pending extension. Its individual capabilities remain OFF until granted separately. */
+    public static synchronized boolean approveExtension(String id) {
+        if (!isRegistered(id) || !"pending_approval".equals(getStatus(id))) return false;
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
+        if (!setStatus(id, "installed")) {
+            VectorPermissionStore.setExtensionEnabled(id, false);
+            return false;
+        }
+        return true;
+    }
+
+    public static synchronized String getDisplayName(String id) {
+        JsonObject manifest = readManifest(id);
+        if (manifest == null || !manifest.has("displayName") || !manifest.get("displayName").isJsonPrimitive()) return id;
+        return manifest.get("displayName").getAsString();
+    }
+
+    public static synchronized String getVersion(String id) {
+        JsonObject manifest = readManifest(id);
+        if (manifest == null || !manifest.has("version") || !manifest.get("version").isJsonPrimitive()) return "—";
+        return manifest.get("version").getAsString();
+    }
+
+    public static synchronized Map<String, String> getPermissionDescriptions(String id) {
+        JsonObject manifest = readManifest(id);
+        if (manifest == null || !manifest.has("permissions") || !manifest.get("permissions").isJsonArray()) return Map.of();
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        for (var element : manifest.getAsJsonArray("permissions")) {
+            if (!element.isJsonObject()) continue;
+            JsonObject permission = element.getAsJsonObject();
+            if (!permission.has("id") || !permission.get("id").isJsonPrimitive()) continue;
+            String permissionId = permission.get("id").getAsString();
+            String description = permission.has("description") && permission.get("description").isJsonPrimitive()
+                    ? permission.get("description").getAsString() : "";
+            result.put(permissionId, description);
+        }
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
+    private static JsonObject readManifest(String id) {
+        if (!isRegistered(id)) return null;
+        Path manifest = getExtensionDirectory(id).resolve("manifest.json");
+        try {
+            if (!Files.isRegularFile(manifest)) return null;
+            JsonObject parsed = GSON.fromJson(Files.readString(manifest, StandardCharsets.UTF_8), JsonObject.class);
+            return parsed != null && id.equals(parsed.has("id") ? parsed.get("id").getAsString() : null) ? parsed : null;
+        } catch (Exception exception) {
+            System.err.println("[VECTOR] Не удалось прочитать manifest расширения " + id + ": " + exception.getMessage());
+            return null;
+        }
     }
 
     public static synchronized boolean isRegistered(String id) {
