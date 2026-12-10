@@ -239,4 +239,35 @@ class VectorExtensionStoreTest {
         assertEquals("1.0.0", VectorExtensionStore.getVersion("pending_extension"));
     }
 
+    @Test
+    void updateRejectsUnknownManifestSchemaWithoutChangingInstalledState() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "future_schema_extension", "Future schema", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("future_schema_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "future_schema_extension", "hud_notify", true
+        ));
+
+        Path manifest = VectorExtensionStore.getExtensionDirectory("future_schema_extension")
+                .resolve("manifest.json");
+        String incompatible = Files.readString(manifest).replace("\"schemaVersion\": 1", "\"schemaVersion\": 99");
+        Files.writeString(manifest, incompatible);
+
+        assertFalse(VectorExtensionStore.updateExtension(
+                "future_schema_extension", "Changed", "2.0.0",
+                Map.of("hud_notify", "May show notifications.", "new_capability", "New.")
+        ));
+
+        assertEquals("1.0.0", VectorExtensionStore.getVersion("future_schema_extension"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(
+                "future_schema_extension", "hud_notify"
+        ));
+        assertFalse(VectorPermissionStore.getExtensionPermissions("future_schema_extension")
+                .containsKey("new_capability"));
+        assertEquals(incompatible, Files.readString(manifest));
+    }
+
+
 }
