@@ -57,4 +57,16 @@ class VectorExtensionWorkerSessionTest {
         assertTrue(session.processExited(7));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
     }
+
+    @Test
+    void handshakeTimeoutStartsWhenProcessStartsNotWhenSessionIsCreated() {
+        var delayedLaunch = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
+        assertTrue(delayedLaunch.processStarted(1_000L));
+        assertTrue(delayedLaunch.acceptHandshake("worker_test", 1, 1_049L));
+
+        var exactDeadline = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
+        assertTrue(exactDeadline.processStarted(2_000L));
+        assertFalse(exactDeadline.acceptHandshake("worker_test", 1, 2_050L));
+        assertEquals(VectorExtensionWorkerSession.State.FAILED, exactDeadline.getState());
+    }
 }
