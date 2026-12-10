@@ -11,6 +11,7 @@ import java.util.Objects;
  */
 public final class VectorExtensionContext {
     private final String extensionId;
+    private boolean playerSnapshotSubscribed;
 
     VectorExtensionContext(String extensionId) {
         this.extensionId = Objects.requireNonNull(extensionId, "extensionId");
@@ -31,6 +32,25 @@ public final class VectorExtensionContext {
             throw new SecurityException("Расширению " + extensionId
                     + " не выдано разрешение: " + permissionId);
         }
+    }
+
+    /** Subscribe to scalar player snapshots; requires the separately granted player_status_read permission. */
+    public void subscribeToPlayerSnapshots() {
+        requirePermission("player_status_read");
+        playerSnapshotSubscribed = true;
+    }
+
+    /** Stop receiving player snapshots. */
+    public void unsubscribeFromPlayerSnapshots() {
+        playerSnapshotSubscribed = false;
+    }
+
+    boolean isPlayerSnapshotSubscribed() {
+        return playerSnapshotSubscribed;
+    }
+
+    void clearSubscriptions() {
+        playerSnapshotSubscribed = false;
     }
 
     /** Persistent, extension-specific data directory, kept outside the mod JAR. */
