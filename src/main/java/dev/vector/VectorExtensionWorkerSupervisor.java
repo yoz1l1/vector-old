@@ -259,9 +259,11 @@ public final class VectorExtensionWorkerSupervisor {
                 try {
                     launchExecutor.execute(() -> {
                         StartResult result = start(id);
-                        if (result == StartResult.ALREADY_RUNNING) {
+                        if (result == StartResult.ALREADY_RUNNING || result == StartResult.LIMIT_REACHED) {
+                            long retryDelay = result == StartResult.LIMIT_REACHED
+                                    ? 5_000_000_000L : 250_000_000L;
                             synchronized (VectorExtensionWorkerSupervisor.this) {
-                                if (!closed) scheduledRestarts.put(id, System.nanoTime() + 250_000_000L);
+                                if (!closed) scheduledRestarts.put(id, System.nanoTime() + retryDelay);
                             }
                         }
                     });
