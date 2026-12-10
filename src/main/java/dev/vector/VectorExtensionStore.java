@@ -174,6 +174,10 @@ public final class VectorExtensionStore {
             Path realManifest = manifestPath.toRealPath();
             if (!realManifest.startsWith(realRoot)) return false;
             previousManifest = Files.readString(realManifest, StandardCharsets.UTF_8);
+            JsonObject installedManifest = GSON.fromJson(previousManifest, JsonObject.class);
+            if (!isSupportedManifest(installedManifest, id)) {
+                throw new IOException("Несовместимый или повреждённый manifest; обновление заблокировано.");
+            }
 
             JsonObject manifest = new JsonObject();
             manifest.addProperty("schemaVersion", 1);
@@ -237,6 +241,31 @@ public final class VectorExtensionStore {
             }
             return false;
         }
+    }
+
+    /**
+     * Only schema versions understood by this build may be modified in-place.
+     * Unknown future schemas and malformed declarations fail closed.
+     */
+    private static boolean isSupportedManifest(JsonObject manifest, String expectedId) {
+        if (manifest == null || !manifest.has("schemaVersion")
+                || !manifest.get("schemaVersion").isJsonPrimitive()
+                || !manifest.getAsJsonPrimitive("schemaVersion").isNumber()
+                || manifest.get("schemaVersion").getAsInt() != 1
+                || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
+                || !expectedId.equals(manifest.get("id").getAsString())
+                || !manifest.has("permissions") || !manifest.get("permissions").isJsonArray()) {
+            return false;
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        for (var element : manifest.getAsJsonArray("permissions")) {
+            if (!element.isJsonObject()) return false;
+            JsonObject permission = element.getAsJsonObject();
+            if (!permission.has("id") || !permission.get("id").isJsonPrimitive()
+                    || !validId(permission.get("id").getAsString())
+                    || !seen.add(permission.get("id").getAsString())) return false;
+        }
+        return true;
     }
 
     private static void deleteDirectoryTree(Path directory) throws IOException {
