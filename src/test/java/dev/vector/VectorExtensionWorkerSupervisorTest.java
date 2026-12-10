@@ -125,7 +125,7 @@ class VectorExtensionWorkerSupervisorTest {
             var supervisor = new VectorExtensionWorkerSupervisor(
                     new VectorExtensionWorkerProcessLauncher(gameDirectory));
             assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
-                    supervisor.start("worker_test")));
+                    supervisor.start("worker_test"));
 
             long handshakeDeadline = System.nanoTime() + 5_000_000_000L;
             while (supervisor.getState("worker_test") == VectorExtensionWorkerSession.State.HANDSHAKING
