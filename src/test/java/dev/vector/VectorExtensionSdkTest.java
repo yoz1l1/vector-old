@@ -93,6 +93,8 @@ class VectorExtensionSdkTest {
         context.unsubscribeFromPlayerSnapshots();
         assertFalse(context.isPlayerSnapshotSubscribed());
 
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_test", "inventory_read", true));
         context.subscribeToInventorySnapshots();
         assertTrue(context.isInventorySnapshotSubscribed());
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
