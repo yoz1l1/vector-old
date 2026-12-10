@@ -32,6 +32,16 @@ public final class VectorExtensionSdk {
             "player_position_read", "Разрешает читать целочисленные координаты блока игрока (X/Y/Z). Требуется явная подписка."
     );
 
+    /** All permission IDs the model may declare in a generated module. */
+    private static final Map<String, String> PERMISSION_CATALOG = Map.of(
+            "hud_notify", "Разрешает показывать уведомления VECTOR на HUD.",
+            "chat_send", "Разрешает отправлять обычный текст в чат; slash-команды запрещены.",
+            "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.",
+            "world_info_read", "Разрешает читать время, измерение и погоду мира.",
+            "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
+            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z."
+    );
+
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
             "hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды"),
@@ -96,6 +106,6 @@ public final class VectorExtensionSdk {
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
                 + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit. "
                 + "Управление передвижением игрока, камерой, автонаведение и выход из игры не предоставляются. "
-                + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
+                + "Генерируемый модуль может объявлять permissions только из закрытого PERMISSION_CATALOG; неизвестные ID отклоняются. " +\n                "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
 }
