@@ -449,7 +449,6 @@ public final class VectorExtensionStore {
             }
             Path realManifest = realSource.resolve("manifest.json").toRealPath();
             if (!realManifest.equals(realSource.resolve("manifest.json"))) {
-            if (!realManifest.startsWith(realSource)) {
                 throw new IOException("Manifest резервной копии ссылается за пределы каталога.");
             }
             JsonObject manifest = GSON.fromJson(
