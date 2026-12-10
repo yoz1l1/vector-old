@@ -62,6 +62,39 @@ public final class VectorExtensionWorkerMessageQueue {
         return OfferResult.ACCEPTED;
     }
 
+    /**
+     * Queues the newest event of a given event name, replacing any older event
+     * still waiting for delivery. This prevents telemetry from starving control
+     * messages when a worker is slow or temporarily blocked.
+     */
+    public synchronized OfferResult offerLatestEvent(VectorExtensionWorkerProtocol.Message message,
+                                                       long nowNanos) {
+        if (message == null || !"event".equals(message.type) || message.payload == null
+                || !message.payload.has("event") || !message.payload.get("event").isJsonPrimitive()
+                || !message.payload.getAsJsonPrimitive("event").isString()) {
+            return OfferResult.EXPIRED_OR_INVALID;
+        }
+        String eventName = message.payload.get("event").getAsString();
+        if (eventName.isBlank() || eventName.length() > 64) return OfferResult.EXPIRED_OR_INVALID;
+        if (closed) return OfferResult.CLOSED;
+        if (lastOfferNanos != Long.MIN_VALUE && nowNanos < lastOfferNanos) {
+            return OfferResult.EXPIRED_OR_INVALID;
+        }
+        pruneExpired(nowNanos);
+        var iterator = entries.iterator();
+        while (iterator.hasNext()) {
+            Entry entry = iterator.next();
+            VectorExtensionWorkerProtocol.Message queued = entry.message;
+            if ("event".equals(queued.type) && queued.payload != null
+                    && queued.payload.has("event") && queued.payload.get("event").isJsonPrimitive()
+                    && queued.payload.get("event").getAsString().equals(eventName)) {
+                queuedBytes -= entry.bytes;
+                iterator.remove();
+            }
+        }
+        return offer(message, nowNanos);
+    }
+
     public synchronized VectorExtensionWorkerProtocol.Message poll(long nowNanos) {
         pruneExpired(nowNanos);
         Entry entry = entries.pollFirst();
