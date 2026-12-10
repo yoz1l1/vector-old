@@ -68,6 +68,36 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void unexpectedExitSchedulesBoundedAutomaticRestart() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        AtomicInteger launches = new AtomicInteger();
+        FakeProcess first = new FakeProcess();
+        FakeProcess second = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id ->
+                launches.incrementAndGet() == 1 ? first : second);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
+        first.alive = false;
+        first.exitCode = 9;
+        supervisor.tick(10L);
+        assertEquals(1, supervisor.getScheduledRestartCount());
+        supervisor.tick(10L + VectorExtensionWorkerRestartPolicy.INITIAL_BACKOFF_NANOS);
+        assertEquals(2, launches.get());
+        assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, supervisor.getState("worker_test"));
+    }
+
+    @Test
+    void userStopDoesNotScheduleAutomaticRestart() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test", 1L));
+        assertTrue(supervisor.stop("worker_test", 2L));
+        supervisor.tick(2L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        supervisor.tick(3L + VectorExtensionWorkerSupervisor.STOP_GRACE_NANOS);
+        assertEquals(0, supervisor.getScheduledRestartCount());
+    }
+
+    @Test
     void gracefulStopEscalatesWithoutBlockingAndCleansUpAfterExit() {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         FakeProcess process = new FakeProcess();
