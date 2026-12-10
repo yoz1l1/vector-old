@@ -36,6 +36,22 @@ class VectorExtensionWorkerMessageQueueTest {
     }
 
     @Test
+    void enforcesAggregateByteLimit() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        String payload = "x".repeat(32_000);
+        int accepted = 0;
+        VectorExtensionWorkerMessageQueue.OfferResult result;
+        do {
+            result = queue.offer(message(null, payload), accepted + 1L);
+            if (result == VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED) accepted++;
+        } while (result == VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED);
+
+        assertTrue(accepted > 0);
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.FULL, result);
+        assertTrue(queue.queuedBytes(accepted + 1L) <= VectorExtensionWorkerMessageQueue.MAX_QUEUED_BYTES);
+    }
+
+    @Test
     void closeClearsQueueAndRejectsFutureMessages() {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
