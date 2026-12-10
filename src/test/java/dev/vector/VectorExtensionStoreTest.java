@@ -468,8 +468,8 @@ class VectorExtensionStoreTest {
         ));
         Path manifest = VectorExtensionStore.getExtensionDirectory("fractional_schema").resolve("manifest.json");
         String content = Files.readString(manifest);
-        assertTrue(content.contains("\\"schemaVersion\\": 1"));
-        Files.writeString(manifest, content.replace("\\"schemaVersion\\": 1", "\\"schemaVersion\\": 1.5"));
+        assertTrue(content.contains("\"schemaVersion\": 1"));
+        Files.writeString(manifest, content.replace("\"schemaVersion\": 1", "\"schemaVersion\": 1.5"));
 
         assertFalse(VectorExtensionStore.approveExtension("fractional_schema"));
         assertEquals("pending_approval", VectorExtensionStore.getStatus("fractional_schema"));
@@ -483,7 +483,7 @@ class VectorExtensionStoreTest {
         Path marker = extensionDirectory.resolve("user-data.txt");
         Files.writeString(marker, "keep");
         Path registry = gameDirectory.resolve("vector-data/registry/extensions.json");
-        Files.writeString(registry, "{\\"schemaVersion\\":1.5,\\"extensions\\":{}}");
+        Files.writeString(registry, "{\"schemaVersion\":1.5,\"extensions\":{}}");
 
         VectorExtensionStore.initialize(gameDirectory);
 
