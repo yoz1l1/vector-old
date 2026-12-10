@@ -12,9 +12,10 @@ class VectorInventorySnapshotTest {
     void acceptsBoundedOccupiedSlotValues() {
         var snapshot = new VectorInventorySnapshot(List.of(
                 new VectorInventorySnapshot.Slot(0, "minecraft:stone", 64),
-                new VectorInventorySnapshot.Slot(40, "minecraft:diamond", 1)));
+                new VectorInventorySnapshot.Slot(40, "minecraft:diamond", 1)), 4);
         assertEquals(2, snapshot.slots().size());
         assertEquals("minecraft:stone", snapshot.slots().get(0).itemId());
+        assertEquals(4, snapshot.selectedSlot());
     }
 
     @Test
@@ -25,6 +26,8 @@ class VectorInventorySnapshotTest {
                 () -> new VectorInventorySnapshot.Slot(0, "../stone", 1));
         assertThrows(IllegalArgumentException.class,
                 () -> new VectorInventorySnapshot.Slot(0, "minecraft:stone", 100));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorInventorySnapshot(List.of(), 9));
     }
 
     @Test
