@@ -422,4 +422,23 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void extensionDataDirectoryCannotEscapeIntoAnotherExtension() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "data_owner", "Data owner", "1.0.0", Map.of()
+        ));
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "data_attacker", "Data attacker", "1.0.0", Map.of()
+        ));
+        Path ownerDirectory = VectorExtensionStore.getExtensionDirectory("data_owner");
+        Path attackerData = VectorExtensionStore.getExtensionDirectory("data_attacker").resolve("data");
+        Files.createDirectories(attackerData);
+        Path ownerData = ownerDirectory.resolve("data");
+        Files.createSymbolicLink(ownerData, attackerData);
+
+        assertThrows(SecurityException.class,
+                () -> VectorExtensionStore.getExtensionDataDirectory("data_owner"));
+    }
+
+
 }
