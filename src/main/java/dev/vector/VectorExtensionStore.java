@@ -48,7 +48,7 @@ public final class VectorExtensionStore {
                     if (registry == null || !registry.has("extensions") || !registry.get("extensions").isJsonObject()
                             || !registry.has("schemaVersion") || !registry.get("schemaVersion").isJsonPrimitive()
                             || !registry.getAsJsonPrimitive("schemaVersion").isNumber()
-                            || registry.get("schemaVersion").getAsInt() != 1) {
+                            || !isSchemaVersionOne(registry)) {
                         throw new IOException("Повреждённый или несовместимый формат реестра расширений");
                     }
                 } catch (Exception invalid) {
@@ -255,6 +255,21 @@ public final class VectorExtensionStore {
     }
 
     /**
+     * Gson's getAsInt() truncates decimal JSON numbers (for example 1.5 becomes 1).
+     * Schema versions are protocol identifiers and must be exact integral values.
+     */
+    private static boolean isSchemaVersionOne(JsonObject object) {
+        try {
+            return object != null && object.has("schemaVersion")
+                    && object.get("schemaVersion").isJsonPrimitive()
+                    && object.getAsJsonPrimitive("schemaVersion").isNumber()
+                    && object.getAsJsonPrimitive("schemaVersion").getAsBigDecimal().intValueExact() == 1;
+        } catch (ArithmeticException | NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    /**
      * Only schema versions understood by this build may be modified in-place.
      * Unknown future schemas and malformed declarations fail closed.
      */
@@ -262,7 +277,7 @@ public final class VectorExtensionStore {
         if (manifest == null || !manifest.has("schemaVersion")
                 || !manifest.get("schemaVersion").isJsonPrimitive()
                 || !manifest.getAsJsonPrimitive("schemaVersion").isNumber()
-                || manifest.get("schemaVersion").getAsInt() != 1
+                || !isSchemaVersionOne(manifest)
                 || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
                 || !expectedId.equals(manifest.get("id").getAsString())
                 || !manifest.has("permissions") || !manifest.get("permissions").isJsonArray()) {
