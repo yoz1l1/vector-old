@@ -91,7 +91,8 @@ class VectorExtensionStoreTest {
 
         VectorExtensionStore.initialize(gameDirectory);
         assertFalse(VectorExtensionStore.isRegistered("reused_extension"));
-        // Orphaned permissions cannot activate without a registered extension.
+        // The permission file still contains the old grant, but there is no registry entry.
+        // A fresh registration must discard that orphaned grant before approval.
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("reused_extension", "hud_notify"));
 
         assertTrue(VectorExtensionStore.registerPendingExtension(
