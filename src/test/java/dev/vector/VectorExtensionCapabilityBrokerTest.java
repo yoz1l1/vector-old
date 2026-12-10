@@ -93,7 +93,7 @@ class VectorExtensionCapabilityBrokerTest {
 
         Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
         Path automation = extensionDirectory.resolve("automation.json");
-        java.nio.file.Files.writeString(automation, "{\\"changed\\":true}");
+        java.nio.file.Files.writeString(automation, "{\"changed\":true}");
 
         JsonObject manifest = com.google.gson.JsonParser.parseString(
                 java.nio.file.Files.readString(extensionDirectory.resolve("manifest.json"))).getAsJsonObject();
