@@ -219,6 +219,7 @@ public final class VectorExtensionStore {
                 throw new IOException("Не удалось сохранить реестр расширений.");
             }
             VectorAutomationRuntime.invalidate(id);
+            VectorExtensionManager.log(id, "Удалено пользователем; файлы перенесены в " + backup.getFileName());
             return true;
         } catch (Exception exception) {
             registry = previousRegistry;
@@ -307,6 +308,7 @@ public final class VectorExtensionStore {
             return false;
         }
         VectorAutomationRuntime.invalidate(id);
+        VectorExtensionManager.log(id, "Отключено пользователем; индивидуальные разрешения сохранены.");
         return true;
     }
 
@@ -319,6 +321,7 @@ public final class VectorExtensionStore {
             return false;
         }
         VectorAutomationRuntime.invalidate(id);
+        VectorExtensionManager.log(id, "Повторно включено пользователем; прежние разрешения сохранены.");
         return true;
     }
 
@@ -372,8 +375,9 @@ public final class VectorExtensionStore {
                 System.err.println("[VECTOR] Не удалось восстановить разрешения расширения " + id);
             }
             saveRegistry();
-            System.err.println("[VECTOR] Не удалось удалить расширение " + id + ": "
-                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
+            String detail = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+            VectorExtensionManager.log(id, "ОШИБКА удаления: " + detail);
+            System.err.println("[VECTOR] Не удалось удалить расширение " + id + ": " + detail);
             return false;
         }
     }
