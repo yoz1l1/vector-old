@@ -137,7 +137,10 @@ public final class VectorExtensionBuilderScreen extends Screen {
     }
 
     private void resetBuilderButtons() {
-        if (createButton != null) createButton.active = true;
+        if (createButton != null) {
+            createButton.active = true;
+            createButton.setMessage(Text.literal("ЧЕРНОВИК ТЗ"));
+        }
         if (moduleButton != null) {
             moduleButton.active = true;
             moduleButton.setMessage(Text.literal("СОЗДАТЬ МОДУЛЬ"));
