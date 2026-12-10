@@ -1,0 +1,172 @@
+package dev.vector;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Persistent metadata and directory layout for VECTOR extensions.
+ *
+ * This class deliberately does NOT load or execute extension code. A later
+ * installation pipeline must validate generated code, obtain user approval,
+ * and use the restricted VECTOR capability API before activating anything.
+ */
+public final class VectorExtensionStore {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
+
+    private static Path root;
+    private static Path extensionsDirectory;
+    private static Path registryFile;
+    private static JsonObject registry;
+
+    private VectorExtensionStore() {}
+
+    public static synchronized void initialize(Path gameDirectory) {
+        root = gameDirectory.resolve("vector-data");
+        extensionsDirectory = root.resolve("extensions");
+        registryFile = root.resolve("registry").resolve("extensions.json");
+        try {
+            Files.createDirectories(extensionsDirectory);
+            Files.createDirectories(root.resolve("registry"));
+            Files.createDirectories(root.resolve("backups"));
+            Files.createDirectories(root.resolve("logs"));
+            if (Files.exists(registryFile)) {
+                try {
+                    registry = GSON.fromJson(Files.readString(registryFile, StandardCharsets.UTF_8), JsonObject.class);
+                    if (registry == null || !registry.has("extensions") || !registry.get("extensions").isJsonObject()) {
+                        throw new IOException("Некорректный реестр расширений");
+                    }
+                } catch (Exception invalid) {
+                    Path damaged = registryFile.resolveSibling("extensions.corrupt-" + System.currentTimeMillis() + ".json");
+                    Files.move(registryFile, damaged, StandardCopyOption.REPLACE_EXISTING);
+                    registry = new JsonObject();
+                    registry.add("extensions", new JsonObject());
+                    saveRegistry();
+                    System.err.println("[VECTOR] Повреждённый реестр сохранён отдельно: " + damaged.getFileName());
+                }
+            } else {
+                registry = new JsonObject();
+                registry.addProperty("schemaVersion", 1);
+                registry.add("extensions", new JsonObject());
+                saveRegistry();
+            }
+            registry.addProperty("schemaVersion", 1);
+            saveRegistry();
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось подготовить хранилище расширений: " + exception.getMessage());
+            registry = null;
+        }
+    }
+
+    /**
+     * Creates a pending manifest and records its permissions. New extensions
+     * and their permissions are disabled by default until explicit approval.
+     */
+    public static synchronized boolean registerPendingExtension(
+            String id, String displayName, String version, Map<String, String> permissionDescriptions) {
+        if (!validId(id) || displayName == null || displayName.isBlank()
+                || version == null || version.isBlank() || permissionDescriptions == null
+                || registry == null) return false;
+
+        for (Map.Entry<String, String> permission : permissionDescriptions.entrySet()) {
+            if (!validId(permission.getKey())) return false;
+        }
+
+        try {
+            Path directory = getExtensionDirectory(id);
+            Files.createDirectories(directory);
+            Path manifestPath = directory.resolve("manifest.json");
+            JsonObject manifest = new JsonObject();
+            manifest.addProperty("schemaVersion", 1);
+            manifest.addProperty("id", id);
+            manifest.addProperty("displayName", displayName.trim());
+            manifest.addProperty("version", version.trim());
+            manifest.addProperty("status", "pending_approval");
+            manifest.addProperty("createdAt", System.currentTimeMillis());
+            JsonArray permissions = new JsonArray();
+            for (Map.Entry<String, String> permission : permissionDescriptions.entrySet()) {
+                JsonObject item = new JsonObject();
+                item.addProperty("id", permission.getKey());
+                item.addProperty("description", permission.getValue() == null ? "" : permission.getValue().trim());
+                permissions.add(item);
+            }
+            manifest.add("permissions", permissions);
+            writeAtomic(manifestPath, GSON.toJson(manifest));
+
+            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) return false;
+            JsonObject entries = registry.getAsJsonObject("extensions");
+            JsonObject entry = entries.has(id) && entries.get(id).isJsonObject()
+                    ? entries.getAsJsonObject(id) : new JsonObject();
+            entry.addProperty("version", version.trim());
+            entry.addProperty("status", "pending_approval");
+            entry.addProperty("manifest", "extensions/" + id + "/manifest.json");
+            entry.addProperty("updatedAt", System.currentTimeMillis());
+            entries.add(id, entry);
+            saveRegistry();
+            return true;
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось создать расширение " + id + ": " + exception.getMessage());
+            return false;
+        }
+    }
+
+    /** Status updates are metadata only; they do not execute or hot-load code. */
+    public static synchronized boolean setStatus(String id, String status) {
+        if (!validId(id) || registry == null || !Set.of(
+                "pending_approval", "installed", "disabled", "failed", "restart_required"
+        ).contains(status)) return false;
+        JsonObject entries = registry.getAsJsonObject("extensions");
+        if (!entries.has(id) || !entries.get(id).isJsonObject()) return false;
+        entries.getAsJsonObject(id).addProperty("status", status);
+        entries.getAsJsonObject(id).addProperty("updatedAt", System.currentTimeMillis());
+        saveRegistry();
+        return true;
+    }
+
+    public static synchronized Path getRoot() { return root; }
+
+    public static synchronized Path getExtensionsDirectory() { return extensionsDirectory; }
+
+    public static synchronized Path getExtensionDirectory(String id) {
+        if (!validId(id) || extensionsDirectory == null) throw new IllegalArgumentException("Недопустимый ID расширения");
+        Path result = extensionsDirectory.resolve(id).normalize();
+        if (!result.startsWith(extensionsDirectory)) throw new IllegalArgumentException("Недопустимый путь расширения");
+        return result;
+    }
+
+    private static boolean validId(String id) {
+        return id != null && ID_PATTERN.matcher(id).matches();
+    }
+
+    private static void saveRegistry() {
+        if (registryFile == null || registry == null) return;
+        try {
+            writeAtomic(registryFile, GSON.toJson(registry));
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось сохранить реестр расширений: " + exception.getMessage());
+        }
+    }
+
+    private static void writeAtomic(Path destination, String content) throws IOException {
+        Files.createDirectories(destination.getParent());
+        Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
+        Files.writeString(temporary, content, StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+}
