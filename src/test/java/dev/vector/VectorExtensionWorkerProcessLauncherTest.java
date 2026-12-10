@@ -1,6 +1,12 @@
 package dev.vector;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Assumptions;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -9,6 +15,22 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VectorExtensionWorkerProcessLauncherTest {
+    @TempDir Path gameDirectory;
+
+
+    @Test
+    void rejectsWorkersDirectorySymlinkEvenWhenTargetIsInsideGameDirectory() throws Exception {
+        Path vectorData = Files.createDirectories(gameDirectory.resolve("vector-data"));
+        Path unrelatedDirectory = Files.createDirectories(gameDirectory.resolve("unrelated"));
+        try {
+            Files.createSymbolicLink(vectorData.resolve("workers"), unrelatedDirectory);
+        } catch (UnsupportedOperationException | IOException | SecurityException unavailable) {
+            Assumptions.assumeTrue(false, "Symlink creation is unavailable on this CI host.");
+        }
+
+        var launcher = new VectorExtensionWorkerProcessLauncher(gameDirectory);
+        assertThrows(IOException.class, () -> launcher.launch("worker_test"));
+    }
 
     @Test
     void stderrCopyNeverExceedsDiskBudgetAndStillDrainsThePipe() throws Exception {
