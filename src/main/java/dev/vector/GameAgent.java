@@ -40,7 +40,7 @@ public final class GameAgent {
         }
         waiting = true;
         VectorHud.setRequest(request);
-        if (isSimpleInventoryOverviewRequest(request)) {
+        if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
             String overview = buildInventoryOverview(client);
             waiting = false;
             recordTurnAsync(request, overview);
@@ -49,6 +49,12 @@ public final class GameAgent {
         }
         boolean inventoryRelated = isInventoryRelatedRequest(request);
         boolean settingsRelated = isSettingsRelatedRequest(request);
+        if (inventoryRelated && !VectorConfig.permissionInventory) {
+            VectorHud.setResponse("Доступ к инвентарю отключён в настройках VECTOR → Доступ."); waiting = false; return;
+        }
+        if (settingsRelated && !VectorConfig.permissionSettings) {
+            VectorHud.setResponse("Изменение настроек игры запрещено переключателем в VECTOR → Доступ."); waiting = false; return;
+        }
         String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
                 + "\nЗАПРОС ИГРОКА: " + request;
         if (inventoryRelated) {
@@ -406,6 +412,8 @@ public final class GameAgent {
 
         boolean settings = "settings".equalsIgnoreCase(mode);
         boolean inventory = "inventory".equalsIgnoreCase(mode);
+        if (settings && !VectorConfig.permissionSettings) { VectorHud.setResponse("Доступ к настройкам игры отключён."); return; }
+        if (inventory && !VectorConfig.permissionInventory) { VectorHud.setResponse("Доступ к инвентарю отключён."); return; }
         if (!settings && !inventory) {
             VectorHud.setResponse(message.isBlank()
                     ? "Не удалось определить тип ответа. Попробуй сформулировать запрос иначе."
@@ -438,10 +446,12 @@ public final class GameAgent {
                 String type = action.get("action").getAsString();
                 int slot = action.has("slot") ? action.get("slot").getAsInt() : -1;
                 if ("drop_slot".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     int playerSlot = action.get("slot").getAsInt();
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     if (!dropPlayerSlot(client, playerSlot, wholeStack)) throw new IllegalArgumentException("Слот личного инвентаря должен быть в диапазоне 0..35 и содержать предмет.");
                 } else if ("drop_hand".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     if (!dropPlayerSlot(client, client.player.getInventory().selectedSlot, wholeStack)) throw new IllegalArgumentException("В активной руке нет предмета.");
                 } else if ("open_bag".equals(type)) {
@@ -490,6 +500,7 @@ public final class GameAgent {
                     if (!client.player.currentScreenHandler.getCursorStack().isEmpty())
                         click(client, from, 0, SlotActionType.PICKUP);
                 } else if ("drop_item".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     String requestedName = action.get("item_name").getAsString().trim();
                     if (requestedName.isEmpty()) throw new IllegalArgumentException("Не указано название предмета.");
                     String scope = action.has("scope") ? action.get("scope").getAsString() : "inventory";
