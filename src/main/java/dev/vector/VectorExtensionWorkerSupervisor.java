@@ -317,6 +317,7 @@ public final class VectorExtensionWorkerSupervisor {
                 entry.incoming.close();
                 entry.outgoing.close();
                 try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+                closeProcessIo(entry);
             }
         }
         workers.clear();
@@ -463,7 +464,20 @@ public final class VectorExtensionWorkerSupervisor {
     private void cleanup(String id, WorkerEntry entry) {
         entry.incoming.close();
         entry.outgoing.close();
+        closeProcessIo(entry);
         workers.remove(id, entry);
+    }
+
+    /** Closes process pipes and interrupts their daemon I/O loops after process termination. */
+    private static void closeProcessIo(WorkerEntry entry) {
+        try {
+            if (entry.process.stdin() != null) entry.process.stdin().close();
+        } catch (java.io.IOException | RuntimeException ignored) { }
+        try {
+            if (entry.process.stdout() != null) entry.process.stdout().close();
+        } catch (java.io.IOException | RuntimeException ignored) { }
+        if (entry.readerThread != null) entry.readerThread.interrupt();
+        if (entry.writerThread != null) entry.writerThread.interrupt();
     }
 
     private static void safelyDestroy(WorkerProcess process) {
