@@ -53,6 +53,9 @@ class VectorExtensionWorkerSupervisorTest {
             assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start(id));
         }
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "worker_four", "worker_four", "1.0.0", Map.of("hud_notify", "HUD notification")));
+        assertTrue(VectorExtensionStore.approveExtension("worker_four"));
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.LIMIT_REACHED, supervisor.start("worker_four"));
         assertEquals(VectorExtensionWorkerSupervisor.MAX_ACTIVE_WORKERS, launches.get());
         supervisor.shutdown(System.nanoTime());
