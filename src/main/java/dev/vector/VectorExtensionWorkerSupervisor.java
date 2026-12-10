@@ -1,0 +1,221 @@
+package dev.vector;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Host-owned supervisor for isolated worker processes.
+ *
+ * The launcher is supplied by trusted VECTOR code. Extension manifests never
+ * provide executable paths, JVM arguments, classpaths, or environment variables.
+ * This class does not itself define a sandbox: the eventual launcher must use a
+ * dedicated worker runtime and OS-level restrictions before executing user code.
+ */
+public final class VectorExtensionWorkerSupervisor {
+    public static final long STOP_GRACE_NANOS = 2_000_000_000L;
+
+    public interface WorkerProcess {
+        boolean isAlive();
+        int exitValue();
+        void destroy();
+        void destroyForcibly();
+    }
+
+    @FunctionalInterface
+    public interface WorkerLauncher {
+        WorkerProcess launch(String trustedExtensionId) throws Exception;
+    }
+
+    public enum StartResult {
+        STARTED, ALREADY_RUNNING, NOT_APPROVED_OR_DISABLED, LAUNCH_FAILED
+    }
+
+    private final WorkerLauncher launcher;
+    private final Map<String, WorkerEntry> workers = new LinkedHashMap<>();
+    private final Map<String, VectorExtensionWorkerRestartPolicy> restartPolicies = new LinkedHashMap<>();
+
+    public VectorExtensionWorkerSupervisor(WorkerLauncher launcher) {
+        this.launcher = Objects.requireNonNull(launcher, "launcher");
+    }
+
+    /** Must be called by trusted host code, never from extension manifest data. */
+    public synchronized StartResult start(String extensionId, long nowNanos) {
+        if (!validId(extensionId)) return StartResult.NOT_APPROVED_OR_DISABLED;
+        WorkerEntry existing = workers.get(extensionId);
+        if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
+        if (!"installed".equals(VectorExtensionStore.getStatus(extensionId))
+                || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
+            return StartResult.NOT_APPROVED_OR_DISABLED;
+        }
+
+        try {
+            WorkerProcess process = launcher.launch(extensionId);
+            if (process == null || !process.isAlive()) {
+                if (process != null) safelyDestroy(process);
+                recordFailure(extensionId, nowNanos);
+                return StartResult.LAUNCH_FAILED;
+            }
+            VectorExtensionWorkerSession session = new VectorExtensionWorkerSession(extensionId, nowNanos);
+            session.processStarted(nowNanos);
+            VectorExtensionWorkerMessageQueue incoming = new VectorExtensionWorkerMessageQueue();
+            VectorExtensionWorkerRestartPolicy restartPolicy =
+                    restartPolicies.computeIfAbsent(extensionId, ignored -> new VectorExtensionWorkerRestartPolicy());
+            restartPolicy.processStarted(nowNanos);
+            workers.put(extensionId, new WorkerEntry(process, session, incoming, restartPolicy));
+            VectorExtensionManager.log(extensionId, "Worker-процесс запущен; ожидается handshake.");
+            return StartResult.STARTED;
+        } catch (Exception exception) {
+            recordFailure(extensionId, nowNanos);
+            VectorExtensionManager.log(extensionId, "Не удалось запустить worker: "
+                    + safeMessage(exception));
+            return StartResult.LAUNCH_FAILED;
+        }
+    }
+
+    public synchronized boolean acceptHandshake(String extensionId, int protocolVersion, long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (entry == null || !entry.process.isAlive()) return false;
+        boolean accepted = entry.session.acceptHandshake(extensionId, protocolVersion, nowNanos);
+        if (!accepted) failAndTerminate(extensionId, entry, entry.session.getFailureReason(), nowNanos);
+        else VectorExtensionManager.log(extensionId, "Worker handshake принят.");
+        return accepted;
+    }
+
+    public synchronized boolean heartbeat(String extensionId, long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        return entry != null && entry.session.heartbeat(extensionId, nowNanos);
+    }
+
+    public synchronized VectorExtensionWorkerMessageQueue getIncomingQueue(String extensionId) {
+        WorkerEntry entry = workers.get(extensionId);
+        return entry == null ? null : entry.incoming;
+    }
+
+    /** Poll from a host tick. It never waits for a process to exit. */
+    public synchronized void tick(long nowNanos) {
+        for (Map.Entry<String, WorkerEntry> item : new java.util.ArrayList<>(workers.entrySet())) {
+            String id = item.getKey();
+            WorkerEntry entry = item.getValue();
+
+            if (!entry.process.isAlive()) {
+                int exitCode;
+                try {
+                    exitCode = entry.process.exitValue();
+                } catch (IllegalThreadStateException stillRunning) {
+                    continue;
+                }
+                boolean expectedStop = entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING;
+                entry.session.processExited(exitCode);
+                cleanup(id, entry);
+                if (!expectedStop || exitCode != 0) recordFailure(id, nowNanos);
+                VectorExtensionManager.log(id, expectedStop && exitCode == 0
+                        ? "Worker остановлен штатно." : "Worker завершился с ошибкой (код " + exitCode + ").");
+                continue;
+            }
+
+            entry.restartPolicy.markHealthy(nowNanos);
+            if (entry.session.checkTimeouts(nowNanos)) {
+                failAndTerminate(id, entry, entry.session.getFailureReason(), nowNanos);
+                continue;
+            }
+            if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING
+                    && nowNanos >= entry.stopDeadlineNanos) {
+                try {
+                    entry.process.destroyForcibly();
+                } catch (RuntimeException ignored) {
+                    // The next tick will observe process state; no blocking wait here.
+                }
+            }
+        }
+    }
+
+    public synchronized boolean stop(String extensionId, long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (entry == null || !entry.session.requestStop()) return false;
+        entry.stopDeadlineNanos = nowNanos + STOP_GRACE_NANOS;
+        try {
+            entry.process.destroy();
+        } catch (RuntimeException exception) {
+            entry.process.destroyForcibly();
+        }
+        VectorExtensionManager.log(extensionId, "Запрошена штатная остановка worker.");
+        return true;
+    }
+
+    public synchronized VectorExtensionWorkerSession.State getState(String extensionId) {
+        WorkerEntry entry = workers.get(extensionId);
+        return entry == null ? null : entry.session.getState();
+    }
+
+    /** Returns -1 if the crash budget is exhausted. */
+    public synchronized long getNextRestartDelayNanos(String extensionId, long nowNanos) {
+        VectorExtensionWorkerRestartPolicy policy = restartPolicies.get(extensionId);
+        return policy == null ? 0L : policy.recordFailure(nowNanos);
+    }
+
+    public synchronized void shutdown(long nowNanos) {
+        for (String id : new java.util.ArrayList<>(workers.keySet())) stop(id, nowNanos);
+    }
+
+    private void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
+        entry.session.fail(reason);
+        try {
+            entry.process.destroyForcibly();
+        } catch (RuntimeException ignored) {
+            // Cleanup occurs when the process exit is observed on a later tick.
+        }
+        entry.incoming.close();
+        recordFailure(id, nowNanos);
+        VectorExtensionManager.log(id, "Worker остановлен: " + (reason == null ? "ошибка" : reason));
+    }
+
+    private void recordFailure(String id, long nowNanos) {
+        VectorExtensionWorkerRestartPolicy policy =
+                restartPolicies.computeIfAbsent(id, ignored -> new VectorExtensionWorkerRestartPolicy());
+        long delay = policy.recordFailure(nowNanos);
+        VectorExtensionManager.log(id, delay < 0
+                ? "Лимит автоматических перезапусков исчерпан."
+                : "Сбой worker; минимальная задержка перед возможным перезапуском: "
+                        + (delay / 1_000_000L) + " мс.");
+    }
+
+    private void cleanup(String id, WorkerEntry entry) {
+        entry.incoming.close();
+        workers.remove(id, entry);
+    }
+
+    private static void safelyDestroy(WorkerProcess process) {
+        try {
+            process.destroyForcibly();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private static boolean validId(String id) {
+        return id != null && id.matches("[a-z][a-z0-9_-]{2,47}");
+    }
+
+    private static String safeMessage(Exception exception) {
+        String message = exception.getMessage();
+        if (message == null || message.isBlank()) return exception.getClass().getSimpleName();
+        return message.replace('\n', ' ').replace('\r', ' ');
+    }
+
+    private static final class WorkerEntry {
+        private final WorkerProcess process;
+        private final VectorExtensionWorkerSession session;
+        private final VectorExtensionWorkerMessageQueue incoming;
+        private final VectorExtensionWorkerRestartPolicy restartPolicy;
+        private long stopDeadlineNanos = Long.MAX_VALUE;
+
+        private WorkerEntry(WorkerProcess process, VectorExtensionWorkerSession session,
+                            VectorExtensionWorkerMessageQueue incoming,
+                            VectorExtensionWorkerRestartPolicy restartPolicy) {
+            this.process = process;
+            this.session = session;
+            this.incoming = incoming;
+            this.restartPolicy = restartPolicy;
+        }
+    }
+}
