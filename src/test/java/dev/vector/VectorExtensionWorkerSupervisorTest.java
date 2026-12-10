@@ -423,6 +423,15 @@ class VectorExtensionWorkerSupervisorTest {
 
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "snapshot_worker", "player_status_read", true));
+        com.google.gson.JsonObject subscribePayload = new com.google.gson.JsonObject();
+        subscribePayload.addProperty("capability", "player_snapshot_subscribe");
+        subscribePayload.addProperty("message", "subscribe");
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                supervisor.getIncomingQueue("snapshot_worker").offer(
+                        new VectorExtensionWorkerProtocol.Message(
+                                "capability_request", "snapshot_worker", "subscribe_1", subscribePayload), start));
+        assertEquals(1, supervisor.dispatchIncoming("snapshot_worker", start,
+                ignored -> fail("No HUD notification expected"), ignored -> {}));
         assertTrue(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start));
         assertFalse(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 100_000_000L),
                 "Snapshot events must be rate-limited.");
