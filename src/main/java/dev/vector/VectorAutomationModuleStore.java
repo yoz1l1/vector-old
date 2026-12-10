@@ -27,6 +27,7 @@ public final class VectorAutomationModuleStore {
         JsonObject model = parseObject(modelResponse);
         requireKeys(model, Set.of("displayName", "trigger", "action"), "корневого объекта");
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
+        if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
         JsonObject trigger = requiredObject(model, "trigger");
         JsonObject action = requiredObject(model, "action");
         requireKeys(trigger, Set.of("type", "threshold", "cooldownSeconds"), "trigger");
@@ -58,7 +59,12 @@ public final class VectorAutomationModuleStore {
 
         Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
         Files.createDirectories(extensionDirectory);
-        Path specFile = extensionDirectory.resolve("automation.json");
+        Path realExtensionDirectory = extensionDirectory.toRealPath();
+        Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+        if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
+            throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
+        }
+        Path specFile = realExtensionDirectory.resolve("automation.json");
         writeAtomic(specFile, spec.toString());
 
         Map<String, String> permissions = new LinkedHashMap<>();
