@@ -17,6 +17,7 @@ public final class GameActions {
 
         if (command.matches("^(открой|открывай) (инвентарь|инвентарь игрока)$")
                 || command.equals("инвентарь")) {
+            if (!VectorConfig.permissionInventory) { feedback(client, "Доступ к инвентарю отключён в VECTOR → Доступ."); return true; }
             client.setScreen(new InventoryScreen(client.player));
             feedback(client, "Открываю инвентарь.");
             return true;
@@ -33,6 +34,7 @@ public final class GameActions {
         // resolve to this fixed allow-list; arbitrary slash commands remain blocked.
         String serverCommand = resolveServerMenuCommand(command);
         if (serverCommand != null) {
+            if (!VectorConfig.permissionMenuCommands) { feedback(client, "Команды меню сервера отключены в VECTOR → Доступ."); return true; }
             client.player.networkHandler.sendChatCommand(serverCommand);
             feedback(client, switch (serverCommand) {
                 case "pass" -> "Открываю паспорт.";
@@ -48,6 +50,8 @@ public final class GameActions {
                 feedback(client, "Не расслышал текст для чата.");
             } else if (message.startsWith("/")) {
                 feedback(client, "Произвольные slash-команды запрещены. Доступны только паспорт, медкарта и вызовы.");
+            } else if (!VectorConfig.permissionChatSend) {
+                feedback(client, "Отправка сообщений в чат отключена в VECTOR → Доступ.");
             } else {
                 client.player.networkHandler.sendChatMessage(message);
                 feedback(client, "Отправлено в чат.");
