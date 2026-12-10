@@ -304,7 +304,7 @@ class VectorExtensionWorkerSupervisorTest {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         Path directory = VectorExtensionStore.getExtensionDirectory("worker_test");
         Path automation = directory.resolve("automation.json");
-        java.nio.file.Files.writeString(automation, "{\\"test\\":true}");
+        java.nio.file.Files.writeString(automation, "{\"test\":true}");
         Path manifestPath = directory.resolve("manifest.json");
         JsonObject manifest = com.google.gson.JsonParser.parseString(
                 java.nio.file.Files.readString(manifestPath)).getAsJsonObject();
