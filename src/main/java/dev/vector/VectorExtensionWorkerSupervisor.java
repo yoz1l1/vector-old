@@ -73,7 +73,11 @@ public final class VectorExtensionWorkerSupervisor {
             if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
             if (existing != null) cleanup(extensionId, existing);
             if (launching.contains(extensionId)) return StartResult.ALREADY_RUNNING;
-            if (workers.size() + launching.size() >= MAX_ACTIVE_WORKERS) return StartResult.LIMIT_REACHED;
+            if (workers.size() + launching.size() >= MAX_ACTIVE_WORKERS) {
+                notifyPlayer("§eДостигнут лимит: одновременно можно запустить не более "
+                        + MAX_ACTIVE_WORKERS + " worker-процессов.");
+                return StartResult.LIMIT_REACHED;
+            }
             launching.add(extensionId);
         }
 
