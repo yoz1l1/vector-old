@@ -12,6 +12,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 
 /**
  * Validates and stores a deliberately small declarative automation format.
@@ -81,6 +82,8 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Недопустимый путь или размер файла автоматизации.");
         }
         JsonObject spec = JsonParser.parseString(Files.readString(realFile, StandardCharsets.UTF_8)).getAsJsonObject();
+        requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "action", "message"), "automation");
+        if (requiredInt(spec, "schemaVersion") != 1) throw new IOException("Неподдерживаемая версия автоматизации.");
         if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
         String trigger = requiredString(spec, "trigger", 32);
         String action = requiredString(spec, "action", 24);
