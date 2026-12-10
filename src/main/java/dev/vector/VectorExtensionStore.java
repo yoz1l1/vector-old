@@ -279,6 +279,7 @@ public final class VectorExtensionStore {
                 || !manifest.getAsJsonPrimitive("schemaVersion").isNumber()
                 || !isSchemaVersionOne(manifest)
                 || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
+                || !manifest.getAsJsonPrimitive("id").isString()
                 || !expectedId.equals(manifest.get("id").getAsString())
                 || !manifest.has("permissions") || !manifest.get("permissions").isJsonArray()) {
             return false;
@@ -291,6 +292,9 @@ public final class VectorExtensionStore {
                     || !permission.getAsJsonPrimitive("id").isString()
                     || !validId(permission.get("id").getAsString())
                     || !seen.add(permission.get("id").getAsString())) return false;
+            if (permission.has("description")
+                    && (!permission.get("description").isJsonPrimitive()
+                    || !permission.getAsJsonPrimitive("description").isString())) return false;
         }
         return true;
     }
