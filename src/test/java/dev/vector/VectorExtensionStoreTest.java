@@ -331,4 +331,47 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void restoringBackupRequiresFreshApprovalAndResetsAllCapabilities() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "restore_extension", "Restore me", "1.2.0", Map.of("hud_notify", "Notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("restore_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("restore_extension", "hud_notify", true));
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory("restore_extension");
+        Files.writeString(extensionDirectory.resolve("user-data.txt"), "keep this data");
+
+        assertTrue(VectorExtensionStore.uninstallExtension("restore_extension"));
+        Path backups = gameDirectory.resolve("vector-data/backups/extensions");
+        Path backup;
+        try (var entries = Files.list(backups)) {
+            backup = entries.filter(path -> path.getFileName().toString().startsWith("restore_extension-"))
+                    .findFirst().orElseThrow();
+        }
+
+        assertTrue(VectorExtensionStore.restoreBackup(backup.getFileName().toString()));
+        assertTrue(VectorExtensionStore.isRegistered("restore_extension"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("restore_extension"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("restore_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("restore_extension", "hud_notify"));
+        assertEquals("keep this data", Files.readString(extensionDirectory.resolve("user-data.txt")));
+        assertFalse(Files.exists(backup));
+
+        assertTrue(VectorExtensionStore.approveExtension("restore_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("restore_extension", "hud_notify"));
+    }
+
+    @Test
+    void restoreRejectsUnknownManifestSchemaAndPreservesBackup() throws Exception {
+        Path backup = gameDirectory.resolve("vector-data/backups/extensions/future_extension-123");
+        Files.createDirectories(backup);
+        Files.writeString(backup.resolve("manifest.json"),
+                "{\\"schemaVersion\\":99,\\"id\\":\\"future_extension\\","
+                        + "\\"displayName\\":\\"Future\\",\\"version\\":\\"1.0\\",\\"permissions\\":[]}");
+        assertFalse(VectorExtensionStore.restoreBackup(backup.getFileName().toString()));
+        assertTrue(Files.exists(backup.resolve("manifest.json")));
+        assertFalse(VectorExtensionStore.isRegistered("future_extension"));
+    }
+
+
 }
