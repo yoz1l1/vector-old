@@ -17,6 +17,8 @@ class VectorExtensionSdkTest {
         assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
+        assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
+                VectorExtensionSdk.getBlockedCapabilityIds());
     }
 
     @Test
@@ -50,6 +52,10 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("durability_below"));
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("chat_send"));
+        assertTrue(contract.contains("player_movement"));
+        assertTrue(contract.contains("camera_control"));
+        assertTrue(contract.contains("auto_aim"));
+        assertTrue(contract.contains("game_exit"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
         assertTrue(contract.contains("foodLevel"));
