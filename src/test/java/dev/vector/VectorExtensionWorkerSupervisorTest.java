@@ -8,6 +8,8 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,6 +69,31 @@ class VectorExtensionWorkerSupervisorTest {
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.CLOSED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
                         "heartbeat", "worker_test", null, new com.google.gson.JsonObject()), 9L));
+    }
+
+    @Test
+    void asynchronousLaunchDoesNotBlockSupervisorTick() throws Exception {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        CountDownLatch launcherEntered = new CountDownLatch(1);
+        CountDownLatch allowLaunchToFinish = new CountDownLatch(1);
+        CountDownLatch callbackFinished = new CountDownLatch(1);
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> {
+            launcherEntered.countDown();
+            if (!allowLaunchToFinish.await(3, TimeUnit.SECONDS)) throw new IllegalStateException("test timeout");
+            return new FakeProcess();
+        });
+        java.util.concurrent.atomic.AtomicReference<VectorExtensionWorkerSupervisor.StartResult> result =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        supervisor.startAsync("worker_test", value -> {
+            result.set(value);
+            callbackFinished.countDown();
+        });
+        assertTrue(launcherEntered.await(2, TimeUnit.SECONDS));
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> supervisor.tick(System.nanoTime()));
+        allowLaunchToFinish.countDown();
+        assertTrue(callbackFinished.await(2, TimeUnit.SECONDS));
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, result.get());
+        supervisor.shutdown(System.nanoTime());
     }
 
     @Test
