@@ -22,11 +22,14 @@ class VectorExtensionWorkerRequestDispatcherTest {
         VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension(
                 "worker_test", "Worker test", "1.0.0",
-                Map.of("hud_notify", "Разрешает уведомления.")
+                Map.of("hud_notify", "Разрешает уведомления.",
+                        "player_status_read", "Разрешает чтение минимального снимка игрока.")
         ));
         assertTrue(VectorExtensionStore.approveExtension("worker_test"));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "worker_test", "hud_notify", true));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "player_status_read", true));
     }
 
     @Test
@@ -107,6 +110,44 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
+    void requiresExplicitSubscriptionAndAcknowledgesSubscribeAndUnsubscribe() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        List<Boolean> subscriptionChanges = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher(
+                "worker_test", queue, subscriptionChanges::add);
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(subscriptionRequest("req_subscribe", "subscribe"), 1L));
+        dispatcher.dispatchPending(2L, ignored -> {}, responses::add);
+        assertEquals(List.of(true), subscriptionChanges);
+        assertTrue(responses.get(0).payload.get("allowed").getAsBoolean());
+
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(subscriptionRequest("req_unsubscribe", "unsubscribe"), 3L));
+        dispatcher.dispatchPending(4L, ignored -> {}, responses::add);
+        assertEquals(List.of(true, false), subscriptionChanges);
+        assertTrue(responses.get(1).payload.get("allowed").getAsBoolean());
+    }
+
+    @Test
+    void deniesSnapshotSubscriptionWhenReadPermissionIsRevoked() {
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "worker_test", "player_status_read", false));
+        var queue = new VectorExtensionWorkerMessageQueue();
+        assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                queue.offer(subscriptionRequest("req_denied", "subscribe"), 1L));
+        List<Boolean> changes = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher(
+                "worker_test", queue, changes::add);
+
+        dispatcher.dispatchPending(2L, ignored -> {}, responses::add);
+        assertTrue(changes.isEmpty());
+        assertFalse(responses.get(0).payload.get("allowed").getAsBoolean());
+    }
+
+    @Test
     void ignoresNonCapabilityMessagesWithoutConstructingInvalidResponses() {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
@@ -129,6 +170,14 @@ class VectorExtensionWorkerRequestDispatcherTest {
         int processed = dispatcher.dispatchPending(100L, ignored -> {}, ignored -> {});
         assertEquals(VectorExtensionWorkerRequestDispatcher.MAX_MESSAGES_PER_DISPATCH, processed);
         assertEquals(2, queue.size(100L));
+    }
+
+    private VectorExtensionWorkerProtocol.Message subscriptionRequest(String requestId, String operation) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("capability", "player_snapshot_subscribe");
+        payload.addProperty("message", operation);
+        return new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", requestId, payload);
     }
 
     private VectorExtensionWorkerProtocol.Message request(String id, String requestId, String message) {
