@@ -571,7 +571,8 @@ public final class VectorExtensionWorkerSupervisor {
         private final VectorExtensionWorkerRestartPolicy restartPolicy;
         private long stopDeadlineNanos = Long.MAX_VALUE;
         private boolean failureRecorded;
-        private boolean authorizationRevoked;\n        private long lastSnapshotSentNanos = Long.MIN_VALUE;
+        private boolean authorizationRevoked;
+        private long lastSnapshotSentNanos = Long.MIN_VALUE;
         private Thread readerThread;
         private Thread writerThread;
 
