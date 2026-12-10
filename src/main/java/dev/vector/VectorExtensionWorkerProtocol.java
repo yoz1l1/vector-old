@@ -255,6 +255,31 @@ public final class VectorExtensionWorkerProtocol {
                             || !isBoolean(payload.get("thundering"))) {
                         throw new IOException("Некорректные данные события world_snapshot.");
                     }
+                } else if ("inventory_snapshot".equals(event)) {
+                    requireKeys(payload, Set.of("event", "slots"));
+                    JsonElement slotsElement = payload.get("slots");
+                    if (!slotsElement.isJsonArray() || slotsElement.getAsJsonArray().size() > 41) {
+                        throw new IOException("Некорректный список слотов inventory_snapshot.");
+                    }
+                    Set<Integer> seenSlots = new java.util.HashSet<>();
+                    for (JsonElement slotElement : slotsElement.getAsJsonArray()) {
+                        if (!slotElement.isJsonObject()) throw new IOException("Слот инвентаря должен быть объектом.");
+                        JsonObject slot = slotElement.getAsJsonObject();
+                        if (!slot.keySet().equals(Set.of("slot", "itemId", "count"))
+                                || !isExactIntegerInRange(slot.get("slot"), 0, 40)
+                                || !isExactIntegerInRange(slot.get("count"), 1, 99)
+                                || !slot.has("itemId") || !slot.get("itemId").isJsonPrimitive()
+                                || !slot.getAsJsonPrimitive("itemId").isString()) {
+                            throw new IOException("Некорректные поля слота inventory_snapshot.");
+                        }
+                        String itemId = slot.get("itemId").getAsString();
+                        int slotNumber = slot.get("slot").getAsInt();
+                        if (itemId.length() < 3 || itemId.length() > 128
+                                || !itemId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                                || !seenSlots.add(slotNumber)) {
+                            throw new IOException("Некорректный ID предмета или повторяющийся слот.");
+                        }
+                    }
                 } else {
                     throw new IOException("Неизвестное событие worker.");
                 }
