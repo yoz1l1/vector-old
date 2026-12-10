@@ -62,6 +62,20 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void rejectsWrongIdentityAndWorkerOnlyMessagesOnHostToWorkerChannel() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> new FakeProcess());
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+
+        assertFalse(supervisor.sendToWorker("worker_test", new VectorExtensionWorkerProtocol.Message(
+                "shutdown", "worker_other", null, new JsonObject())));
+        assertFalse(supervisor.sendToWorker("worker_test", new VectorExtensionWorkerProtocol.Message(
+                "capability_request", "worker_test", "req_1", new JsonObject())));
+        assertEquals(VectorExtensionWorkerSession.State.HANDSHAKING, supervisor.getState("worker_test"));
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
     void startsOnlyOnceAndRequiresHandshakeBeforeReady() {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         AtomicInteger launches = new AtomicInteger();
