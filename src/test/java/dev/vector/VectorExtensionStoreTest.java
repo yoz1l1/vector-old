@@ -122,4 +122,34 @@ class VectorExtensionStoreTest {
         assertTrue(VectorPermissionStore.isExtensionEnabled("sample_extension"));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("sample_extension", "hud_notify"));
     }
+    @Test
+    void orphanedDirectoryIsNeverOverwrittenOrDeleted() throws Exception {
+        Path orphan = gameDirectory.resolve("vector-data/extensions/orphaned_extension");
+        Files.createDirectories(orphan);
+        Path marker = orphan.resolve("user-data.txt");
+        Files.writeString(marker, "preserve this data");
+
+        assertFalse(VectorExtensionStore.registerPendingExtension(
+                "orphaned_extension", "Replacement", "1.0.0",
+                Map.of("hud_notify", "May show notifications.")
+        ));
+
+        assertTrue(Files.exists(marker));
+        assertEquals("preserve this data", Files.readString(marker));
+        assertFalse(VectorExtensionStore.isRegistered("orphaned_extension"));
+        assertFalse(VectorPermissionStore.getExtensionIds().contains("orphaned_extension"));
+    }
+
+    @Test
+    void invalidPermissionIdIsRejectedBeforeAnyPersistentChanges() {
+        assertFalse(VectorExtensionStore.registerPendingExtension(
+                "valid_extension", "Valid extension", "1.0.0",
+                Map.of("../escape", "Invalid permission identifier.")
+        ));
+
+        assertFalse(VectorExtensionStore.isRegistered("valid_extension"));
+        assertFalse(Files.exists(gameDirectory.resolve("vector-data/extensions/valid_extension")));
+        assertFalse(VectorPermissionStore.getExtensionIds().contains("valid_extension"));
+    }
+
 }
