@@ -23,6 +23,7 @@ import java.util.function.Consumer;
  * dedicated worker runtime and OS-level restrictions before executing user code.
  */
 public final class VectorExtensionWorkerSupervisor {
+    public static final int MAX_ACTIVE_WORKERS = 4;
     public static final long STOP_GRACE_NANOS = 2_000_000_000L;
 
     public interface WorkerProcess {
@@ -40,7 +41,7 @@ public final class VectorExtensionWorkerSupervisor {
     }
 
     public enum StartResult {
-        STARTED, ALREADY_RUNNING, NOT_APPROVED_OR_DISABLED, LAUNCH_FAILED
+        STARTED, ALREADY_RUNNING, NOT_APPROVED_OR_DISABLED, LIMIT_REACHED, LAUNCH_FAILED
     }
 
     private final WorkerLauncher launcher;
@@ -71,7 +72,9 @@ public final class VectorExtensionWorkerSupervisor {
             WorkerEntry existing = workers.get(extensionId);
             if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
             if (existing != null) cleanup(extensionId, existing);
-            if (!launching.add(extensionId)) return StartResult.ALREADY_RUNNING;
+            if (launching.contains(extensionId)) return StartResult.ALREADY_RUNNING;
+            if (workers.size() + launching.size() >= MAX_ACTIVE_WORKERS) return StartResult.LIMIT_REACHED;
+            launching.add(extensionId);
         }
 
         final WorkerProcess process;
