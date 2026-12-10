@@ -526,4 +526,19 @@ class VectorExtensionStoreTest {
         assertFalse(VectorPermissionStore.isExtensionEnabled("numeric_description"));
     }
 
+
+    @Test
+    void approvalRejectsUnsupportedExtensionApiVersion() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "future_api", "Future API", "1.0.0", Map.of()
+        ));
+        Path manifest = VectorExtensionStore.getExtensionDirectory("future_api").resolve("manifest.json");
+        String content = Files.readString(manifest);
+        Files.writeString(manifest, content.replace("\"apiVersion\": 1", "\"apiVersion\": 2"));
+
+        assertFalse(VectorExtensionStore.approveExtension("future_api"));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus("future_api"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("future_api"));
+    }
+
 }
