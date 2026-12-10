@@ -99,6 +99,39 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void rejectsHostOnlyMessageTypesFromWorker() {
+        String hostEvent = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
+                 "health":20,"lowestEquippedDurabilityPercent":100}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(hostEvent, "worker_test"));
+    }
+
+    @Test
+    void validatesInboundWorkerPayloadFieldsAndNumericBounds() {
+        String extraCapabilityField = """
+                {"protocolVersion":1,"type":"capability_request","extensionId":"worker_test",
+                 "requestId":"req_1","payload":{"capability":"hud_notify","message":"Hi","command":"op"}}
+                """;
+        String malformedHeartbeat = """
+                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                 "requestId":null,"payload":{"alive":true}}
+                """;
+        String invalidHandshake = """
+                {"protocolVersion":1,"type":"hello","extensionId":"worker_test",
+                 "requestId":null,"payload":{"protocolVersion":1.5}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(extraCapabilityField, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(malformedHeartbeat, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidHandshake, "worker_test"));
+    }
+
+    @Test
     void rejectsOversizedMessages() {
         JsonObject payload = new JsonObject();
         payload.addProperty("data", "x".repeat(VectorExtensionWorkerProtocol.MAX_MESSAGE_BYTES));
