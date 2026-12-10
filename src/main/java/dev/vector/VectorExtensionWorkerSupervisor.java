@@ -34,6 +34,7 @@ public final class VectorExtensionWorkerSupervisor {
     private final WorkerLauncher launcher;
     private final Map<String, WorkerEntry> workers = new LinkedHashMap<>();
     private final Map<String, VectorExtensionWorkerRestartPolicy> restartPolicies = new LinkedHashMap<>();
+    private final Map<String, Long> scheduledRestarts = new LinkedHashMap<>();
 
     public VectorExtensionWorkerSupervisor(WorkerLauncher launcher) {
         this.launcher = Objects.requireNonNull(launcher, "launcher");
@@ -99,6 +100,13 @@ public final class VectorExtensionWorkerSupervisor {
             String id = item.getKey();
             WorkerEntry entry = item.getValue();
 
+            boolean stillAuthorized = "installed".equals(VectorExtensionStore.getStatus(id))
+                    && VectorPermissionStore.isExtensionEnabled(id);
+            if (!stillAuthorized && entry.session.getState() != VectorExtensionWorkerSession.State.STOPPING) {
+                scheduledRestarts.remove(id);
+                stop(id, nowNanos);
+            }
+
             if (!entry.process.isAlive()) {
                 int exitCode;
                 try {
@@ -109,7 +117,7 @@ public final class VectorExtensionWorkerSupervisor {
                 boolean expectedStop = entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING;
                 entry.session.processExited(exitCode);
                 cleanup(id, entry);
-                if (!expectedStop || exitCode != 0) recordFailure(id, nowNanos);
+                if ((!expectedStop || exitCode != 0) && !entry.failureRecorded) recordFailure(id, nowNanos);
                 VectorExtensionManager.log(id, expectedStop && exitCode == 0
                         ? "Worker остановлен штатно." : "Worker завершился с ошибкой (код " + exitCode + ").");
                 continue;
@@ -129,11 +137,24 @@ public final class VectorExtensionWorkerSupervisor {
                 }
             }
         }
+        for (Map.Entry<String, Long> scheduled : new java.util.ArrayList<>(scheduledRestarts.entrySet())) {
+            String id = scheduled.getKey();
+            if (!"installed".equals(VectorExtensionStore.getStatus(id))
+                    || !VectorPermissionStore.isExtensionEnabled(id)) {
+                scheduledRestarts.remove(id);
+                continue;
+            }
+            if (nowNanos >= scheduled.getValue()) {
+                scheduledRestarts.remove(id);
+                start(id, nowNanos);
+            }
+        }
     }
 
     public synchronized boolean stop(String extensionId, long nowNanos) {
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || !entry.session.requestStop()) return false;
+        scheduledRestarts.remove(extensionId);
         entry.stopDeadlineNanos = nowNanos + STOP_GRACE_NANOS;
         try {
             entry.process.destroy();
@@ -154,12 +175,16 @@ public final class VectorExtensionWorkerSupervisor {
         return policy == null ? 0 : policy.recentFailureCount(nowNanos);
     }
 
+    public synchronized int getScheduledRestartCount() { return scheduledRestarts.size(); }
+
     public synchronized void shutdown(long nowNanos) {
+        scheduledRestarts.clear();
         for (String id : new java.util.ArrayList<>(workers.keySet())) stop(id, nowNanos);
     }
 
     private void failAndTerminate(String id, WorkerEntry entry, String reason, long nowNanos) {
         entry.session.fail(reason);
+        entry.failureRecorded = true;
         try {
             entry.process.destroyForcibly();
         } catch (RuntimeException ignored) {
@@ -174,10 +199,14 @@ public final class VectorExtensionWorkerSupervisor {
         VectorExtensionWorkerRestartPolicy policy =
                 restartPolicies.computeIfAbsent(id, ignored -> new VectorExtensionWorkerRestartPolicy());
         long delay = policy.recordFailure(nowNanos);
-        VectorExtensionManager.log(id, delay < 0
-                ? "Лимит автоматических перезапусков исчерпан."
-                : "Сбой worker; минимальная задержка перед возможным перезапуском: "
-                        + (delay / 1_000_000L) + " мс.");
+        if (delay < 0) {
+            scheduledRestarts.remove(id);
+            VectorExtensionManager.log(id, "Лимит автоматических перезапусков исчерпан.");
+        } else {
+            scheduledRestarts.put(id, nowNanos + delay);
+            VectorExtensionManager.log(id, "Сбой worker; автоматический перезапуск запланирован через "
+                    + (delay / 1_000_000L) + " мс.");
+        }
     }
 
     private void cleanup(String id, WorkerEntry entry) {
@@ -208,6 +237,7 @@ public final class VectorExtensionWorkerSupervisor {
         private final VectorExtensionWorkerMessageQueue incoming;
         private final VectorExtensionWorkerRestartPolicy restartPolicy;
         private long stopDeadlineNanos = Long.MAX_VALUE;
+        private boolean failureRecorded;
 
         private WorkerEntry(WorkerProcess process, VectorExtensionWorkerSession session,
                             VectorExtensionWorkerMessageQueue incoming,
