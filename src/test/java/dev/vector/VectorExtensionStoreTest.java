@@ -288,4 +288,47 @@ class VectorExtensionStoreTest {
     }
 
 
+    @Test
+    void disableAndReenablePreserveIndividualPermissionChoices() {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "lifecycle_extension", "Lifecycle", "1.0.0", Map.of("hud_notify", "Notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("lifecycle_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("lifecycle_extension", "hud_notify", true));
+
+        assertTrue(VectorExtensionStore.disableExtension("lifecycle_extension"));
+        assertEquals("disabled", VectorExtensionStore.getStatus("lifecycle_extension"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("lifecycle_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("lifecycle_extension", "hud_notify"));
+
+        assertTrue(VectorExtensionStore.enableExtension("lifecycle_extension"));
+        assertEquals("installed", VectorExtensionStore.getStatus("lifecycle_extension"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled("lifecycle_extension", "hud_notify"));
+    }
+
+    @Test
+    void uninstallMovesExtensionFilesToBackupAndRemovesItsPermissions() throws Exception {
+        assertTrue(VectorExtensionStore.registerPendingExtension(
+                "remove_extension", "Remove me", "1.0.0", Map.of("hud_notify", "Notifications.")
+        ));
+        assertTrue(VectorExtensionStore.approveExtension("remove_extension"));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("remove_extension", "hud_notify", true));
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory("remove_extension");
+        Files.writeString(extensionDirectory.resolve("user-data.txt"), "preserve this");
+
+        assertTrue(VectorExtensionStore.uninstallExtension("remove_extension"));
+
+        assertFalse(VectorExtensionStore.isRegistered("remove_extension"));
+        assertFalse(VectorPermissionStore.getExtensionIds().contains("remove_extension"));
+        assertFalse(Files.exists(extensionDirectory));
+        Path backups = gameDirectory.resolve("vector-data/backups/extensions");
+        try (var entries = Files.list(backups)) {
+            Path backup = entries.filter(path -> path.getFileName().toString().startsWith("remove_extension-"))
+                    .findFirst().orElseThrow();
+            assertEquals("preserve this", Files.readString(backup.resolve("user-data.txt")));
+            assertTrue(Files.isRegularFile(backup.resolve("manifest.json")));
+        }
+    }
+
+
 }
