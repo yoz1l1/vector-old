@@ -59,8 +59,11 @@ public final class VectorHud {
         // Once streamed speech has begun, its playback-synchronised text is the
         // only HUD source. Never flash the final LLM string over it before audio
         // progress catches up.
-        if (value != null && !value.isBlank()
-                && (!VectorConfig.ttsEnabled || (!speechStartedForRequest && response.isBlank()) || errorReply))
+        // When TTS is enabled, never publish the completed model answer before
+        // Piper playback starts. The playback progress callback is the sole source
+        // of visible reply text, so the HUD cannot flash a full answer and then
+        // rewind to the spoken prefix. Errors remain visible immediately.
+        if (value != null && !value.isBlank() && (!VectorConfig.ttsEnabled || errorReply))
             response = value;
         if (shownAt == 0L) shownAt = System.currentTimeMillis();
         long token = ++responseToken;
