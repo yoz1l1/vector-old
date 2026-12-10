@@ -109,9 +109,10 @@ class VectorExtensionWorkerProtocolTest {
                 + "\"requestId\":null,\"payload\":";
         String deep = "{}";
         for (int i = 0; i < 40; i++) deep = "{\"nested\":" + deep + "}";
+        final String deepJson = deep;
         String many = "[" + String.join(",", java.util.Collections.nCopies(4100, "0")) + "]";
         assertThrows(IOException.class,
-                () -> VectorExtensionWorkerProtocol.decode(prefix + deep + "}", "worker_test"));
+                () -> VectorExtensionWorkerProtocol.decode(prefix + deepJson + "}", "worker_test"));
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(prefix + many + "}", "worker_test"));
     }
