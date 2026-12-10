@@ -465,8 +465,6 @@ public final class VectorScreen extends Screen {
                     case FAILED -> "ОШИБКА";
                 };
         drawButton(c, x + 166, controlsY, 160, 25, workerLabel, accent);
-        c.drawText(textRenderer, Text.literal("v" + VectorExtensionStore.getVersion(selectedId)
-                + " · " + selectedId), x + 166, controlsY + 29, 0xFF91A9B8, false);
         if (!"pending_approval".equals(status)) {
             String deleteLabel = selectedId.equals(pendingDeleteExtensionId)
                     && System.currentTimeMillis() < pendingDeleteUntil ? "ПОДТВЕРДИТЬ УДАЛЕНИЕ" : "УДАЛИТЬ";
