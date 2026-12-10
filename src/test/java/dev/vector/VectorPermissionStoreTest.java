@@ -78,4 +78,40 @@ class VectorPermissionStoreTest {
             assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("permissions.corrupt-")));
         }
     }
+    @Test
+    void malformedPermissionValuesAreDeniedWithoutCrashingInitialization() throws IOException {
+        Path permissions = gameDirectory.resolve("vector-data/permissions/permissions.json");
+        Files.createDirectories(permissions.getParent());
+        Files.writeString(permissions, """
+                {
+                  "schemaVersion": 1,
+                  "builtin": {
+                    "inventory": "true",
+                    "drop": 1,
+                    "settings": false,
+                    "menu_commands": true,
+                    "chat_send": null
+                  },
+                  "extensions": {
+                    "broken_extension": {
+                      "enabled": "true",
+                      "permissions": {
+                        "hud_notify": "true",
+                        "other_capability": 1
+                      }
+                    }
+                  }
+                }
+                """);
+
+        assertDoesNotThrow(() -> VectorPermissionStore.initialize(gameDirectory));
+        assertFalse(VectorPermissionStore.isBuiltInEnabled("inventory"));
+        assertFalse(VectorPermissionStore.isBuiltInEnabled("drop"));
+        assertTrue(VectorPermissionStore.isBuiltInEnabled("menu_commands"));
+        assertFalse(VectorPermissionStore.isExtensionEnabled("broken_extension"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("broken_extension", "hud_notify"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("broken_extension", "other_capability"));
+        assertFalse(VectorPermissionStore.removeDisabledExtension("broken_extension"));
+    }
+
 }
