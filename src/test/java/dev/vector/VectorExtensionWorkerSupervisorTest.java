@@ -244,6 +244,30 @@ class VectorExtensionWorkerSupervisorTest {
     }
 
     @Test
+    void recordsAuthorizationRevocationOnlyOnceAcrossTicks() {
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
+        FakeProcess process = new FakeProcess();
+        var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
+        assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
+        assertTrue(supervisor.acceptHandshake("worker_test",
+                VectorExtensionWorkerProtocol.PROTOCOL_VERSION, System.nanoTime()));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", false));
+
+        long now = System.nanoTime();
+        supervisor.tick(now);
+        supervisor.tick(now + 1_000_000L);
+        supervisor.tick(now + 2_000_000L);
+
+        try {
+            String log = java.nio.file.Files.readString(VectorExtensionManager.getLogFile());
+            assertEquals(1, log.split("Worker останавливается:", -1).length - 1);
+        } catch (java.io.IOException exception) {
+            throw new AssertionError("Could not read extension audit log", exception);
+        }
+        supervisor.shutdown(System.nanoTime());
+    }
+
+    @Test
     void stopsWorkerWhenApprovedPackageIntegrityChanges() throws Exception {
         assertTrue(VectorPermissionStore.setExtensionEnabled("worker_test", true));
         FakeProcess process = new FakeProcess();
