@@ -23,6 +23,7 @@ public final class VectorScreen extends Screen {
     private long tabChangedAt = openedAt;
     private int moduleY;
     private int selectedExtensionIndex;
+    private int extensionPermissionPage;
     private final float[] tabHover = new float[8];
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
@@ -440,20 +441,28 @@ public final class VectorScreen extends Screen {
                 + "  ·  ID: " + selectedId), x + 166, controlsY + 8, 0xFF91A9B8, false);
 
         java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
-        int permissionIndex = 0;
-        for (java.util.Map.Entry<String, Boolean> permission : permissions.entrySet()) {
-            if (permissionIndex >= 2) break;
-            int px = x + permissionIndex * 170;
-            String permissionId = permission.getKey();
-            String permissionLabel = permissionId.length() > 18 ? permissionId.substring(0, 15) + "..." : permissionId;
-            drawButton(c, px, controlsY + 31, 160, 24,
-                    permissionLabel + ": " + (permission.getValue() ? "ВКЛ" : "ВЫКЛ"), accent);
-            permissionIndex++;
-        }
-        if (permissions.isEmpty()) {
+        java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
+        int pageCount = Math.max(1, (permissionEntries.size() + 1) / 2);
+        extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
+        if (!permissionEntries.isEmpty()) {
+            int start = extensionPermissionPage * 2;
+            for (int i = start; i < Math.min(start + 2, permissionEntries.size()); i++) {
+                java.util.Map.Entry<String, Boolean> permission = permissionEntries.get(i);
+                int localIndex = i - start;
+                int px = x + localIndex * 170;
+                String permissionId = permission.getKey();
+                String permissionLabel = permissionId.length() > 18 ? permissionId.substring(0, 15) + "..." : permissionId;
+                drawButton(c, px, controlsY + 31, 160, 24,
+                        permissionLabel + ": " + (permission.getValue() ? "ВКЛ" : "ВЫКЛ"), accent);
+            }
+            if (pageCount > 1) {
+                c.drawText(textRenderer, Text.literal((extensionPermissionPage + 1) + "/" + pageCount),
+                        x + 346, controlsY + 39, 0xFFB8CCD9, false);
+                drawButton(c, x + 380, controlsY + 31, 42, 24, "‹", accent);
+                drawButton(c, x + 428, controlsY + 31, 42, 24, "›", accent);
+            }
+        } else {
             c.drawText(textRenderer, Text.literal("У расширения нет объявленных разрешений."), x, controlsY + 36, 0xFF91A9B8, false);
-        } else if (permissions.size() > 2) {
-            c.drawText(textRenderer, Text.literal("Показаны первые 2 разрешения; остальные сохраняются выключенными."), x, controlsY + 60, 0xFF91A9B8, false);
         }
     }
 
@@ -777,6 +786,7 @@ public final class VectorScreen extends Screen {
             for (int i = 0; i < visible; i++) {
                 int rowY = sectionY + 16 + i * 25;
                 if (inside(mx, my, x, rowY, x + 320, rowY + 22)) {
+                    if (selectedExtensionIndex != i) extensionPermissionPage = 0;
                     selectedExtensionIndex = i;
                     playUiSound();
                     return true;
@@ -808,10 +818,24 @@ public final class VectorScreen extends Screen {
                     return true;
                 }
                 java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(id);
-                int permissionIndex = 0;
-                for (java.util.Map.Entry<String, Boolean> permission : permissions.entrySet()) {
-                    if (permissionIndex >= 2) break;
-                    int px = x + permissionIndex * 170;
+                java.util.List<java.util.Map.Entry<String, Boolean>> permissionEntries = new java.util.ArrayList<>(permissions.entrySet());
+                int pageCount = Math.max(1, (permissionEntries.size() + 1) / 2);
+                extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
+                if (pageCount > 1 && inside(mx, my, x + 380, controlsY + 31, x + 422, controlsY + 55)) {
+                    extensionPermissionPage = Math.max(0, extensionPermissionPage - 1);
+                    playUiSound();
+                    return true;
+                }
+                if (pageCount > 1 && inside(mx, my, x + 428, controlsY + 31, x + 470, controlsY + 55)) {
+                    extensionPermissionPage = Math.min(pageCount - 1, extensionPermissionPage + 1);
+                    playUiSound();
+                    return true;
+                }
+                int start = extensionPermissionPage * 2;
+                for (int i = start; i < Math.min(start + 2, permissionEntries.size()); i++) {
+                    java.util.Map.Entry<String, Boolean> permission = permissionEntries.get(i);
+                    int localIndex = i - start;
+                    int px = x + localIndex * 170;
                     if (inside(mx, my, px, controlsY + 31, px + 160, controlsY + 55)) {
                         boolean enabled = VectorPermissionStore.isExtensionEnabled(id);
                         if (!enabled) {
@@ -826,7 +850,6 @@ public final class VectorScreen extends Screen {
                         playUiSound();
                         return true;
                     }
-                    permissionIndex++;
                 }
             }
             return true;
