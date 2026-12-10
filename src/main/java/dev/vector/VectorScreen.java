@@ -452,8 +452,21 @@ public final class VectorScreen extends Screen {
             drawButton(c, x, controlsY, 156, 25,
                     VectorPermissionStore.isExtensionEnabled(selectedId) ? "ОТКЛЮЧИТЬ" : "ВКЛЮЧИТЬ", accent);
         }
+        VectorExtensionWorkerSession.State workerState = VectorExtensionWorkerRuntime.getState(selectedId);
+        boolean workerLaunching = VectorExtensionWorkerRuntime.isLaunching(selectedId);
+        String workerLabel = workerLaunching ? "WORKER: ЗАПУСК..."
+                : workerState == null ? "WORKER: ОСТАНОВЛЕН"
+                : "WORKER: " + switch (workerState) {
+                    case STARTING -> "СТАРТ";
+                    case HANDSHAKING -> "HANDSHAKE";
+                    case READY -> "РАБОТАЕТ";
+                    case STOPPING -> "ОСТАНОВКА";
+                    case STOPPED -> "ОСТАНОВЛЕН";
+                    case FAILED -> "ОШИБКА";
+                };
+        drawButton(c, x + 166, controlsY, 160, 25, workerLabel, accent);
         c.drawText(textRenderer, Text.literal("v" + VectorExtensionStore.getVersion(selectedId)
-                + "  ·  ID: " + selectedId), x + 166, controlsY + 8, 0xFF91A9B8, false);
+                + " · " + selectedId), x + 166, controlsY + 29, 0xFF91A9B8, false);
         if (!"pending_approval".equals(status)) {
             String deleteLabel = selectedId.equals(pendingDeleteExtensionId)
                     && System.currentTimeMillis() < pendingDeleteUntil ? "ПОДТВЕРДИТЬ УДАЛЕНИЕ" : "УДАЛИТЬ";
@@ -878,6 +891,39 @@ public final class VectorScreen extends Screen {
                     } else {
                         success = false;
                         showExtensionNotice("Нельзя изменить состояние расширения: " + status);
+                    }
+                    playUiSound();
+                    return true;
+                }
+                if (inside(mx, my, x + 166, controlsY, x + 326, controlsY + 25)) {
+                    VectorExtensionWorkerSession.State workerState =
+                            VectorExtensionWorkerRuntime.getState(id);
+                    if (workerLaunching) {
+                        showExtensionNotice("Worker " + id + " ещё запускается. Дождись handshake.");
+                    } else if (workerState == VectorExtensionWorkerSession.State.READY
+                            || workerState == VectorExtensionWorkerSession.State.HANDSHAKING
+                            || workerState == VectorExtensionWorkerSession.State.STARTING) {
+                        boolean stopping = VectorExtensionWorkerRuntime.stop(id);
+                        showExtensionNotice(stopping ? "Запрошена остановка worker " + id + "."
+                                : "Не удалось запросить остановку worker " + id + ".");
+                    } else if (!"installed".equals(status)
+                            || !VectorPermissionStore.isExtensionEnabled(id)) {
+                        showExtensionNotice("Сначала одобри и включи расширение " + id + ".");
+                    } else {
+                        VectorExtensionWorkerRuntime.startAsync(id, result -> {
+                            switch (result) {
+                                case STARTED -> showExtensionNotice("Worker " + id
+                                        + " запущен. Ожидается handshake; расширение ещё не готово.");
+                                case ALREADY_RUNNING -> showExtensionNotice("Worker " + id + " уже запущен.");
+                                case NOT_APPROVED_OR_DISABLED -> showExtensionNotice(
+                                        "Запуск запрещён: расширение отключено, не одобрено или пакет повреждён.");
+                                case LIMIT_REACHED -> showExtensionNotice(
+                                        "Достигнут лимит одновременно работающих worker-процессов.");
+                                case LAUNCH_FAILED -> showExtensionNotice(
+                                        "Не удалось запустить worker " + id + ". Подробности — в журнале расширений.");
+                            }
+                        });
+                        showExtensionNotice("Запрос запуска worker " + id + " отправлен.");
                     }
                     playUiSound();
                     return true;
