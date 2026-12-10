@@ -39,7 +39,7 @@ public final class VectorExtensionSdk {
             "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.",
             "world_info_read", "Разрешает читать время, измерение и погоду мира.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
-            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z.",
+            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
