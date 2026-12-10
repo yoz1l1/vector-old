@@ -37,6 +37,10 @@ class VectorExtensionCapabilityBrokerTest {
         assertTrue(grantedDecision.allowed);
         assertEquals("hud_notify", grantedDecision.capability);
         assertEquals("Hello", grantedDecision.message);
+
+        // Authorization is evaluated per request, not cached at worker startup.
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(id, "hud_notify", false));
+        assertFalse(VectorExtensionCapabilityBroker.authorize(id, request).allowed);
     }
 
     @Test
