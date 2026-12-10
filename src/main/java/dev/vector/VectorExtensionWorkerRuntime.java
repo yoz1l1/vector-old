@@ -60,8 +60,10 @@ public final class VectorExtensionWorkerRuntime {
         // Capture once on the client thread; each worker receives only the scalar
         // fields authorized by its own player_status_read grant.
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
+        VectorWorldSnapshot worldSnapshot = VectorWorldSnapshot.capture(client);
         for (String extensionId : supervisor.getActiveExtensionIds()) {
             supervisor.sendPlayerSnapshot(extensionId, snapshot, nowNanos);
+            supervisor.sendWorldSnapshot(extensionId, worldSnapshot, nowNanos);
             supervisor.dispatchIncoming(extensionId, nowNanos,
                     message -> VectorToastHud.show("VECTOR · " + extensionId, message),
                     response -> supervisor.sendToWorker(extensionId, response));
