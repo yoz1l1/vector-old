@@ -71,7 +71,7 @@ public final class VectorExtensionDraftReviewScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+        renderBackground(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("СОХРАНЁННЫЕ ЧЕРНОВИКИ"),
                 width / 2, 18, 0xFF8BE0FF);
         int listWidth = Math.min(174, Math.max(120, width / 3));
