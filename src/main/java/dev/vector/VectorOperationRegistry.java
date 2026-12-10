@@ -148,10 +148,10 @@ public final class VectorOperationRegistry {
 
     public static boolean isAuthorized(String extensionId, String operationId) {
         RegisteredOperation operation = OPERATIONS.get(operationId);
-        return operation != null && isAuthorized(extensionId, operation.descriptor().permissionId());
+        return operation != null && isPermissionAuthorized(extensionId, operation.descriptor().permissionId());
     }
 
-    private static boolean isAuthorized(String extensionId, String permissionId) {
+    private static boolean isPermissionAuthorized(String extensionId, String permissionId) {
         return VectorExtensionStore.isRegistered(extensionId)
                 && "installed".equals(VectorExtensionStore.getStatus(extensionId))
                 && VectorPermissionStore.isExtensionEnabled(extensionId)

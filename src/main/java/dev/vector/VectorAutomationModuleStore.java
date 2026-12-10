@@ -43,7 +43,7 @@ public final class VectorAutomationModuleStore {
         JsonObject trigger = requiredObject(model, "trigger");
         JsonObject action = operationFormat ? null : requiredObject(model, "action");
         requireKeys(trigger, Set.of("type", "threshold", "cooldownSeconds"), "trigger");
-        if (!operationFormat) requireKeys(action, Set.of("type", "message"), "action");
+        requireKeys(action, Set.of("type", "message"), "action");
 
         String triggerType = requiredString(trigger, "type", 32);
         VectorExtensionSdk.TriggerDescriptor triggerDescriptor = VectorExtensionSdk.getTrigger(triggerType);
