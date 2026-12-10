@@ -53,6 +53,7 @@ public final class VectorExtensionWorkerSession {
                                                 int protocolVersion, long nowNanos) {
         if (state != State.HANDSHAKING || !extensionId.equals(trustedExtensionId)
                 || protocolVersion != VectorExtensionWorkerProtocol.PROTOCOL_VERSION
+                || nowNanos < processStartedAtNanos
                 || nowNanos - processStartedAtNanos >= handshakeTimeoutNanos) {
             failInternal("Worker не прошёл проверку рукопожатия.");
             return false;
@@ -77,7 +78,8 @@ public final class VectorExtensionWorkerSession {
             failInternal("Истёк тайм-аут рукопожатия worker.");
             return true;
         }
-        if (state == State.READY && nowNanos - lastHeartbeatNanos > heartbeatTimeoutNanos) {
+        if (state == State.READY && nowNanos >= lastHeartbeatNanos
+                && nowNanos - lastHeartbeatNanos >= heartbeatTimeoutNanos) {
             failInternal("Worker перестал отвечать: истёк тайм-аут heartbeat.");
             return true;
         }
