@@ -135,7 +135,7 @@ class VectorExtensionWorkerProtocolTest {
     void acceptsBoundedInventorySnapshotAndRejectsInvalidSlots() throws Exception {
         String valid = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
-                 "requestId":null,"payload":{"event":"inventory_snapshot","slots":[
+                 "requestId":null,"payload":{"event":"inventory_snapshot","selectedSlot":0,"slots":[
                  {"slot":0,"itemId":"minecraft:stone","count":64},
                  {"slot":40,"itemId":"minecraft:diamond","count":2}]}}
                 """;
@@ -144,7 +144,7 @@ class VectorExtensionWorkerProtocolTest {
 
         String duplicateSlot = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
-                 "requestId":null,"payload":{"event":"inventory_snapshot","slots":[
+                 "requestId":null,"payload":{"event":"inventory_snapshot","selectedSlot":0,"slots":[
                  {"slot":0,"itemId":"minecraft:stone","count":64},
                  {"slot":0,"itemId":"minecraft:dirt","count":1}]}}
                 """;
