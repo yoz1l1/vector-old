@@ -219,6 +219,7 @@ public final class VectorExtensionStore {
                 throw new IOException("Не удалось сохранить реестр расширений.");
             }
             VectorAutomationRuntime.invalidate(id);
+            VectorExtensionManager.log(id, "Удалено пользователем; файлы перенесены в " + backup.getFileName());
             return true;
         } catch (Exception exception) {
             registry = previousRegistry;
