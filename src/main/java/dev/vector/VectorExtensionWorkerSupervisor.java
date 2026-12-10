@@ -26,7 +26,7 @@ public final class VectorExtensionWorkerSupervisor {
     public static final int MAX_ACTIVE_WORKERS = 4;
     public static final long STOP_GRACE_NANOS = 2_000_000_000L;
     private static final Set<String> HOST_TO_WORKER_TYPES =
-            Set.of("hello_ack", "capability_result", "shutdown");
+            Set.of("hello_ack", "capability_result", "event", "shutdown");
 
     public interface WorkerProcess {
         boolean isAlive();
@@ -177,6 +177,40 @@ public final class VectorExtensionWorkerSupervisor {
     public synchronized VectorExtensionWorkerMessageQueue getIncomingQueue(String extensionId) {
         WorkerEntry entry = workers.get(extensionId);
         return entry == null ? null : entry.incoming;
+    }
+
+    /**
+     * Sends a minimal player snapshot to a ready worker only while its dedicated
+     * read permission remains enabled. Delivery is rate-limited to 2 events/second.
+     * Call only from the Minecraft client thread.
+     */
+    public synchronized boolean sendPlayerSnapshot(String extensionId,
+                                                    VectorExtensionSnapshot snapshot,
+                                                    long nowNanos) {
+        WorkerEntry entry = workers.get(extensionId);
+        if (snapshot == null || entry == null
+                || entry.session.getState() != VectorExtensionWorkerSession.State.READY
+                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
+                || !VectorPermissionStore.isExtensionEnabled(extensionId)
+                || !VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")
+                || !VectorExtensionStore.verifyPackageIntegrity(extensionId)) {
+            return false;
+        }
+        if (entry.lastSnapshotSentNanos != Long.MIN_VALUE
+                && (nowNanos < entry.lastSnapshotSentNanos
+                    || nowNanos - entry.lastSnapshotSentNanos < 500_000_000L)) {
+            return false;
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("event", "player_snapshot");
+        payload.addProperty("foodLevel", snapshot.foodLevel());
+        payload.addProperty("health", snapshot.health());
+        payload.addProperty("lowestEquippedDurabilityPercent",
+                snapshot.lowestEquippedDurabilityPercent());
+        boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
+                "event", extensionId, null, payload));
+        if (sent) entry.lastSnapshotSentNanos = nowNanos;
+        return sent;
     }
 
     /** Must be called on the Minecraft client thread; authorization is rechecked for every request. */
@@ -535,7 +569,7 @@ public final class VectorExtensionWorkerSupervisor {
         private final VectorExtensionWorkerRestartPolicy restartPolicy;
         private long stopDeadlineNanos = Long.MAX_VALUE;
         private boolean failureRecorded;
-        private boolean authorizationRevoked;
+        private boolean authorizationRevoked;\n        private long lastSnapshotSentNanos = Long.MIN_VALUE;
         private Thread readerThread;
         private Thread writerThread;
 
