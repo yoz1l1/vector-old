@@ -89,7 +89,7 @@ public final class VectorPermissionStore {
         if (!BUILT_INS.contains(permissionId) || data == null) return false;
         JsonObject values = data.getAsJsonObject("builtin");
         return values.has(permissionId) && values.get(permissionId).isJsonPrimitive()
-                && values.get(permissionId).getAsBoolean();
+                && isBooleanTrue(values.get(permissionId));
     }
 
     /** Changes a built-in permission and persists it immediately. */
@@ -163,7 +163,7 @@ public final class VectorPermissionStore {
     /** Removes only a disabled extension permission record; used for failed installation rollback. */
     public static synchronized boolean removeDisabledExtension(String extensionId) {
         JsonObject extension = getExtension(extensionId);
-        if (extension == null || (extension.has("enabled") && extension.get("enabled").getAsBoolean())) return false;
+        if (extension == null || isBooleanTrue(extension.get("enabled"))) return false;
         JsonObject previous = data.deepCopy();
         data.getAsJsonObject("extensions").remove(extensionId);
         if (!saveInternal()) {
@@ -176,7 +176,7 @@ public final class VectorPermissionStore {
     /** An extension remains disabled until the user explicitly approves it. */
     public static synchronized boolean isExtensionEnabled(String extensionId) {
         JsonObject extension = getExtension(extensionId);
-        return extension != null && extension.has("enabled") && extension.get("enabled").getAsBoolean();
+        return extension != null && isBooleanTrue(extension.get("enabled"));
     }
 
     public static synchronized boolean setExtensionEnabled(String extensionId, boolean enabled) {
@@ -194,12 +194,12 @@ public final class VectorPermissionStore {
     /** Effective permission: extension approval AND its individual permission must both be ON. */
     public static synchronized boolean isExtensionPermissionEnabled(String extensionId, String permissionId) {
         JsonObject extension = getExtension(extensionId);
-        if (extension == null || !extension.has("enabled") || !extension.get("enabled").getAsBoolean()) return false;
+        if (extension == null || !isBooleanTrue(extension.get("enabled"))) return false;
         JsonObject permissions = extension.has("permissions") && extension.get("permissions").isJsonObject()
                 ? extension.getAsJsonObject("permissions") : null;
         return permissions != null && permissions.has(permissionId)
                 && permissions.get(permissionId).isJsonPrimitive()
-                && permissions.get(permissionId).getAsBoolean();
+                && isBooleanTrue(permissions.get(permissionId));
     }
 
     public static synchronized boolean setExtensionPermissionEnabled(
@@ -233,7 +233,7 @@ public final class VectorPermissionStore {
         }
         Map<String, Boolean> result = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : extension.getAsJsonObject("permissions").entrySet()) {
-            result.put(entry.getKey(), entry.getValue().isJsonPrimitive() && entry.getValue().getAsBoolean());
+            result.put(entry.getKey(), isBooleanTrue(entry.getValue()));
         }
         return Collections.unmodifiableMap(result);
     }
@@ -275,17 +275,23 @@ public final class VectorPermissionStore {
         return initial;
     }
 
+    /** Malformed permission values are always interpreted as denied. */
+    private static boolean isBooleanTrue(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+                && value.getAsBoolean();
+    }
+
     private static void putIfMissing(JsonObject object, String key, boolean fallback) {
         if (!object.has(key) || !object.get(key).isJsonPrimitive()) object.addProperty(key, fallback);
     }
 
     private static void syncLegacyFields() {
         JsonObject builtins = data.getAsJsonObject("builtin");
-        VectorConfig.permissionInventory = builtins.get("inventory").getAsBoolean();
-        VectorConfig.permissionDrop = builtins.get("drop").getAsBoolean();
-        VectorConfig.permissionSettings = builtins.get("settings").getAsBoolean();
-        VectorConfig.permissionMenuCommands = builtins.get("menu_commands").getAsBoolean();
-        VectorConfig.permissionChatSend = builtins.get("chat_send").getAsBoolean();
+        VectorConfig.permissionInventory = isBooleanTrue(builtins.get("inventory"));
+        VectorConfig.permissionDrop = isBooleanTrue(builtins.get("drop"));
+        VectorConfig.permissionSettings = isBooleanTrue(builtins.get("settings"));
+        VectorConfig.permissionMenuCommands = isBooleanTrue(builtins.get("menu_commands"));
+        VectorConfig.permissionChatSend = isBooleanTrue(builtins.get("chat_send"));
     }
 
     private static boolean saveInternal() {
