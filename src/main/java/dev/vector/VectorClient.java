@@ -45,7 +45,10 @@ public final class VectorClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
-        VectorMemoryStore.initialize(FabricLoader.getInstance().getGameDir());
+        Path gameDirectory = FabricLoader.getInstance().getGameDir();
+        VectorPermissionStore.initialize(gameDirectory);
+        VectorExtensionStore.initialize(gameDirectory);
+        VectorMemoryStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
         LocalQwenRuntime.warmupAsync();
