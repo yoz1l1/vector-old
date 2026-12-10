@@ -126,6 +126,10 @@ public final class VectorExtensionWorkerProtocol {
         Message message = new Message(root.get("type").getAsString(),
                 root.get("extensionId").getAsString(), requestId, root.getAsJsonObject("payload"));
         validate(message, expectedExtensionId);
+        if (!Set.of("hello", "heartbeat", "capability_request", "error").contains(message.type)) {
+            throw new IOException("Worker прислал сообщение недопустимого направления.");
+        }
+        validatePayload(message);
         return message;
     }
 
@@ -202,7 +206,6 @@ public final class VectorExtensionWorkerProtocol {
         if (message.requestId != null && !REQUEST_ID_PATTERN.matcher(message.requestId).matches()) {
             throw new IOException("Некорректный requestId.");
         }
-        validatePayload(message);
     }
 
     /**
