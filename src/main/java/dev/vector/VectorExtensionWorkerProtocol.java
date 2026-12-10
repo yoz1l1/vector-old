@@ -236,14 +236,27 @@ public final class VectorExtensionWorkerProtocol {
                 requireString(payload, allowed ? "capability" : "error", 1, 160);
             }
             case "event" -> {
-                requireKeys(payload, Set.of("event", "foodLevel", "health",
-                        "lowestEquippedDurabilityPercent"));
                 requireString(payload, "event", 1, 64);
-                if (!"player_snapshot".equals(payload.get("event").getAsString())
-                        || !isNumberInRange(payload.get("foodLevel"), 0, 20)
-                        || !isNumberInRange(payload.get("health"), 0, 2048)
-                        || !isNumberInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)) {
-                    throw new IOException("Некорректные данные события player_snapshot.");
+                String event = payload.get("event").getAsString();
+                if ("player_snapshot".equals(event)) {
+                    requireKeys(payload, Set.of("event", "foodLevel", "health",
+                            "lowestEquippedDurabilityPercent"));
+                    if (!isExactIntegerInRange(payload.get("foodLevel"), 0, 20)
+                            || !isNumberInRange(payload.get("health"), 0, 2048)
+                            || !isExactIntegerInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)) {
+                        throw new IOException("Некорректные данные события player_snapshot.");
+                    }
+                } else if ("world_snapshot".equals(event)) {
+                    requireKeys(payload, Set.of("event", "worldTime", "dimension", "raining", "thundering"));
+                    requireString(payload, "dimension", 3, 128);
+                    if (!payload.get("dimension").getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                            || !isExactIntegerInRange(payload.get("worldTime"), 0, 23_999)
+                            || !isBoolean(payload.get("raining"))
+                            || !isBoolean(payload.get("thundering"))) {
+                        throw new IOException("Некорректные данные события world_snapshot.");
+                    }
+                } else {
+                    throw new IOException("Неизвестное событие worker.");
                 }
             }
             case "error" -> {
@@ -279,6 +292,20 @@ public final class VectorExtensionWorkerProtocol {
         } catch (ArithmeticException | NumberFormatException ignored) {
             return false;
         }
+    }
+
+    private static boolean isExactIntegerInRange(JsonElement value, int min, int max) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+        try {
+            int number = value.getAsBigDecimal().intValueExact();
+            return number >= min && number <= max;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isBoolean(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
     }
 
     private static boolean isNumberInRange(JsonElement value, double min, double max) {
