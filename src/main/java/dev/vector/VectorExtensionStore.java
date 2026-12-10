@@ -407,8 +407,12 @@ public final class VectorExtensionStore {
             if (!realSource.startsWith(realBackupRoot) || realSource.equals(realBackupRoot)) {
                 throw new IOException("Резервная копия находится вне каталога backups/extensions.");
             }
+            Path realManifest = realSource.resolve("manifest.json").toRealPath();
+            if (!realManifest.startsWith(realSource)) {
+                throw new IOException("Manifest резервной копии ссылается за пределы каталога.");
+            }
             JsonObject manifest = GSON.fromJson(
-                    Files.readString(realSource.resolve("manifest.json"), StandardCharsets.UTF_8), JsonObject.class);
+                    Files.readString(realManifest, StandardCharsets.UTF_8), JsonObject.class);
             if (manifest == null || !manifest.has("id") || !manifest.get("id").isJsonPrimitive()
                     || !manifest.getAsJsonPrimitive("id").isString()) {
                 throw new IOException("В резервной копии отсутствует корректный ID.");
