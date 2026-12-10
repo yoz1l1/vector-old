@@ -73,6 +73,7 @@ class VectorPermissionStoreTest {
 
         assertFalse(VectorPermissionStore.isBuiltInEnabled("inventory"));
         assertFalse(VectorPermissionStore.isBuiltInEnabled("drop"));
+        assertFalse(VectorPermissionStore.isBuiltInEnabled("chat_send"));
         assertTrue(Files.exists(permissions));
         try (var files = Files.list(permissions.getParent())) {
             assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("permissions.corrupt-")));
@@ -111,7 +112,7 @@ class VectorPermissionStoreTest {
         assertFalse(VectorPermissionStore.isExtensionEnabled("broken_extension"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("broken_extension", "hud_notify"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled("broken_extension", "other_capability"));
-        assertFalse(VectorPermissionStore.removeDisabledExtension("broken_extension"));
+        assertTrue(VectorPermissionStore.removeDisabledExtension("broken_extension"));
     }
 
 }
