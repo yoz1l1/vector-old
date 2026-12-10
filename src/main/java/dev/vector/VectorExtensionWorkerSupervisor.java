@@ -451,9 +451,13 @@ public final class VectorExtensionWorkerSupervisor {
     private static void notifyPlayer(String message) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null) return;
-        client.execute(() -> {
-            if (client.player != null) client.player.sendMessage(Text.literal("§b[VECTOR] " + message), false);
-        });
+        try {
+            client.execute(() -> {
+                if (client.player != null) client.player.sendMessage(Text.literal("§b[VECTOR] " + message), false);
+            });
+        } catch (RuntimeException ignored) {
+            // Client shutdown may reject notifications from worker threads.
+        }
     }
 
     private void cleanup(String id, WorkerEntry entry) {
