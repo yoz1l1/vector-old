@@ -72,9 +72,10 @@ public final class VectorExtensionWorkerSupervisor {
             VectorExtensionWorkerRestartPolicy restartPolicy =
                     restartPolicies.computeIfAbsent(extensionId, ignored -> new VectorExtensionWorkerRestartPolicy());
             restartPolicy.processStarted(nowNanos);
-            WorkerEntry entry = new WorkerEntry(process, session, incoming, restartPolicy);
+            WorkerEntry entry = new WorkerEntry(process, session, incoming,
+                    new VectorExtensionWorkerMessageQueue(), restartPolicy);
             workers.put(extensionId, entry);
-            startReader(extensionId, entry);
+            startIoThreads(extensionId, entry);
             VectorExtensionManager.log(extensionId, "Worker-процесс запущен; ожидается handshake.");
             return StartResult.STARTED;
         } catch (Exception exception) {
@@ -123,19 +124,17 @@ public final class VectorExtensionWorkerSupervisor {
                                              VectorExtensionWorkerProtocol.Message message) {
         WorkerEntry entry = workers.get(extensionId);
         if (entry == null || entry.process.stdin() == null) return false;
-        try {
-            VectorExtensionWorkerTransport.writeMessage(entry.process.stdin(), message);
-            return true;
-        } catch (java.io.IOException exception) {
-            if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
-                entry.incoming.close();
-                try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
-                VectorExtensionManager.log(extensionId, "Worker не принял shutdown; процесс принудительно остановлен.");
-            } else {
-                failAndTerminate(extensionId, entry, "Ошибка записи IPC: " + exception.getMessage(), System.nanoTime());
-            }
-            return false;
+        VectorExtensionWorkerMessageQueue.OfferResult result =
+                entry.outgoing.offer(message, System.nanoTime());
+        if (result == VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED) return true;
+        if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
+            entry.incoming.close();
+            try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+            VectorExtensionManager.log(extensionId, "Не удалось поставить shutdown в очередь; worker остановлен принудительно.");
+        } else {
+            failAndTerminate(extensionId, entry, "Исходящая IPC-очередь недоступна или переполнена.", System.nanoTime());
         }
+        return false;
     }
 
     /** Poll from a host tick. It never waits for a process to exit. */
@@ -240,20 +239,49 @@ public final class VectorExtensionWorkerSupervisor {
                     entry.session.requestStop();
                 }
                 entry.incoming.close();
+                entry.outgoing.close();
                 try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
             }
         }
         workers.clear();
     }
 
-    private void startReader(String id, WorkerEntry entry) {
+    private void startIoThreads(String id, WorkerEntry entry) {
         java.io.InputStream stdout = entry.process.stdout();
-        if (stdout == null || entry.process.stdin() == null) return;
+        java.io.OutputStream stdin = entry.process.stdin();
+        if (stdout == null || stdin == null) return;
+        Thread writer = new Thread(() -> writeWorkerMessages(id, entry, stdin),
+                "VECTOR-worker-ipc-out-" + id);
+        writer.setDaemon(true);
+        entry.writerThread = writer;
+        writer.start();
         Thread reader = new Thread(() -> readWorkerMessages(id, entry, stdout),
-                "VECTOR-worker-ipc-" + id);
+                "VECTOR-worker-ipc-in-" + id);
         reader.setDaemon(true);
         entry.readerThread = reader;
         reader.start();
+    }
+
+    private void writeWorkerMessages(String id, WorkerEntry entry, java.io.OutputStream stdin) {
+        try {
+            while (entry.process.isAlive()) {
+                VectorExtensionWorkerProtocol.Message message = entry.outgoing.poll(System.nanoTime());
+                if (message == null) {
+                    try { Thread.sleep(5L); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                    continue;
+                }
+                VectorExtensionWorkerTransport.writeMessage(stdin, message);
+            }
+        } catch (java.io.IOException | RuntimeException exception) {
+            synchronized (this) {
+                if (entry.session.getState() == VectorExtensionWorkerSession.State.STOPPING) {
+                    try { entry.process.destroyForcibly(); } catch (RuntimeException ignored) { }
+                } else if (entry.process.isAlive()) {
+                    failAndTerminate(id, entry, "Ошибка исходящего IPC: " + safeMessage(exception), System.nanoTime());
+                }
+            }
+        }
     }
 
     private void readWorkerMessages(String id, WorkerEntry entry, java.io.InputStream stdout) {
@@ -320,6 +348,7 @@ public final class VectorExtensionWorkerSupervisor {
             // Cleanup occurs when the process exit is observed on a later tick.
         }
         entry.incoming.close();
+        entry.outgoing.close();
         recordFailure(id, nowNanos);
         VectorExtensionManager.log(id, "Worker остановлен: " + (reason == null ? "ошибка" : reason));
         notifyPlayer("§cWorker расширения " + id + " остановлен: "
@@ -351,6 +380,7 @@ public final class VectorExtensionWorkerSupervisor {
 
     private void cleanup(String id, WorkerEntry entry) {
         entry.incoming.close();
+        entry.outgoing.close();
         workers.remove(id, entry);
     }
 
@@ -375,17 +405,21 @@ public final class VectorExtensionWorkerSupervisor {
         private final WorkerProcess process;
         private final VectorExtensionWorkerSession session;
         private final VectorExtensionWorkerMessageQueue incoming;
+        private final VectorExtensionWorkerMessageQueue outgoing;
         private final VectorExtensionWorkerRestartPolicy restartPolicy;
         private long stopDeadlineNanos = Long.MAX_VALUE;
         private boolean failureRecorded;
         private Thread readerThread;
+        private Thread writerThread;
 
         private WorkerEntry(WorkerProcess process, VectorExtensionWorkerSession session,
                             VectorExtensionWorkerMessageQueue incoming,
+                            VectorExtensionWorkerMessageQueue outgoing,
                             VectorExtensionWorkerRestartPolicy restartPolicy) {
             this.process = process;
             this.session = session;
             this.incoming = incoming;
+            this.outgoing = outgoing;
             this.restartPolicy = restartPolicy;
         }
     }
