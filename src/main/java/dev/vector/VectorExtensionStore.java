@@ -144,6 +144,72 @@ public final class VectorExtensionStore {
         }
     }
 
+
+    /**
+     * Updates an existing extension manifest without changing its approval state.
+     * Previously granted capabilities are preserved; newly declared capabilities
+     * are added disabled by VectorPermissionStore.registerExtension.
+     */
+    public static synchronized boolean updateExtension(
+            String id, String displayName, String version, Map<String, String> permissionDescriptions) {
+        if (!validId(id) || !isRegistered(id) || displayName == null || displayName.isBlank()
+                || version == null || version.isBlank() || permissionDescriptions == null
+                || "pending_approval".equals(getStatus(id))) return false;
+        for (Map.Entry<String, String> permission : permissionDescriptions.entrySet()) {
+            if (!validId(permission.getKey())) return false;
+        }
+
+        Path directory = getExtensionDirectory(id);
+        Path manifestPath = directory.resolve("manifest.json");
+        String previousManifest;
+        try {
+            if (!Files.isRegularFile(manifestPath)) return false;
+            Path realDirectory = directory.toRealPath();
+            Path realRoot = extensionsDirectory.toRealPath();
+            if (!realDirectory.startsWith(realRoot)) return false;
+            Path realManifest = manifestPath.toRealPath();
+            if (!realManifest.startsWith(realRoot)) return false;
+            previousManifest = Files.readString(realManifest, StandardCharsets.UTF_8);
+
+            JsonObject manifest = new JsonObject();
+            manifest.addProperty("schemaVersion", 1);
+            manifest.addProperty("id", id);
+            manifest.addProperty("displayName", displayName.trim());
+            manifest.addProperty("version", version.trim());
+            manifest.addProperty("status", getStatus(id));
+            manifest.addProperty("updatedAt", System.currentTimeMillis());
+            JsonArray permissions = new JsonArray();
+            for (Map.Entry<String, String> permission : permissionDescriptions.entrySet()) {
+                JsonObject item = new JsonObject();
+                item.addProperty("id", permission.getKey());
+                item.addProperty("description", permission.getValue() == null ? "" : permission.getValue().trim());
+                permissions.add(item);
+            }
+            manifest.add("permissions", permissions);
+
+            writeAtomic(realManifest, GSON.toJson(manifest));
+            if (!VectorPermissionStore.registerExtension(id, permissionDescriptions.keySet())) {
+                writeAtomic(realManifest, previousManifest);
+                return false;
+            }
+
+            JsonObject previousRegistry = registry.deepCopy();
+            JsonObject entry = registry.getAsJsonObject("extensions").getAsJsonObject(id);
+            entry.addProperty("version", version.trim());
+            entry.addProperty("updatedAt", System.currentTimeMillis());
+            if (!saveRegistry()) {
+                registry = previousRegistry;
+                writeAtomic(realManifest, previousManifest);
+                return false;
+            }
+            return true;
+        } catch (Exception exception) {
+            System.err.println("[VECTOR] Не удалось обновить расширение " + id + ": "
+                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()));
+            return false;
+        }
+    }
+
     private static void deleteDirectoryTree(Path directory) throws IOException {
         if (directory == null || !Files.exists(directory)) return;
         Path rootPath = extensionsDirectory.toRealPath();
