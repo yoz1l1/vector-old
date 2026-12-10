@@ -124,25 +124,29 @@ class VectorExtensionWorkerSupervisorTest {
         assertTimeoutPreemptively(Duration.ofSeconds(12), () -> {
             var supervisor = new VectorExtensionWorkerSupervisor(
                     new VectorExtensionWorkerProcessLauncher(gameDirectory));
-            assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
-                    supervisor.start("worker_test"));
+            try {
+                assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED,
+                        supervisor.start("worker_test"));
 
-            long handshakeDeadline = System.nanoTime() + 5_000_000_000L;
-            while (supervisor.getState("worker_test") == VectorExtensionWorkerSession.State.HANDSHAKING
-                    && System.nanoTime() < handshakeDeadline) {
-                supervisor.tick(System.nanoTime());
-                Thread.sleep(10L);
-            }
-            assertEquals(VectorExtensionWorkerSession.State.READY, supervisor.getState("worker_test"));
-            assertTrue(supervisor.stop("worker_test", System.nanoTime()));
+                long handshakeDeadline = System.nanoTime() + 5_000_000_000L;
+                while (supervisor.getState("worker_test") == VectorExtensionWorkerSession.State.HANDSHAKING
+                        && System.nanoTime() < handshakeDeadline) {
+                    supervisor.tick(System.nanoTime());
+                    Thread.sleep(10L);
+                }
+                assertEquals(VectorExtensionWorkerSession.State.READY, supervisor.getState("worker_test"));
+                assertTrue(supervisor.stop("worker_test", System.nanoTime()));
 
-            long stopDeadline = System.nanoTime() + 5_000_000_000L;
-            while (supervisor.getState("worker_test") != null && System.nanoTime() < stopDeadline) {
-                supervisor.tick(System.nanoTime());
-                Thread.sleep(10L);
+                long stopDeadline = System.nanoTime() + 5_000_000_000L;
+                while (supervisor.getState("worker_test") != null && System.nanoTime() < stopDeadline) {
+                    supervisor.tick(System.nanoTime());
+                    Thread.sleep(10L);
+                }
+                assertNull(supervisor.getState("worker_test"));
+                assertEquals(0, supervisor.getScheduledRestartCount());
+            } finally {
+                supervisor.shutdown(System.nanoTime());
             }
-            assertNull(supervisor.getState("worker_test"));
-            assertEquals(0, supervisor.getScheduledRestartCount());
         });
     }
 
