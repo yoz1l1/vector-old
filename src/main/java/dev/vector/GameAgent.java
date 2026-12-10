@@ -586,6 +586,7 @@ public final class GameAgent {
         return index;
     }
 
+    // Automatic destination selection for user requests such as «любой слот».
     private static int findAnyEmptyPlayerScreenSlot(MinecraftClient client, ItemStack stack) {
         for (int i = 0; i < client.player.currentScreenHandler.slots.size(); i++) {
             Slot candidate = client.player.currentScreenHandler.slots.get(i);
