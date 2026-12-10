@@ -1,0 +1,48 @@
+package dev.vector;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Bounded inventory view. Contains only slot numbers, registry item IDs and stack counts.
+ * No ItemStack, NBT, components, names, or mutable Minecraft objects cross the worker boundary.
+ */
+public record VectorInventorySnapshot(List<Slot> slots) {
+    public static final int MAX_SLOTS = 41;
+    public static final int MAX_ITEM_ID_LENGTH = 128;
+
+    public record Slot(int slot, String itemId, int count) {
+        public Slot {
+            if (slot < 0 || slot >= MAX_SLOTS) throw new IllegalArgumentException("slot out of range");
+            if (itemId == null || itemId.length() < 3 || itemId.length() > MAX_ITEM_ID_LENGTH
+                    || !itemId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                throw new IllegalArgumentException("invalid item registry ID");
+            }
+            if (count < 1 || count > 99) throw new IllegalArgumentException("count out of range");
+        }
+    }
+
+    public VectorInventorySnapshot {
+        if (slots == null || slots.size() > MAX_SLOTS) throw new IllegalArgumentException("too many inventory slots");
+        slots = List.copyOf(slots);
+    }
+
+    /** Captures occupied slots only, on the Minecraft client thread. */
+    public static VectorInventorySnapshot capture(MinecraftClient client) {
+        if (client == null || client.player == null) return null;
+        var inventory = client.player.getInventory();
+        int size = Math.min(inventory.size(), MAX_SLOTS);
+        List<Slot> occupied = new ArrayList<>();
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack == null || stack.isEmpty()) continue;
+            String itemId = Registries.ITEM.getId(stack.getItem()).toString();
+            occupied.add(new Slot(slot, itemId, Math.min(99, stack.getCount())));
+        }
+        return new VectorInventorySnapshot(occupied);
+    }
+}
