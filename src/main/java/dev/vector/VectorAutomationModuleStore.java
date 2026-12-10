@@ -82,6 +82,14 @@ public final class VectorAutomationModuleStore {
             case "chat_send" -> "Разрешает отправлять обычные сообщения в игровой чат; slash-команды запрещены.";
             default -> "Разрешает действие " + actionType + ".";
         });
+        // Read-only streams are declared on every generated module so they are
+        // visible and individually controllable in VECTOR → Доступ.
+        permissions.put("player_status_read",
+                "Разрешает читать здоровье, голод и минимальную сводку прочности экипировки.");
+        permissions.put("world_info_read",
+                "Разрешает читать время суток, измерение и погоду мира после явной подписки.");
+        permissions.put("inventory_read",
+                "Разрешает читать занятые слоты, ID предметов и количество после явной подписки.");
         if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
             throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
         }
