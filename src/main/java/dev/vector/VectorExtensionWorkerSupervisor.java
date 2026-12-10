@@ -44,6 +44,7 @@ public final class VectorExtensionWorkerSupervisor {
         if (!validId(extensionId)) return StartResult.NOT_APPROVED_OR_DISABLED;
         WorkerEntry existing = workers.get(extensionId);
         if (existing != null && existing.process.isAlive()) return StartResult.ALREADY_RUNNING;
+        if (existing != null) cleanup(extensionId, existing);
         if (!"installed".equals(VectorExtensionStore.getStatus(extensionId))
                 || !VectorPermissionStore.isExtensionEnabled(extensionId)) {
             return StartResult.NOT_APPROVED_OR_DISABLED;
@@ -148,10 +149,9 @@ public final class VectorExtensionWorkerSupervisor {
         return entry == null ? null : entry.session.getState();
     }
 
-    /** Returns -1 if the crash budget is exhausted. */
-    public synchronized long getNextRestartDelayNanos(String extensionId, long nowNanos) {
+    public synchronized int getRecentFailureCount(String extensionId, long nowNanos) {
         VectorExtensionWorkerRestartPolicy policy = restartPolicies.get(extensionId);
-        return policy == null ? 0L : policy.recordFailure(nowNanos);
+        return policy == null ? 0 : policy.recentFailureCount(nowNanos);
     }
 
     public synchronized void shutdown(long nowNanos) {
