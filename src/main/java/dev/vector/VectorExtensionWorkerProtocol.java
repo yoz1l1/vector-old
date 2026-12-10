@@ -52,6 +52,9 @@ public final class VectorExtensionWorkerProtocol {
      * A mismatch is rejected before the message can be routed to any capability.
      */
     public static Message decode(String encoded, String expectedExtensionId) throws IOException {
+        if (expectedExtensionId == null || !ID_PATTERN.matcher(expectedExtensionId).matches()) {
+            throw new IOException("Для проверки сообщения требуется доверенный ID расширения от host.");
+        }
         if (encoded == null || encoded.isBlank()
                 || encoded.getBytes(StandardCharsets.UTF_8).length > MAX_MESSAGE_BYTES) {
             throw new IOException("Пустое или слишком большое сообщение worker.");
