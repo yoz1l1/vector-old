@@ -58,7 +58,11 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("game_exit"));
         assertEquals("Разрешает читать время суток, измерение и состояние погоды мира.",
                 VectorExtensionSdk.getReadCapabilities().get("world_info_read"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(contract.contains("world_info_read"));
+        assertTrue(contract.contains("inventory_read"));
+        assertTrue(contract.contains("inventory_snapshot_subscribe"));
+        assertTrue(contract.contains("inventory_snapshot"));
         assertTrue(contract.contains("world_snapshot_subscribe"));
         assertTrue(contract.contains("30..3600"));
         assertTrue(contract.contains("hud_notify"));
@@ -71,7 +75,7 @@ class VectorExtensionSdkTest {
     void snapshotSubscriptionRequiresGrantAndCanBeRevoked() {
         VectorPermissionStore.initialize(gameDirectory);
         assertTrue(VectorPermissionStore.registerNewExtension("snapshot_test",
-                Set.of("player_status_read")));
+                Set.of("player_status_read", "inventory_read")));
         assertTrue(VectorPermissionStore.setExtensionEnabled("snapshot_test", true));
         VectorExtensionContext context = new VectorExtensionContext("snapshot_test");
 
@@ -88,5 +92,13 @@ class VectorExtensionSdkTest {
         assertFalse(context.hasPermission("player_status_read"));
         context.unsubscribeFromPlayerSnapshots();
         assertFalse(context.isPlayerSnapshotSubscribed());
+
+        context.subscribeToInventorySnapshots();
+        assertTrue(context.isInventorySnapshotSubscribed());
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "snapshot_test", "inventory_read", false));
+        assertThrows(SecurityException.class, context::subscribeToInventorySnapshots);
+        context.clearSubscriptions();
+        assertFalse(context.isInventorySnapshotSubscribed());
     }
 }
