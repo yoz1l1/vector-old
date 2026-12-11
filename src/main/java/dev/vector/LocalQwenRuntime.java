@@ -165,7 +165,7 @@ public final class LocalQwenRuntime {
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = reader.readLine()) != null) {
+                while ((line = readBoundedLine(reader, MAX_STREAM_CHARS)) != null) {
                     streamedCharacters += line.length() + 1L;
                     if (streamedCharacters > MAX_STREAM_CHARS) {
                         throw new IOException("Потоковый ответ Qwen превысил допустимый размер 4 МиБ.");
@@ -215,6 +215,25 @@ public final class LocalQwenRuntime {
                 if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова";
             }
         }
+    }
+
+    /** Reads one SSE line without allowing BufferedReader.readLine() to allocate without a bound. */
+    static String readBoundedLine(BufferedReader reader, int maximumCharacters) throws IOException {
+        if (reader == null || maximumCharacters < 1) {
+            throw new IllegalArgumentException("Invalid bounded-line arguments.");
+        }
+        StringBuilder line = new StringBuilder(Math.min(maximumCharacters, 256));
+        int value;
+        while ((value = reader.read()) != -1) {
+            if (value == '\\n') return line.toString();
+            if (value != '\\r') {
+                if (line.length() >= maximumCharacters) {
+                    throw new IOException("Строка потокового ответа Qwen превышает допустимый размер.");
+                }
+                line.append((char) value);
+            }
+        }
+        return line.isEmpty() ? null : line.toString();
     }
 
     /** Reads a local inference response without allowing unbounded heap growth. */
