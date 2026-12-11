@@ -94,6 +94,18 @@ class VoiceOutputArchiveTest {
     }
 
     @Test
+    void rejectsFractionalSampleRatesAndMalformedPhonemeMaps() throws Exception {
+        Path config = tempDir.resolve("invalid-schema.json");
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050.5},"
+                + "\"phoneme_id_map\":{\"a\":[1]}}");
+        assertFalse(VoiceOutput.isValidVoiceConfig(config));
+
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
+                + "\"phoneme_id_map\":{\"a\":\"not-an-array\"}}");
+        assertFalse(VoiceOutput.isValidVoiceConfig(config));
+    }
+
+    @Test
     void rejectsHtmlAndIncompleteVoiceConfiguration() throws Exception {
         Path config = tempDir.resolve("voice.json");
         Files.writeString(config, "<html>download error</html>");
