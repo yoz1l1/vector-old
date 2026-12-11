@@ -11,6 +11,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.ServerSocket;
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,10 +28,8 @@ import java.util.function.Consumer;
  */
 public final class LocalQwenRuntime {
     private static final String HOST = "127.0.0.1";
-    private static final int PORT = 9931;
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_STREAM_CHARS = 1_048_576;
-    private static final String BASE_URL = "http://" + HOST + ":" + PORT;
     private static final Object LOCK = new Object();
     private static final ScheduledExecutorService IDLE_MONITOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -39,6 +39,7 @@ public final class LocalQwenRuntime {
             });
 
     private static volatile Process process;
+    private static volatile int port;
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
     private static volatile String status = "Qwen не загружена";
@@ -127,7 +128,7 @@ public final class LocalQwenRuntime {
         HttpURLConnection connection = null;
         try {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
-            connection = (HttpURLConnection) new URL(BASE_URL + "/v1/chat/completions").openConnection();
+            connection = (HttpURLConnection) new URL(baseUrl() + "/v1/chat/completions").openConnection();
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(600000);
@@ -357,7 +358,7 @@ public final class LocalQwenRuntime {
                     "--model", model.toAbsolutePath().toString(),
                     "--ctx-size", Integer.toString(Math.max(2048, Math.min(8192, VectorConfig.localContextTokens))),
                     "--host", HOST,
-                    "--port", Integer.toString(PORT),
+                    "--port", Integer.toString(port = findAvailablePort()),
                     "--parallel", "1",
                     "--threads", Integer.toString(cpuThreads),
                     "--threads-batch", Integer.toString(cpuThreads),
@@ -393,10 +394,24 @@ public final class LocalQwenRuntime {
         }
     }
 
+    private static String baseUrl() {
+        int currentPort = port;
+        if (currentPort < 1 || currentPort > 65535) return "http://" + HOST + ":1";
+        return "http://" + HOST + ":" + currentPort;
+    }
+
+    static int findAvailablePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName(HOST))) {
+            socket.setReuseAddress(false);
+            return socket.getLocalPort();
+        }
+    }
+
     private static boolean isHealthy() {
+        if (port < 1) return false;
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(BASE_URL + "/health").openConnection();
+            connection = (HttpURLConnection) new URL(baseUrl() + "/health").openConnection();
             connection.setConnectTimeout(500);
             connection.setReadTimeout(500);
             return connection.getResponseCode() == 200;
@@ -415,6 +430,7 @@ public final class LocalQwenRuntime {
                 try { exitCode = process.exitValue(); }
                 catch (IllegalThreadStateException ignored) { return; }
                 process = null;
+                port = 0;
                 status = "llama.cpp завершился с кодом " + exitCode;
                 return;
             }
@@ -437,6 +453,7 @@ public final class LocalQwenRuntime {
     private static void stopProcess() {
         Process current = process;
         process = null;
+        port = 0;
         if (current != null && current.isAlive()) {
             current.destroy();
             try {
