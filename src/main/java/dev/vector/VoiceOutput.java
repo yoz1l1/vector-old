@@ -414,7 +414,34 @@ public final class VoiceOutput {
                     // unverified hard-coded hash: that would reject the legitimate archive.
                     // HTTPS protects transport; model files still have pinned SHA-256 checks.
                     Path runtime = baseDir().resolve("runtime");
-                    extractZip(archive, runtime);
+                    Path staging = baseDir().resolve("runtime.staging");
+                    Path backup = baseDir().resolve("runtime.previous");
+                    deleteDirectory(staging);
+                    deleteDirectory(backup);
+                    try {
+                        extractZip(archive, staging);
+                        Path stagedExecutable;
+                        try (var files = Files.walk(staging, 6)) {
+                            stagedExecutable = files.filter(Files::isRegularFile)
+                                    .filter(p -> "piper.exe".equalsIgnoreCase(p.getFileName().toString()))
+                                    .findFirst().orElseThrow(() ->
+                                            new IllegalStateException("В архиве Piper не найден piper.exe."));
+                        }
+                        if (Files.size(stagedExecutable) < 100_000L) {
+                            throw new IllegalStateException("Исполняемый файл Piper выглядит повреждённым.");
+                        }
+                        if (Files.exists(runtime)) moveDirectory(runtime, backup);
+                        try {
+                            moveDirectory(staging, runtime);
+                        } catch (Exception activationFailure) {
+                            if (Files.exists(backup)) moveDirectory(backup, runtime);
+                            throw activationFailure;
+                        }
+                        deleteDirectory(backup);
+                    } catch (Exception installFailure) {
+                        deleteDirectory(staging);
+                        throw installFailure;
+                    }
                 } finally {
                     Files.deleteIfExists(archive);
                 }
@@ -497,6 +524,23 @@ public final class VoiceOutput {
             }
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static void moveDirectory(Path source, Path target) throws Exception {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+            Files.move(source, target);
+        }
+    }
+
+    private static void deleteDirectory(Path directory) throws Exception {
+        if (!Files.exists(directory)) return;
+        try (var paths = Files.walk(directory)) {
+            for (Path pathToDelete : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(pathToDelete);
+            }
         }
     }
 
