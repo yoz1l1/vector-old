@@ -463,6 +463,28 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void biomeCategoryTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Desert reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "biome_category", "threshold": 0}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Desert biome"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
     void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
         String proposal = """
                 {
