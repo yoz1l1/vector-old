@@ -125,6 +125,22 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void glidingLavaAndWetStateTriggersAreIndependent() {
+        var state = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, false,
+                false, false, false, false, true, true, true);
+        assertTrue(state.matchesTrigger("player_fall_flying", 1));
+        assertTrue(state.matchesTrigger("player_in_lava", 1));
+        assertTrue(state.matchesTrigger("player_wet", 1));
+        assertFalse(state.matchesTrigger("player_fall_flying", 0));
+        var inactive = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, false);
+        assertFalse(inactive.matchesTrigger("player_fall_flying", 1));
+        assertFalse(inactive.matchesTrigger("player_in_lava", 1));
+        assertFalse(inactive.matchesTrigger("player_wet", 1));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -149,6 +165,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(16, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(19, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
