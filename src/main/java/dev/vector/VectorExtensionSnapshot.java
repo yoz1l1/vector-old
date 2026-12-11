@@ -66,6 +66,15 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                             .thenComparing(Map.Entry::getKey))
                     .toList();
 
+    // Structure metadata is stable while the player remains in the same block.
+    // Cache only positive results so newly loaded referenced chunks can turn an
+    // earlier unavailable result into a recognized structure without stale negatives.
+    private static World cachedStructureWorld;
+    private static int cachedStructureX;
+    private static int cachedStructureY;
+    private static int cachedStructureZ;
+    private static int cachedStructureCategory = NO_STRUCTURE_DATA;
+
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
         this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false, -1, -1);
@@ -316,28 +325,54 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
      * requests a chunk, searches a radius, or causes terrain/structure generation.
      */
     static int detectStructureCategory(MinecraftClient client, BlockPos pos) {
-        if (client == null || client.world == null || pos == null) return NO_STRUCTURE_DATA;
-        WorldChunk currentChunk = client.world.getChunkManager().getWorldChunk(
-                pos.getX() >> 4, pos.getZ() >> 4, false);
+        if (client == null) return NO_STRUCTURE_DATA;
+        if (client.world == null) {
+            cachedStructureWorld = null;
+            cachedStructureCategory = NO_STRUCTURE_DATA;
+            return NO_STRUCTURE_DATA;
+        }
+        if (pos == null) return NO_STRUCTURE_DATA;
+
+        World world = client.world;
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+        if (cachedStructureWorld == world && cachedStructureX == x
+                && cachedStructureY == y && cachedStructureZ == z
+                && cachedStructureCategory != NO_STRUCTURE_DATA) {
+            return cachedStructureCategory;
+        }
+
+        WorldChunk currentChunk = world.getChunkManager().getWorldChunk(x >> 4, z >> 4, false);
         if (currentChunk == null) return NO_STRUCTURE_DATA;
 
         for (var entry : ORDERED_STRUCTURE_CATEGORIES) {
-            Structure structure = client.world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(new Identifier("minecraft", entry.getKey()));
+            Structure structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE)
+                    .get(new Identifier("minecraft", entry.getKey()));
             if (structure == null) continue;
             if (containsStructurePiece(currentChunk.getStructureStart(structure), pos)) {
-                return entry.getValue();
+                return cacheStructureCategory(world, x, y, z, entry.getValue());
             }
             for (long reference : currentChunk.getStructureReferences(structure)) {
                 int startX = ChunkPos.getPackedX(reference);
                 int startZ = ChunkPos.getPackedZ(reference);
-                WorldChunk startChunk = client.world.getChunkManager().getWorldChunk(startX, startZ, false);
+                WorldChunk startChunk = world.getChunkManager().getWorldChunk(startX, startZ, false);
                 if (startChunk == null) continue;
                 if (containsStructurePiece(startChunk.getStructureStart(structure), pos)) {
-                    return entry.getValue();
+                    return cacheStructureCategory(world, x, y, z, entry.getValue());
                 }
             }
         }
         return NO_STRUCTURE_DATA;
+    }
+
+    private static int cacheStructureCategory(World world, int x, int y, int z, int category) {
+        cachedStructureWorld = world;
+        cachedStructureX = x;
+        cachedStructureY = y;
+        cachedStructureZ = z;
+        cachedStructureCategory = category;
+        return category;
     }
 
     private static boolean containsStructurePiece(StructureStart start, BlockPos pos) {
