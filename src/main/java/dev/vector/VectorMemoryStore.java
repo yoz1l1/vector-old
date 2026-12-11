@@ -256,6 +256,7 @@ public final class VectorMemoryStore {
                      StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
+                if (line.isEmpty()) continue;
                 long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
                 if (!writing && skipped < bytesToSkip) {
                     skipped += lineBytes;
