@@ -943,5 +943,22 @@ class VectorAutomationModuleStoreTest {
         assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
     }
 
+    @Test
+    void cooldownUsesMonotonicElapsedTimeAndHonorsExactBoundary() {
+        long previous = 5_000_000_000L;
+
+        assertFalse(VectorAutomationRuntime.isCooldownElapsed(
+                previous + 29_999_999_999L, previous, 30));
+        assertTrue(VectorAutomationRuntime.isCooldownElapsed(
+                previous + 30_000_000_000L, previous, 30));
+        assertTrue(VectorAutomationRuntime.isCooldownElapsed(
+                previous + 31_000_000_000L, previous, 30));
+    }
+
+    @Test
+    void cooldownRejectsNegativeDurations() {
+        assertFalse(VectorAutomationRuntime.isCooldownElapsed(10_000L, 0L, -1));
+    }
+
 
 }
