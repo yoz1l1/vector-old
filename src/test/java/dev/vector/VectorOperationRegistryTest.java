@@ -39,7 +39,8 @@ class VectorOperationRegistryTest {
     void parsesMultipleOperationsAndRejectsUnknownOrUnsafeOperations() throws Exception {
         var calls = VectorOperationRegistry.parseOperations(JsonParser.parseString(
                 "[{\"id\":\"hud.notify\",\"arguments\":{\"message\":\"Ready\"}},"
-                        + "{\"id\":\"hud.actionbar\",\"arguments\":{\"message\":\"Status\"}}]").getAsJsonArray());
+                        + "{\"id\":\"hud.actionbar\",\"arguments\":{\"message\":\"Status\"}},"
+                        + "{\"id\":\"hud.title\",\"arguments\":{\"message\":\"Welcome\"}}]").getAsJsonArray());
         assertEquals(3, calls.size());
         assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
                 JsonParser.parseString("[{\"id\":\"player_movement\",\"arguments\":{\"message\":\"go\"}}]")
