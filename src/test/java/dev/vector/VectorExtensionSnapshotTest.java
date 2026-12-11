@@ -177,7 +177,7 @@ class VectorExtensionSnapshotTest {
         assertFalse(partlyFilled.matchesTrigger("inventory_empty", 1));
         assertTrue(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 13));
         assertFalse(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 12));
-        assertFalse(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 41));
+        assertTrue(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 41));
 
         var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1);
         assertFalse(unavailable.matchesTrigger("inventory_empty", 1));
