@@ -25,6 +25,24 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void extractsGroqTextAndRejectsMissingChoices() {
+        var valid = com.google.gson.JsonParser.parseString(
+                "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}").getAsJsonObject();
+        assertEquals("ok", AIService.extractGroqContent(valid));
+        var invalid = com.google.gson.JsonParser.parseString("{}").getAsJsonObject();
+        assertThrows(IllegalStateException.class, () -> AIService.extractGroqContent(invalid));
+    }
+
+    @Test
+    void extractsGeminiTextAndRejectsMissingParts() {
+        var valid = com.google.gson.JsonParser.parseString(
+                "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}").getAsJsonObject();
+        assertEquals("ok", AIService.extractGeminiContent(valid));
+        var invalid = com.google.gson.JsonParser.parseString("{\"candidates\":[]}").getAsJsonObject();
+        assertThrows(IllegalStateException.class, () -> AIService.extractGeminiContent(invalid));
+    }
+
+    @Test
     void rejectsInvalidBoundedReadArguments() {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
