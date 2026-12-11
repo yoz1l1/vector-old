@@ -95,7 +95,7 @@ public final class AIService {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
-                String contextualPrompt = localSelected || VectorConfig.shareConversationContext
+                String contextualPrompt = shouldIncludeConversationContext(localSelected, VectorConfig.shareConversationContext)
                         ? buildConversationContext(userText) : userText;
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt, onProgress, onSpeechProgress);
@@ -345,6 +345,10 @@ public final class AIService {
                     + "). Проверь настройки локальной модели и runtime llama.cpp.");
         }
         return content;
+    }
+
+    static boolean shouldIncludeConversationContext(boolean localSelected, boolean shareCloudContext) {
+        return localSelected || shareCloudContext;
     }
 
     /**
