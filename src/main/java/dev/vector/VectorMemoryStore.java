@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.PriorityQueue;
 
 /**
  * Disk-backed text memory for VECTOR. Raw microphone audio and generated WAV
@@ -128,6 +129,9 @@ public final class VectorMemoryStore {
         List<JsonObject> matches = new ArrayList<>();
         if (!isInitialized() || query == null || query.isBlank() || limit <= 0) return matches;
         String[] terms = query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
+        // Keep only the best N results while scanning. This bounds temporary
+        // memory usage even when the durable memory file grows large.
+        PriorityQueue<JsonObject> best = new PriorityQueue<>(limit, MEMORY_ORDER.reversed());
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -140,21 +144,33 @@ public final class VectorMemoryStore {
                     }
                     if (score > 0) {
                         entry.addProperty("_matchScore", score);
-                        matches.add(entry);
+                        retainBestMatch(best, entry, limit);
                     }
                 } catch (Exception ignored) {}
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось прочитать долговременную память: " + exception.getMessage());
         }
-        matches.sort(Comparator
-                .comparingInt((JsonObject item) -> item.has("_matchScore") ? item.get("_matchScore").getAsInt() : 0).reversed()
-                .thenComparing(Comparator.comparingInt(
-                        (JsonObject item) -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed())
-                .thenComparing(Comparator.comparingLong(
-                        (JsonObject item) -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed()));
-        if (matches.size() > limit) return new ArrayList<>(matches.subList(0, limit));
+        matches.addAll(best);
+        matches.sort(MEMORY_ORDER);
         return matches;
+    }
+
+    private static final Comparator<JsonObject> MEMORY_ORDER = Comparator
+            .comparingInt((JsonObject item) -> item.has("_matchScore") ? item.get("_matchScore").getAsInt() : 0).reversed()
+            .thenComparing(Comparator.comparingInt(
+                    (JsonObject item) -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed())
+            .thenComparing(Comparator.comparingLong(
+                    (JsonObject item) -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed());
+
+    static void retainBestMatch(PriorityQueue<JsonObject> best, JsonObject candidate, int limit) {
+        if (limit <= 0) return;
+        if (best.size() < limit) {
+            best.add(candidate);
+        } else if (MEMORY_ORDER.compare(candidate, best.peek()) < 0) {
+            best.poll();
+            best.add(candidate);
+        }
     }
 
     public static Path getRoot() { return root; }
