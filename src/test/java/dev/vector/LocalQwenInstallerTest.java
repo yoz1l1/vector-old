@@ -82,7 +82,7 @@ class LocalQwenInstallerTest {
         String executableSha = java.util.HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(executable));
         Files.writeString(directory.resolve(".vector-runtime.sha256"),
-                RUNTIME_SHA256 + "\\n" + executableSha);
+                RUNTIME_SHA256 + "\n" + executableSha);
     }
 
     @Test
