@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
@@ -55,6 +55,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("health_below"));
         assertTrue(contract.contains("durability_below"));
         assertTrue(contract.contains("experience_level_below"));
+        assertTrue(contract.contains("air_below"));
+        assertTrue(contract.contains("airSupply"));
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("chat_send"));
         assertTrue(contract.contains("player_movement"));
