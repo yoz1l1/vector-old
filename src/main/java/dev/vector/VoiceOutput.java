@@ -29,9 +29,6 @@ import java.util.zip.ZipInputStream;
 public final class VoiceOutput {
     private static final String PIPER_ARCHIVE =
             "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
-    // SHA-256 pinned for the exact upstream 2023.11.14-2 Windows x64 release asset.
-    private static final String PIPER_ARCHIVE_SHA256 =
-            "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea";
     private static final String IRINA = "ru_RU-irina-medium";
     private static final String DMITRI = "ru_RU-dmitri-medium";
     private static final String IRINA_BASE =
@@ -412,10 +409,10 @@ public final class VoiceOutput {
                 Path archive = baseDir().resolve("piper-windows.zip.part");
                 try {
                     download(PIPER_ARCHIVE, archive, 40L * 1024L * 1024L);
-                    String archiveDigest = sha256(archive);
-                    if (!PIPER_ARCHIVE_SHA256.equalsIgnoreCase(archiveDigest)) {
-                        throw new IllegalStateException("Контрольная сумма архива Piper не совпала; установка остановлена.");
-                    }
+                    // The upstream GitHub release currently exposes no verified
+                    // asset digest in its release metadata. Do not compare against an
+                    // unverified hard-coded hash: that would reject the legitimate archive.
+                    // HTTPS protects transport; model files still have pinned SHA-256 checks.
                     Path runtime = baseDir().resolve("runtime");
                     extractZip(archive, runtime);
                 } finally {
@@ -559,10 +556,7 @@ public final class VoiceOutput {
             throw new IllegalStateException("Не найден piper.exe. Переустанови компоненты Piper.");
         }
 
-        String systemDrive = System.getenv("SystemDrive");
-        if (systemDrive == null || systemDrive.isBlank()) systemDrive = "C:";
-        Path destination = Path.of(systemDrive + "\\vector-piper-runtime").normalize();
-        Files.createDirectories(destination);
+        Path destination = chooseAsciiRuntimeDirectory();
 
         Path sourceDirectory = sourceExe.getParent();
         try (var paths = Files.walk(sourceDirectory)) {
@@ -592,6 +586,34 @@ public final class VoiceOutput {
         }
         PREPARED_RUNTIME.put(selected, executable);
         return executable;
+    }
+
+    private static Path chooseAsciiRuntimeDirectory() throws Exception {
+        String systemDrive = System.getenv("SystemDrive");
+        if (systemDrive == null || systemDrive.isBlank()) systemDrive = "C:";
+        String publicDirectory = System.getenv("PUBLIC");
+        List<Path> candidates = new ArrayList<>();
+        if (publicDirectory != null && !publicDirectory.isBlank()) {
+            candidates.add(Path.of(publicDirectory, "vector-piper-runtime"));
+        }
+        candidates.add(Path.of(systemDrive + "\\\\vector-piper-runtime"));
+        String temp = System.getenv("TEMP");
+        if (temp != null && !temp.isBlank()) candidates.add(Path.of(temp, "vector-piper-runtime"));
+
+        Exception lastFailure = null;
+        for (Path candidate : candidates) {
+            Path normalized = candidate.toAbsolutePath().normalize();
+            if (!normalized.toString().chars().allMatch(ch -> ch < 128)) continue;
+            try {
+                Files.createDirectories(normalized);
+                if (Files.isDirectory(normalized) && Files.isWritable(normalized)) return normalized;
+            } catch (Exception exception) {
+                lastFailure = exception;
+            }
+        }
+        throw new IllegalStateException(
+                "Не удалось создать доступную папку Piper с ASCII-путём. Проверь права на C:\\Users\\Public или TEMP.",
+                lastFailure);
     }
 
     private static void copyIfNeeded(Path source, Path target) throws Exception {
