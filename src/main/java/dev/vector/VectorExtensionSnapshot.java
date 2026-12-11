@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -19,25 +19,33 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false, -1);
     }
 
     /** Compatibility constructor for callers using the four-field snapshot. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, 300, NO_WORLD_TIME_DATA, false, false);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, 300, NO_WORLD_TIME_DATA, false, false, -1);
     }
 
     /** Compatibility constructor for callers using the five-field player snapshot. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, NO_WORLD_TIME_DATA, false, false);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, NO_WORLD_TIME_DATA, false, false, -1);
     }
 
     /** Compatibility constructor for snapshots that include world time only. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply, int worldTime) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime, false, false);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime, false, false, -1);
+    }
+
+    /** Compatibility constructor for snapshots that include weather but not inventory selection. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime,
+                                   boolean raining, boolean thundering) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
+                worldTime, raining, thundering, -1);
     }
 
     public VectorExtensionSnapshot {
@@ -58,6 +66,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (worldTime != NO_WORLD_TIME_DATA && (worldTime < 0 || worldTime > 23999)) {
             throw new IllegalArgumentException("worldTime must be -1 or 0..23999");
         }
+        if (selectedHotbarSlot != -1 && (selectedHotbarSlot < 0 || selectedHotbarSlot > 8)) {
+            throw new IllegalArgumentException("selectedHotbarSlot must be -1 or 0..8");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -75,7 +86,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.getHealth(), lowestDurability, client.player.experienceLevel,
                 client.player.getAir(), worldTime,
                 client.world != null && client.world.isRaining(),
-                client.world != null && client.world.isThundering());
+                client.world != null && client.world.isThundering(),
+                client.player.getInventory().selectedSlot);
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -94,6 +106,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
             case "weather_raining" -> threshold == 1 && raining;
             case "weather_thundering" -> threshold == 1 && thundering;
+            case "selected_hotbar_slot" -> threshold >= 0 && threshold <= 8
+                    && selectedHotbarSlot != -1 && selectedHotbarSlot == threshold;
             default -> false;
         };
     }
