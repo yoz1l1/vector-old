@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
