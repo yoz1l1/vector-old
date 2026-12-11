@@ -67,7 +67,7 @@ public final class VectorMemoryStore {
     public static synchronized boolean addMemory(String category, String content,
                                                   int importance, boolean pinned) {
         if (!isInitialized() || content == null || content.isBlank()) return false;
-        String normalized = content.trim();
+        String normalized = limitText(content.trim(), MAX_TEXT_CHARS);
         if (containsDuplicate(normalized)) return true;
 
         JsonObject entry = new JsonObject();
@@ -94,11 +94,13 @@ public final class VectorMemoryStore {
         if (!isInitialized() || maxTurns <= 0) return result;
         int boundedTurns = Math.min(maxTurns, MAX_HISTORY_TURNS);
         try (RandomAccessFile file = new RandomAccessFile(historyFile.toFile(), "r")) {
-            long position = file.length();
+            long fileLength = file.length();
+            long minimumPosition = Math.max(0L, fileLength - MAX_HISTORY_TAIL_BYTES);
+            long position = fileLength;
             int newlineCount = 0;
             byte[] chunk = new byte[8192];
-            while (position > 0 && newlineCount <= boundedTurns) {
-                int count = (int) Math.min(chunk.length, position);
+            while (position > minimumPosition && newlineCount <= boundedTurns) {
+                int count = (int) Math.min(chunk.length, position - minimumPosition);
                 position -= count;
                 file.seek(position);
                 file.readFully(chunk, 0, count);
@@ -107,7 +109,7 @@ public final class VectorMemoryStore {
                 }
             }
 
-            long tailLength = file.length() - position;
+            long tailLength = fileLength - position;
             if (tailLength <= 0 || tailLength > MAX_HISTORY_TAIL_BYTES) return result;
             byte[] tail = new byte[(int) tailLength];
             file.seek(position);
