@@ -508,6 +508,28 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void playerAltitudeTriggerAutomaticallyRequestsPositionReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Altitude reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "player_y_below", "threshold": 64}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Below Y 64"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_position_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("player_position_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
     void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
         String proposal = """
                 {
