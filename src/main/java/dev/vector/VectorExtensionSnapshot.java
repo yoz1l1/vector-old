@@ -13,6 +13,8 @@ import net.minecraft.world.gen.structure.Structure;
 import net.minecraft.world.World;
 
 import java.util.Map;
+import java.util.List;
+import java.util.Comparator;
 
 /**
  * Immutable, read-only snapshot of approved scalar player values exposed by SDK v1.
@@ -55,6 +57,14 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             Map.entry("bastion_remnant", 13), Map.entry("end_city", 14),
             Map.entry("woodland_mansion", 15), Map.entry("ancient_city", 16)
     );
+
+    // Map.ofEntries does not promise iteration order. Prefer the lowest stable category
+    // code when multiple recognized structures overlap at the player's position.
+    private static final List<Map.Entry<String, Integer>> ORDERED_STRUCTURE_CATEGORIES =
+            STRUCTURE_CATEGORIES.entrySet().stream()
+                    .sorted(Comparator.comparingInt((Map.Entry<String, Integer> entry) -> entry.getValue())
+                            .thenComparing(Map.Entry::getKey))
+                    .toList();
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
@@ -311,7 +321,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 pos.getX() >> 4, pos.getZ() >> 4, false);
         if (currentChunk == null) return NO_STRUCTURE_DATA;
 
-        for (var entry : STRUCTURE_CATEGORIES.entrySet()) {
+        for (var entry : ORDERED_STRUCTURE_CATEGORIES) {
             Structure structure = client.world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(new Identifier("minecraft", entry.getKey()));
             if (structure == null) continue;
             if (containsStructurePiece(currentChunk.getStructureStart(structure), pos)) {
