@@ -484,10 +484,11 @@ public final class VectorAutomationModuleStore {
 
         private Rule(java.util.List<TriggerCondition> triggers,
                      java.util.List<VectorOperationRegistry.OperationCall> operations,
-                     int cooldownSeconds, boolean requiresPlayerStatusPermission) {
+                     int cooldownSeconds, java.util.Set<String> requiredReadPermissions) {
             this.trigger = null;
             this.triggers = java.util.List.copyOf(triggers);
-            this.requiresPlayerStatusPermission = requiresPlayerStatusPermission;
+            this.requiredReadPermissions = java.util.Set.copyOf(requiredReadPermissions);
+            this.requiresPlayerStatusPermission = this.requiredReadPermissions.contains("player_status_read");
             this.operations = java.util.List.copyOf(operations);
             this.action = null;
             this.message = null;
