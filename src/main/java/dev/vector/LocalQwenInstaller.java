@@ -90,7 +90,8 @@ public final class LocalQwenInstaller {
         Files.createDirectories(dataDir);
         Files.createDirectories(modelsDir);
         Path installMarker = dataDir.resolve(".qwen-installed");
-        Files.deleteIfExists(installMarker);
+        // Keep the previous install marker until every replacement component
+        // has been downloaded, verified, and activated successfully.
 
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
@@ -126,7 +127,9 @@ public final class LocalQwenInstaller {
         }
 
         if (!isVerifiedModel(model)) throw new IOException("SHA-256 модели не совпал");
-        Files.writeString(installMarker, MODEL_SHA256 + "\n" + RUNTIME_SHA256);
+        Path markerTemp = dataDir.resolve(".qwen-installed.part");
+        Files.writeString(markerTemp, MODEL_SHA256 + "\n" + RUNTIME_SHA256);
+        moveAtomic(markerTemp, installMarker);
         VectorConfig.localModelFile = MODEL_FILE;
         VectorConfig.aiProvider = "local";
         VectorConfig.localAiEnabled = true;
@@ -153,9 +156,33 @@ public final class LocalQwenInstaller {
             Path executable = findExecutable(staging, "llama-server.exe");
             if (executable == null) throw new IOException("В архиве не найден llama-server.exe");
 
-            if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
-            moveAtomic(staging, runtimeDir);
-            Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
+            // Stage the replacement beside the live runtime. Keep the current
+            // runtime until the new copy has been activated and checked.
+            Path backup = dataDir.resolve("runtime.previous");
+            deleteTree(backup);
+            boolean backedUp = false;
+            try {
+                if (Files.exists(runtimeDir)) {
+                    moveAtomic(runtimeDir, backup);
+                    backedUp = true;
+                }
+                moveAtomic(staging, runtimeDir);
+                Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
+                if (!isRuntimeVerified(runtimeDir)) {
+                    throw new IOException("Новая копия runtime не прошла проверку");
+                }
+                if (backedUp) deleteTree(backup);
+            } catch (Exception activationFailure) {
+                if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
+                if (backedUp && Files.exists(backup)) {
+                    try {
+                        moveAtomic(backup, runtimeDir);
+                    } catch (Exception restoreFailure) {
+                        activationFailure.addSuppressed(restoreFailure);
+                    }
+                }
+                throw activationFailure;
+            }
             Files.deleteIfExists(archive);
         } catch (Exception exception) {
             Files.deleteIfExists(archive);
