@@ -1,6 +1,7 @@
 package dev.vector;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -238,9 +239,7 @@ public final class AIService {
         body.add("generationConfig", config);
         JsonObject response = postJson("https://generativelanguage.googleapis.com/v1beta/models/"
                 + model + ":generateContent", body, "x-goog-api-key " + key);
-        return response.getAsJsonArray("candidates").get(0).getAsJsonObject()
-                .getAsJsonObject("content").getAsJsonArray("parts").get(0)
-                .getAsJsonObject().get("text").getAsString();
+        return extractGeminiContent(response);
     }
 
     private static String requestLocalIsolated(String prompt, int maxTokens, boolean jsonOnly) throws Exception {
@@ -485,8 +484,7 @@ public final class AIService {
         responseFormat.addProperty("type", "json_object");
         body.add("response_format", responseFormat);
         JsonObject response = postJson("https://api.groq.com/openai/v1/chat/completions", body, "Bearer " + key);
-        return response.getAsJsonArray("choices").get(0).getAsJsonObject()
-                .getAsJsonObject("message").get("content").getAsString();
+        return extractGroqContent(response);
     }
 
     private static String askGemini(String prompt, String key) throws Exception {
@@ -520,6 +518,51 @@ public final class AIService {
         return response.getAsJsonArray("candidates").get(0).getAsJsonObject()
                 .getAsJsonObject("content").getAsJsonArray("parts").get(0)
                 .getAsJsonObject().get("text").getAsString();
+    }
+
+    static String extractGroqContent(JsonObject response) {
+        try {
+            JsonArray choices = response.getAsJsonArray("choices");
+            if (choices == null || choices.isEmpty() || !choices.get(0).isJsonObject()) {
+                throw new IllegalStateException("Groq вернул ответ без choices.");
+            }
+            JsonObject message = choices.get(0).getAsJsonObject().getAsJsonObject("message");
+            if (message == null || !message.has("content") || !message.get("content").isJsonPrimitive()
+                    || !message.get("content").getAsJsonPrimitive().isString()) {
+                throw new IllegalStateException("Groq вернул ответ без текстового content.");
+            }
+            String content = message.get("content").getAsString();
+            if (content.isBlank()) throw new IllegalStateException("Groq вернул пустой ответ.");
+            return content;
+        } catch (IllegalStateException exception) {
+            throw exception;
+        } catch (Exception malformed) {
+            throw new IllegalStateException("Groq вернул ответ неизвестного формата.", malformed);
+        }
+    }
+
+    static String extractGeminiContent(JsonObject response) {
+        try {
+            JsonArray candidates = response.getAsJsonArray("candidates");
+            if (candidates == null || candidates.isEmpty() || !candidates.get(0).isJsonObject()) {
+                throw new IllegalStateException("Gemini вернул ответ без candidates.");
+            }
+            JsonObject content = candidates.get(0).getAsJsonObject().getAsJsonObject("content");
+            JsonArray parts = content == null ? null : content.getAsJsonArray("parts");
+            if (parts == null || parts.isEmpty() || !parts.get(0).isJsonObject()) {
+                throw new IllegalStateException("Gemini вернул ответ без текстовых parts.");
+            }
+            JsonElement text = parts.get(0).getAsJsonObject().get("text");
+            if (text == null || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()
+                    || text.getAsString().isBlank()) {
+                throw new IllegalStateException("Gemini вернул пустой или некорректный текст.");
+            }
+            return text.getAsString();
+        } catch (IllegalStateException exception) {
+            throw exception;
+        } catch (Exception malformed) {
+            throw new IllegalStateException("Gemini вернул ответ неизвестного формата.", malformed);
+        }
     }
 
     private static JsonObject postJson(String endpoint, JsonObject body, String authorization) throws Exception {
