@@ -192,7 +192,7 @@ public final class VectorExtensionSdk {
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\n"
-                + "world_time_period: порог 0 рассвет (0..999), 1 день (1000..11999), 2 закат (12000..12999), 3 ночь (13000..23999); требуется world_info_read.\\n"
+                + "world_time_period: порог 0 рассвет (0..999), 1 день (1000..11999), 2 закат (12000..12999), 3 ночь (13000..23999); требуется world_info_read.\n"
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
                 + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
