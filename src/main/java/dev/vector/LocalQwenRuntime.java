@@ -275,7 +275,7 @@ public final class LocalQwenRuntime {
             Path configured = Path.of(configuredFile);
             Path fileName = configured.getFileName();
             if (configured.isAbsolute() || configured.getNameCount() != 1
-                    || configuredFile.indexOf('/') >= 0 || configuredFile.indexOf('\\\\') >= 0
+                    || configuredFile.indexOf('/') >= 0 || configuredFile.indexOf('\\') >= 0
                     || fileName == null
                     || !fileName.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
                 throw new IOException("Укажи только имя GGUF-файла без пути к каталогам.");
