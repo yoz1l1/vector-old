@@ -258,6 +258,27 @@ class VectorExtensionSnapshotTest {
 
 
     @Test
+    void playerAltitudeTriggerUsesBoundedHeightAndUnavailableSentinel() {
+        var low = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 4, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, -32);
+        var high = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 4, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 128);
+        var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1);
+
+        assertTrue(low.matchesTrigger("player_y_below", -31));
+        assertFalse(low.matchesTrigger("player_y_below", -32));
+        assertTrue(high.matchesTrigger("player_y_below", 129));
+        assertFalse(high.matchesTrigger("player_y_below", 128));
+        assertFalse(unavailable.matchesTrigger("player_y_below", 64));
+        assertFalse(low.matchesTrigger("player_y_below", 2049));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 4, 0, true, false,
+                false, false, false, false, false, false, false, 0, 0, 0, 0, 2049));
+    }
+
+    @Test
     void structureCategoryTriggerMatchesOnlyRecognizedLoadedStructureData() {
         var village = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
                 false, false, 4, 0, true, false, false, false, false, false,
@@ -286,6 +307,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(23, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(24, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
