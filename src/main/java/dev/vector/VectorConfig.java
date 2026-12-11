@@ -83,6 +83,7 @@ public final class VectorConfig {
         secretsFile = file.getParent().resolve("secrets.json");
         if (!Files.exists(file)) {
             loadSecrets();
+            aiApiKey = "";
             save();
             return;
         }
@@ -140,6 +141,7 @@ public final class VectorConfig {
             saveVoiceAudio = getBoolean(json, "saveVoiceAudio", false);
             // The dedicated secrets file takes precedence over legacy config keys.
             loadSecrets();
+            aiApiKey = "";
             // Migrate legacy API keys out of config.json on the first successful load.
             save();
         } catch (Exception exception) {
