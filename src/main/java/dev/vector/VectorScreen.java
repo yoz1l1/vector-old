@@ -889,7 +889,7 @@ public final class VectorScreen extends Screen {
         my = (my - height / 2.0f) / uiScale + height / 2.0f;
         if (button != 0) return super.mouseClicked(mx, my, button);
         lastClickX = mx; lastClickY = my; lastClickAt = System.currentTimeMillis();
-        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 7));
+        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 8));
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * tabStep;
             if (inside(mx, my, panelX + 17, ty - 7, panelX + 178, ty + 22)) {
