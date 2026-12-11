@@ -75,6 +75,29 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void duplicateDetectionUsesThePersistedTruncatedContent() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        String longFact = "a".repeat(7_000) + "first suffix";
+        String samePersistedFact = "a".repeat(7_000) + "different suffix";
+
+        assertTrue(VectorMemoryStore.addMemory("test", longFact, 2, false));
+        assertTrue(VectorMemoryStore.addMemory("test", samePersistedFact, 5, true));
+        assertEquals(1, VectorMemoryStore.searchMemories("aaaa", 10).size());
+    }
+
+    @Test
+    void explicitRemovalCanDeletePinnedFactAndPreservesOtherFacts() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "pinned fact", 5, true));
+        assertTrue(VectorMemoryStore.addMemory("test", "ordinary fact", 2, false));
+
+        assertTrue(VectorMemoryStore.removeMemory("  PINNED   fact "));
+        assertEquals(1, VectorMemoryStore.searchMemories("ordinary", 10).size());
+        assertEquals(0, VectorMemoryStore.searchMemories("pinned", 10).size());
+        assertEquals(false, VectorMemoryStore.removeMemory("missing fact"));
+    }
+
+    @Test
     void oversizedCorruptLineIsSkippedWithoutConsumingTheNextRecord() throws IOException {
         String input = "x".repeat(70_000) + "\n{\"content\":\"valid\"}\n";
         try (BufferedReader reader = new BufferedReader(new StringReader(input))) {
