@@ -19,19 +19,21 @@ class VectorOperationRegistryTest {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension("ops_test", "Operations test", "1.0.0",
-                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title")));
+                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title", "hud_subtitle", "Subtitle")));
         assertTrue(VectorExtensionStore.approveExtension("ops_test"));
     }
 
     @Test
     void exposesClosedOperationCatalogAndPermissionMapping() {
-        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title"),
+        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle"),
                 VectorOperationRegistry.getCatalog().keySet());
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_actionbar").contains("actionbar"));
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_title"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_title").contains("заголовки"));
+        assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_subtitle"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_subtitle").contains("подзаголовки"));
         assertFalse(VectorOperationRegistry.getCatalog().containsKey("player_movement"));
     }
 
