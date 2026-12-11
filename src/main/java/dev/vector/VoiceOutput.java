@@ -535,6 +535,7 @@ public final class VoiceOutput {
         connection.setConnectTimeout(20000);
         connection.setReadTimeout(120000);
         connection.setRequestProperty("User-Agent", "VECTOR-Minecraft-Mod/0.1");
+        boolean complete = false;
         try {
             int status = connection.getResponseCode();
             if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
@@ -558,8 +559,16 @@ public final class VoiceOutput {
                 }
                 if (total < 1000) throw new IllegalStateException("Сервер вернул неполный файл Piper.");
             }
+            complete = true;
         } finally {
             connection.disconnect();
+            if (!complete) {
+                try { Files.deleteIfExists(destination); }
+                catch (Exception cleanupFailure) {
+                    System.err.println("[VECTOR] Не удалось удалить неполную загрузку Piper "
+                            + destination + ": " + cleanupFailure.getMessage());
+                }
+            }
         }
     }
 
@@ -580,12 +589,34 @@ public final class VoiceOutput {
         }
     }
 
+    static void recoverRuntimeArchive(Path runtime) throws Exception {
+        Path backup = runtime.resolveSibling(runtime.getFileName() + ".previous");
+        boolean liveUsable = isUsableRuntimeDirectory(runtime);
+        boolean backupUsable = isUsableRuntimeDirectory(backup);
+        if (!liveUsable && backupUsable) {
+            if (Files.exists(runtime)) deleteDirectory(runtime);
+            moveDirectory(backup, runtime);
+        }
+        // Keep an unverified backup for inspection; never discard it merely
+        // because a directory with the live runtime name happens to exist.
+    }
+
+    private static boolean isUsableRuntimeDirectory(Path directory) {
+        if (!Files.isDirectory(directory)) return false;
+        try (var files = Files.walk(directory, 6)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(path -> "piper.exe".equalsIgnoreCase(path.getFileName().toString()))
+                    .anyMatch(VoiceOutput::isUsableExecutable);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     static void installRuntimeArchive(Path archive, Path runtime) throws Exception {
         Path staging = runtime.resolveSibling(runtime.getFileName() + ".staging");
         Path backup = runtime.resolveSibling(runtime.getFileName() + ".previous");
 
-        // Recover an interrupted previous transaction before starting another one.
-        if (!Files.exists(runtime) && Files.exists(backup)) moveDirectory(backup, runtime);
+        recoverRuntimeArchive(runtime);
         deleteDirectory(staging);
 
         try {
@@ -601,16 +632,23 @@ public final class VoiceOutput {
                 throw new IllegalStateException("Исполняемый файл Piper выглядит повреждённым.");
             }
 
-            // A stale backup is safe to remove only while the live runtime exists.
-            if (Files.exists(runtime)) {
+            // Only a runtime with a usable executable is eligible for rollback.
+            // Keep the old copy until the replacement archive has been validated.
+            boolean backedUp = false;
+            if (isUsableRuntimeDirectory(runtime)) {
                 deleteDirectory(backup);
                 moveDirectory(runtime, backup);
+                backedUp = true;
+            } else {
+                deleteDirectory(runtime);
+                deleteDirectory(backup);
             }
             try {
                 moveDirectory(staging, runtime);
             } catch (Exception activationFailure) {
-                if (Files.exists(backup)) {
+                if (backedUp && Files.exists(backup)) {
                     try {
+                        if (Files.exists(runtime)) deleteDirectory(runtime);
                         moveDirectory(backup, runtime);
                     } catch (Exception restoreFailure) {
                         activationFailure.addSuppressed(restoreFailure);
