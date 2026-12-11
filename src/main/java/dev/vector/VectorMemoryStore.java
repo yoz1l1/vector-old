@@ -30,6 +30,9 @@ public final class VectorMemoryStore {
     private static final int MAX_TEXT_CHARS = 7_000;
     private static final int MAX_CATEGORY_CHARS = 128;
     private static final int MAX_RECORD_BYTES = 64 * 1024;
+    private static final int MAX_RECORD_CHARS = 16_000;
+    private static final int MAX_HISTORY_TURNS = 100;
+    private static final long MAX_HISTORY_TAIL_BYTES = 8L * 1024 * 1024;
 
     private VectorMemoryStore() {}
 
@@ -89,11 +92,12 @@ public final class VectorMemoryStore {
     public static synchronized List<JsonObject> recentHistory(int maxTurns) {
         List<JsonObject> result = new ArrayList<>();
         if (!isInitialized() || maxTurns <= 0) return result;
+        int boundedTurns = Math.min(maxTurns, MAX_HISTORY_TURNS);
         try (RandomAccessFile file = new RandomAccessFile(historyFile.toFile(), "r")) {
             long position = file.length();
             int newlineCount = 0;
             byte[] chunk = new byte[8192];
-            while (position > 0 && newlineCount <= maxTurns) {
+            while (position > 0 && newlineCount <= boundedTurns) {
                 int count = (int) Math.min(chunk.length, position);
                 position -= count;
                 file.seek(position);
@@ -104,7 +108,7 @@ public final class VectorMemoryStore {
             }
 
             long tailLength = file.length() - position;
-            if (tailLength <= 0 || tailLength > Integer.MAX_VALUE) return result;
+            if (tailLength <= 0 || tailLength > MAX_HISTORY_TAIL_BYTES) return result;
             byte[] tail = new byte[(int) tailLength];
             file.seek(position);
             file.readFully(tail);
@@ -114,7 +118,7 @@ public final class VectorMemoryStore {
                 if (firstLineBreak >= 0) text = text.substring(firstLineBreak + 1);
             }
             String[] lines = text.split("\\R");
-            int first = Math.max(0, lines.length - maxTurns);
+            int first = Math.max(0, lines.length - boundedTurns);
             for (int i = first; i < lines.length; i++) {
                 if (lines[i].isBlank()) continue;
                 try {
@@ -205,6 +209,7 @@ public final class VectorMemoryStore {
         }
         try {
             Files.createDirectories(file.getParent());
+            if (!repairTrailingPartialLine(file)) return false;
             try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
                 writer.write(serialized);
@@ -218,6 +223,29 @@ public final class VectorMemoryStore {
         }
     }
 
+    private static boolean repairTrailingPartialLine(Path file) throws IOException {
+        try (RandomAccessFile access = new RandomAccessFile(file.toFile(), "rw")) {
+            long length = access.length();
+            if (length == 0) return true;
+            access.seek(length - 1);
+            if (access.read() == '\\n') return true;
+            long position = length - 1;
+            while (position >= 0) {
+                access.seek(position);
+                if (access.read() == '\\n') {
+                    access.setLength(position + 1);
+                    return true;
+                }
+                position--;
+            }
+            access.setLength(0);
+            return true;
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось восстановить конец файла памяти: " + exception.getMessage());
+            return false;
+        }
+    }
+
     static String readBoundedLine(BufferedReader reader) throws IOException {
         StringBuilder line = new StringBuilder();
         boolean oversized = false;
@@ -225,7 +253,7 @@ public final class VectorMemoryStore {
         while ((value = reader.read()) != -1) {
             if (value == '\n') break;
             if (value == '\r') continue;
-            if (line.length() < MAX_RECORD_BYTES) line.append((char) value);
+            if (line.length() < MAX_RECORD_CHARS) line.append((char) value);
             else oversized = true;
         }
         if (value == -1 && line.length() == 0 && !oversized) return null;
@@ -256,7 +284,7 @@ public final class VectorMemoryStore {
                      StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
-                if (line.isEmpty()) continue;
+                if (line.isEmpty() || !isValidJsonObject(line)) continue;
                 long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
                 if (!writing && skipped < bytesToSkip) {
                     skipped += lineBytes;
@@ -279,6 +307,14 @@ public final class VectorMemoryStore {
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось обновить историю после сжатия: " + exception.getMessage());
+        }
+    }
+
+    private static boolean isValidJsonObject(String line) {
+        try {
+            return JsonParser.parseString(line).isJsonObject();
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
