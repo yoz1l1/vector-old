@@ -20,7 +20,7 @@ import java.util.Map;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory, int playerY) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory, int playerY, int playerX, int playerZ) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -35,6 +35,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
     public static final int NO_STRUCTURE_DATA = -1;
     /** Sentinel used when a compatibility snapshot does not contain player height. */
     public static final int NO_PLAYER_Y_DATA = Integer.MIN_VALUE;
+    /** Sentinel used when a compatibility snapshot does not contain horizontal coordinates. */
+    public static final int NO_PLAYER_XZ_DATA = Integer.MIN_VALUE;
 
     private static final Map<String, Integer> STRUCTURE_CATEGORIES = Map.ofEntries(
             Map.entry("village_plains", 0), Map.entry("village_desert", 0),
@@ -158,6 +160,21 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 inventoryOccupiedSlots, dimension, biomeCategory, NO_STRUCTURE_DATA, NO_PLAYER_Y_DATA);
     }
 
+    /** Compatibility constructor preserving the previous canonical 24-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava,
+                                   boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory,
+                                   int structureCategory, int playerY) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, dimension, biomeCategory, structureCategory, playerY,
+                NO_PLAYER_XZ_DATA, NO_PLAYER_XZ_DATA);
+    }
+
     /** Compatibility constructor preserving the previous canonical 23-field snapshot signature. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply, int worldTime, boolean raining,
@@ -239,6 +256,10 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (playerY != NO_PLAYER_Y_DATA && (playerY < -2048 || playerY > 2048)) {
             throw new IllegalArgumentException("playerY must be unavailable or within -2048..2048");
         }
+        if ((playerX != NO_PLAYER_XZ_DATA && (playerX < -30_000_000 || playerX > 30_000_000))
+                || (playerZ != NO_PLAYER_XZ_DATA && (playerZ < -30_000_000 || playerZ > 30_000_000))) {
+            throw new IllegalArgumentException("player X/Z must be unavailable or within world border coordinates");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -274,7 +295,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
-                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory, structureCategory, client.player.getBlockY());
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots,
+                dimension, biomeCategory, structureCategory, client.player.getBlockY(),
+                client.player.getBlockX(), client.player.getBlockZ());
     }
 
 
@@ -362,6 +385,14 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && playerY != NO_PLAYER_Y_DATA && playerY < threshold;
             case "player_y_above" -> threshold >= -2048 && threshold <= 2048
                     && playerY != NO_PLAYER_Y_DATA && playerY > threshold;
+            case "player_x_below" -> threshold >= -30_000_000 && threshold <= 30_000_000
+                    && playerX != NO_PLAYER_XZ_DATA && playerX < threshold;
+            case "player_x_above" -> threshold >= -30_000_000 && threshold <= 30_000_000
+                    && playerX != NO_PLAYER_XZ_DATA && playerX > threshold;
+            case "player_z_below" -> threshold >= -30_000_000 && threshold <= 30_000_000
+                    && playerZ != NO_PLAYER_XZ_DATA && playerZ < threshold;
+            case "player_z_above" -> threshold >= -30_000_000 && threshold <= 30_000_000
+                    && playerZ != NO_PLAYER_XZ_DATA && playerZ > threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
