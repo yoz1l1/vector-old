@@ -96,6 +96,17 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void playerSprintingTriggerMatchesOnlySprintingState() {
+        var sprinting = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, true);
+        var walking = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, false);
+        assertTrue(sprinting.matchesTrigger("player_sprinting", 1));
+        assertFalse(sprinting.matchesTrigger("player_sprinting", 0));
+        assertFalse(walking.matchesTrigger("player_sprinting", 1));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -120,6 +131,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(11, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(12, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
