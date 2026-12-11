@@ -32,6 +32,17 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void worldTimeTriggerUsesDayTimeAndDoesNotTriggerWithoutWorldData() {
+        var snapshot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 12000);
+        assertTrue(snapshot.matchesTrigger("world_time_below", 13000));
+        assertFalse(snapshot.matchesTrigger("world_time_below", 12000));
+        var noWorld = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300);
+        assertFalse(noWorld.matchesTrigger("world_time_below", 13000));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 24000));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -56,6 +67,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(5, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(6, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
