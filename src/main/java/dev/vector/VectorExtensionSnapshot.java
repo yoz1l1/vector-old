@@ -4,12 +4,18 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
 
 /**
- * Immutable, read-only snapshot of the small set of player values exposed by SDK v1.
+ * Immutable, read-only snapshot of approved scalar player values exposed by SDK v1.
  * It contains no Minecraft objects, inventories, NBT, world references, or mutable collections.
  */
-public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
+public record VectorExtensionSnapshot(int foodLevel, float health,
+                                       int lowestEquippedDurabilityPercent, int experienceLevel) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
+
+    /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, 0);
+    }
 
     public VectorExtensionSnapshot {
         if (foodLevel < 0 || foodLevel > 20) throw new IllegalArgumentException("foodLevel must be 0..20");
@@ -19,6 +25,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEqu
         if (lowestEquippedDurabilityPercent != NO_DURABILITY_DATA
                 && (lowestEquippedDurabilityPercent < 0 || lowestEquippedDurabilityPercent > 100)) {
             throw new IllegalArgumentException("durability percent must be -1 or 0..100");
+        }
+        if (experienceLevel < 0 || experienceLevel > 21863) {
+            throw new IllegalArgumentException("experienceLevel must be 0..21863");
         }
     }
 
@@ -32,10 +41,10 @@ public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEqu
             lowestDurability = minimumDurability(lowestDurability, armorPiece);
         }
         return new VectorExtensionSnapshot(client.player.getHungerManager().getFoodLevel(),
-                client.player.getHealth(), lowestDurability);
+                client.player.getHealth(), lowestDurability, client.player.experienceLevel);
     }
 
-    /** Evaluates only the three event identifiers registered in SDK v1. */
+    /** Evaluates only trigger identifiers registered in the SDK. */
     public boolean matchesTrigger(String triggerId, int threshold) {
         if (triggerId == null) return false;
         return switch (triggerId) {
@@ -44,6 +53,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health, int lowestEqu
             case "durability_below" -> threshold >= 1 && threshold <= 99
                     && lowestEquippedDurabilityPercent != NO_DURABILITY_DATA
                     && lowestEquippedDurabilityPercent < threshold;
+            case "experience_level_below" -> threshold >= 1 && threshold <= 21863
+                    && experienceLevel < threshold;
             default -> false;
         };
     }
