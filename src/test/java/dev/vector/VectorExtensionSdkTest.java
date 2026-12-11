@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
@@ -31,6 +31,10 @@ class VectorExtensionSdkTest {
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_item_count_below"));
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_on_ground"));
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_sprinting"));
+        assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_sneaking"));
+        assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_swimming"));
+        assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_in_water"));
+        assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("player_climbing"));
         assertEquals(1, VectorExtensionSdk.getTrigger("player_sprinting").minimumThreshold());
         assertEquals(1, VectorExtensionSdk.getTrigger("player_sprinting").maximumThreshold());
         assertEquals(1, VectorExtensionSdk.getTrigger("player_on_ground").minimumThreshold());
@@ -80,6 +84,14 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("onGround"));
         assertTrue(contract.contains("player_sprinting"));
         assertTrue(contract.contains("sprinting"));
+        assertTrue(contract.contains("player_sneaking"));
+        assertTrue(contract.contains("player_swimming"));
+        assertTrue(contract.contains("player_in_water"));
+        assertTrue(contract.contains("player_climbing"));
+        assertTrue(contract.contains("sneaking"));
+        assertTrue(contract.contains("swimming"));
+        assertTrue(contract.contains("touchingWater"));
+        assertTrue(contract.contains("climbing"));
         assertTrue(contract.contains("selectedHotbarSlot"));
         assertTrue(contract.contains("selectedHotbarItemCount"));
         assertTrue(contract.contains("raining (boolean)"));
