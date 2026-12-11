@@ -81,6 +81,13 @@ public final class VectorExtensionSdk {
             Map.entry("selected_hotbar_item_empty", new TriggerDescriptor("selected_hotbar_item_empty",
                     "Срабатывает, когда выбранный слот хотбара пуст.", 1, 1, "значение 1 (включено)",
                     "inventory_read", "Разрешает читать выбранный слот и количество предметов.")),
+            Map.entry("inventory_empty", new TriggerDescriptor("inventory_empty",
+                    "Срабатывает, когда все слоты инвентаря пусты.", 1, 1, "значение 1 (включено)",
+                    "inventory_read", "Разрешает читать количество занятых слотов инвентаря.")),
+            Map.entry("inventory_occupied_slots_below", new TriggerDescriptor("inventory_occupied_slots_below",
+                    "Срабатывает, когда число занятых слотов инвентаря меньше порога.", 1, 41,
+                    "занятых слотов (из 41)", "inventory_read",
+                    "Разрешает читать количество занятых слотов инвентаря.")),
             Map.entry("player_on_ground", new TriggerDescriptor("player_on_ground",
                     "Срабатывает, пока игрок стоит на земле.", 1, 1, "значение 1 (включено)",
                     "player_status_read", "Разрешает читать здоровье, голод, опыт, воздух, прочность экипировки и состояние игрока.")),
@@ -181,7 +188,8 @@ public final class VectorExtensionSdk {
                 + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
                 + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\n"
                 + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"
-                + "selected_hotbar_item_empty: порог 1 (включено), когда выбранный слот хотбара пуст; требуется inventory_read.\n"                + "player_on_ground: порог 1 (включено), пока игрок стоит на земле; требуется player_status_read.\n"                + "player_sprinting: порог 1 (включено), пока игрок движется спринтом; требуется player_status_read.\n"
+                + "selected_hotbar_item_empty: порог 1 (включено), когда выбранный слот хотбара пуст; требуется inventory_read.\n"                + "inventory_empty: порог 1 (включено), когда все слоты инвентаря пусты; требуется inventory_read.\n"
+                + "inventory_occupied_slots_below: порог 1..41 — число занятых слотов меньше порога; требуется inventory_read.\n""                + "player_on_ground: порог 1 (включено), пока игрок стоит на земле; требуется player_status_read.\n"                + "player_sprinting: порог 1 (включено), пока игрок движется спринтом; требуется player_status_read.\n"
                 + "player_sneaking: порог 1 (включено), пока игрок крадётся; требуется player_status_read.\n"
                 + "player_swimming: порог 1 (включено), пока игрок плывёт; требуется player_status_read.\n"
                 + "player_in_water: порог 1 (включено), пока игрок находится в воде; требуется player_status_read.\n"
