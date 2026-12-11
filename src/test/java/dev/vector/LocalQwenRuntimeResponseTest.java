@@ -57,8 +57,12 @@ class LocalQwenRuntimeResponseTest {
 
         assertEquals(root.resolve("model.gguf"),
                 LocalQwenRuntime.resolveModelPath(root, "model.gguf"));
-        assertEquals(root.resolve("model.gguf"),
-                LocalQwenRuntime.resolveModelPath(root, "../outside/model.gguf"));
+        assertThrows(IOException.class,
+                () -> LocalQwenRuntime.resolveModelPath(root, "../outside/model.gguf"));
+        assertThrows(IOException.class,
+                () -> LocalQwenRuntime.resolveModelPath(root, "nested/model.gguf"));
+        assertThrows(IOException.class,
+                () -> LocalQwenRuntime.resolveModelPath(root, "C:\\\\outside\\\\model.gguf"));
     }
 
     @Test
