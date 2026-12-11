@@ -10,6 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AIServiceResponseTest {
     @Test
+    void keepsConversationContextLocalUnlessCloudSharingIsExplicitlyEnabled() {
+        assertTrue(AIService.shouldIncludeConversationContext(true, false));
+        assertTrue(AIService.shouldIncludeConversationContext(true, true));
+        assertFalse(AIService.shouldIncludeConversationContext(false, false));
+        assertTrue(AIService.shouldIncludeConversationContext(false, true));
+    }
+
+    @Test
     void readsResponsesWithinConfiguredBound() throws Exception {
         byte[] source = "valid response".getBytes(StandardCharsets.UTF_8);
 
