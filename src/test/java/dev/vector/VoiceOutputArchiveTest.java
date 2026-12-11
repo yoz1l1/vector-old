@@ -70,6 +70,25 @@ class VoiceOutputArchiveTest {
         assertFalse(Files.exists(tempDir.resolve("escaped.txt")));
     }
 
+    @Test
+    void acceptsStructurallyValidVoiceConfiguration() throws Exception {
+        Path config = tempDir.resolve("voice.json");
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
+                + "\"phoneme_id_map\":{\"a\":[1]},\"phoneme_type\":\"espeak\"}");
+
+        assertTrue(VoiceOutput.isValidVoiceConfig(config));
+    }
+
+    @Test
+    void rejectsHtmlAndIncompleteVoiceConfiguration() throws Exception {
+        Path config = tempDir.resolve("voice.json");
+        Files.writeString(config, "<html>download error</html>");
+        assertFalse(VoiceOutput.isValidVoiceConfig(config));
+
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050}}");
+        assertFalse(VoiceOutput.isValidVoiceConfig(config));
+    }
+
     private Path createArchive(String name, byte[] bytes) throws Exception {
         Path archive = tempDir.resolve("test-" + System.nanoTime() + ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
