@@ -156,10 +156,16 @@ public final class LocalQwenInstaller {
             Path executable = findExecutable(staging, "llama-server.exe");
             if (executable == null) throw new IOException("В архиве не найден llama-server.exe");
 
+            // Recover an interrupted previous transaction before starting a new one.
+            Path backup = dataDir.resolve("runtime.previous");
+            if (!Files.exists(runtimeDir) && Files.exists(backup)) {
+                moveAtomic(backup, runtimeDir);
+            } else if (Files.exists(runtimeDir) && Files.exists(backup)) {
+                deleteTree(backup);
+            }
+
             // Stage the replacement beside the live runtime. Keep the current
             // runtime until the new copy has been activated and checked.
-            Path backup = dataDir.resolve("runtime.previous");
-            deleteTree(backup);
             boolean backedUp = false;
             try {
                 if (Files.exists(runtimeDir)) {
@@ -171,9 +177,12 @@ public final class LocalQwenInstaller {
                 if (!isRuntimeVerified(runtimeDir)) {
                     throw new IOException("Новая копия runtime не прошла проверку");
                 }
-                if (backedUp) deleteTree(backup);
             } catch (Exception activationFailure) {
-                if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
+                try {
+                    if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
+                } catch (Exception cleanupFailure) {
+                    activationFailure.addSuppressed(cleanupFailure);
+                }
                 if (backedUp && Files.exists(backup)) {
                     try {
                         moveAtomic(backup, runtimeDir);
@@ -182,6 +191,17 @@ public final class LocalQwenInstaller {
                     }
                 }
                 throw activationFailure;
+            }
+
+            // Backup cleanup is post-commit housekeeping: failure here must not
+            // roll back a verified runtime or report a failed installation.
+            if (backedUp) {
+                try {
+                    deleteTree(backup);
+                } catch (IOException cleanupFailure) {
+                    System.err.println("[VECTOR] Runtime installed; old backup remains at "
+                            + backup + ": " + cleanupFailure.getMessage());
+                }
             }
             Files.deleteIfExists(archive);
         } catch (Exception exception) {
@@ -282,12 +302,13 @@ public final class LocalQwenInstaller {
         }
     }
 
-    private static boolean isRuntimeVerified(Path runtimeDir) {
+    static boolean isRuntimeVerified(Path runtimeDir) {
         Path marker = runtimeDir.resolve(".vector-runtime.sha256");
         try {
+            Path executable = findExecutable(runtimeDir, "llama-server.exe");
             return Files.isRegularFile(marker)
                     && Files.readString(marker).equals(RUNTIME_SHA256)
-                    && findExecutable(runtimeDir, "llama-server.exe") != null;
+                    && executable != null && Files.size(executable) >= 100_000L;
         } catch (IOException ignored) {
             return false;
         }
