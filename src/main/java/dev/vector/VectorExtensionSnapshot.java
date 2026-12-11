@@ -1,6 +1,7 @@
 package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.structure.StructurePiece;
 import net.minecraft.structure.StructureStart;
@@ -342,7 +343,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         // attached (notably during integrated-server/world startup). Structure
         // detection is optional metadata, so a missing registry must never crash
         // the client tick or prevent the player from entering a world.
-        final var structureRegistry;
+        Registry<Structure> structureRegistry;
         try {
             structureRegistry = world.getRegistryManager().get(RegistryKeys.STRUCTURE);
         } catch (IllegalStateException registryNotReady) {
