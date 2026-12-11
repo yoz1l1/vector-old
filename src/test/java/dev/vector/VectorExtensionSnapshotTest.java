@@ -18,7 +18,17 @@ class VectorExtensionSnapshotTest {
         assertFalse(snapshot.matchesTrigger("run_command", 1));
         assertTrue(snapshot.matchesTrigger("experience_level_below", 6));
         assertFalse(snapshot.matchesTrigger("experience_level_below", 5));
+        assertFalse(snapshot.matchesTrigger("air_below", 299));
         assertFalse(snapshot.matchesTrigger(null, 1));
+    }
+
+    @Test
+    void airSupplyTriggerUsesBoundedRemainingAirValue() {
+        var snapshot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 40);
+        assertTrue(snapshot.matchesTrigger("air_below", 41));
+        assertFalse(snapshot.matchesTrigger("air_below", 40));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorExtensionSnapshot(20, 20.0f, -1, 0, 301));
     }
 
     @Test
@@ -45,6 +55,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(18.0f, snapshot.health());
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(0, snapshot.experienceLevel());
-        assertEquals(4, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(5, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
