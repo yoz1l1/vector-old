@@ -225,8 +225,8 @@ public final class LocalQwenRuntime {
         StringBuilder line = new StringBuilder(Math.min(maximumCharacters, 256));
         int value;
         while ((value = reader.read()) != -1) {
-            if (value == '\\n') return line.toString();
-            if (value != '\\r') {
+            if (value == '\n') return line.toString();
+            if (value != '\r') {
                 if (line.length() >= maximumCharacters) {
                     throw new IOException("Строка потокового ответа Qwen превышает допустимый размер.");
                 }
