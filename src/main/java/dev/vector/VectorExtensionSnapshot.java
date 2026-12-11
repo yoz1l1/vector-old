@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -84,6 +84,17 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 onGround, sprinting, false, false, false, false);
     }
 
+    /** Compatibility constructor preserving the previous movement-state signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime,
+                                   boolean raining, boolean thundering, int selectedHotbarSlot,
+                                   int selectedHotbarItemCount, boolean onGround, boolean sprinting,
+                                   boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
+                worldTime, raining, thundering, selectedHotbarSlot, selectedHotbarItemCount,
+                onGround, sprinting, sneaking, swimming, touchingWater, climbing, false, false, false);
+    }
+
     public VectorExtensionSnapshot {
         if (foodLevel < 0 || foodLevel > 20) throw new IllegalArgumentException("foodLevel must be 0..20");
         if (!Float.isFinite(health) || health < 0.0f) {
@@ -130,7 +141,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isRaining(),
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
-                client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing());
+                client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -160,6 +172,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "player_swimming" -> threshold == 1 && swimming;
             case "player_in_water" -> threshold == 1 && touchingWater;
             case "player_climbing" -> threshold == 1 && climbing;
+            case "player_fall_flying" -> threshold == 1 && fallFlying;
+            case "player_in_lava" -> threshold == 1 && inLava;
+            case "player_wet" -> threshold == 1 && wet;
             default -> false;
         };
     }
