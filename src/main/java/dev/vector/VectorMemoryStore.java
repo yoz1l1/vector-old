@@ -88,6 +88,60 @@ public final class VectorMemoryStore {
         return append(memoriesFile, entry);
     }
 
+    /**
+     * Explicitly removes a saved fact by exact normalized content. Pinned facts
+     * are protected from automatic eviction, not from an explicit user request.
+     * The original file is replaced only after the filtered temporary file is complete.
+     */
+    public static synchronized boolean removeMemory(String content) {
+        if (!isInitialized() || content == null || content.isBlank()) return false;
+        String target = normalizeMemoryContent(content);
+        Path temporary = memoriesFile.resolveSibling("memories.tmp");
+        boolean removed = false;
+        try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8);
+             BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
+                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            String line;
+            while ((line = readBoundedLine(reader)) != null) {
+                if (line.isEmpty() || !isValidJsonObject(line)) continue;
+                JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+                String saved = entry.has("content") && entry.get("content").isJsonPrimitive()
+                        ? entry.get("content").getAsString() : "";
+                if (!removed && target.equals(normalizeMemoryContent(saved))) {
+                    removed = true;
+                    continue;
+                }
+                writer.write(line);
+                writer.newLine();
+            }
+        } catch (Exception exception) {
+            System.err.println("[VECTOR] Не удалось удалить запись памяти: " + exception.getMessage());
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            return false;
+        }
+        if (!removed) {
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            return false;
+        }
+        try {
+            try {
+                Files.move(temporary, memoriesFile, StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, memoriesFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось завершить удаление записи памяти: " + exception.getMessage());
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            return false;
+        }
+    }
+
+    private static String normalizeMemoryContent(String content) {
+        return content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+    }
+
     /** Returns the newest text turns, oldest first, reading only the file tail. */
     public static synchronized List<JsonObject> recentHistory(int maxTurns) {
         List<JsonObject> result = new ArrayList<>();
@@ -187,14 +241,14 @@ public final class VectorMemoryStore {
     public static Path getRoot() { return root; }
 
     private static boolean containsDuplicate(String content) {
-        String normalized = content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        String normalized = normalizeMemoryContent(content);
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
                 try {
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
                     if (entry.has("content") && normalized.equals(
-                            entry.get("content").getAsString().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim())) {
+                            normalizeMemoryContent(entry.get("content").getAsString()))) {
                         return true;
                     }
                 } catch (Exception ignored) {}
