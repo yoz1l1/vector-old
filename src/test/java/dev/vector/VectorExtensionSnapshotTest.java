@@ -80,6 +80,8 @@ class VectorExtensionSnapshotTest {
         assertFalse(unavailable.matchesTrigger("selected_hotbar_item_count_below", 1));
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
                 20, 20.0f, -1, 0, 300, 6000, false, false, 4, 100));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, -1, 2));
     }
 
     @Test
