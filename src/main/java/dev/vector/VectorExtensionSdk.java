@@ -67,7 +67,10 @@ public final class VectorExtensionSdk {
                     "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира."),
             "weather_thundering", new TriggerDescriptor("weather_thundering",
                     "Срабатывает, пока в текущем мире гроза.", 1, 1, "значение 1 (включено)",
-                    "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира.")
+                    "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира."),
+            "selected_hotbar_slot", new TriggerDescriptor("selected_hotbar_slot",
+                    "Срабатывает, когда выбран указанный слот хотбара (0..8).", 0, 8, "номер слота хотбара",
+                    "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.")
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
             "notify", new ActionDescriptor("notify",
