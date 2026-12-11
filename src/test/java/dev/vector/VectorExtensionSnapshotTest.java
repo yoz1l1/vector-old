@@ -163,6 +163,31 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void inventoryOccupancyTriggersUseBoundedOccupiedSlotCount() {
+        var empty = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0);
+        assertTrue(empty.matchesTrigger("inventory_empty", 1));
+        assertTrue(empty.matchesTrigger("inventory_occupied_slots_below", 1));
+        assertFalse(empty.matchesTrigger("inventory_occupied_slots_below", 0));
+
+        var partlyFilled = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 1, true, false, false, false, false, false,
+                false, false, false, 12);
+        assertFalse(partlyFilled.matchesTrigger("inventory_empty", 1));
+        assertTrue(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 13));
+        assertFalse(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 12));
+        assertFalse(partlyFilled.matchesTrigger("inventory_occupied_slots_below", 41));
+
+        var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1);
+        assertFalse(unavailable.matchesTrigger("inventory_empty", 1));
+        assertFalse(unavailable.matchesTrigger("inventory_occupied_slots_below", 41));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 0, 0, true, false,
+                false, false, false, false, false, false, false, 42));
+    }
+
+    @Test
     void snapshotIsAnImmutableScalarRecordWithoutGameObjectAccessors() {
         var snapshot = new VectorExtensionSnapshot(12, 18.0f, 75);
 
@@ -171,6 +196,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(19, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(20, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
