@@ -138,6 +138,7 @@ public final class VoiceOutput {
         private String previous = "";
         private volatile boolean finished;
         private volatile boolean synthesisFailed;
+        private volatile boolean playbackFinished;
         private boolean firstPhraseQueued;
 
         private StreamingSession(long generation, String voice) {
@@ -165,9 +166,15 @@ public final class VoiceOutput {
                     synthesisFailed = true;
                     if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
                 } finally {
-                    if (generation == GENERATION.get()) {
-                        try { audioQueue.put(AUDIO_END); }
-                        catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    if (generation == GENERATION.get() && !playbackFinished) {
+                        try {
+                            while (generation == GENERATION.get() && !playbackFinished
+                                    && !audioQueue.offer(AUDIO_END, 150, TimeUnit.MILLISECONDS)) {
+                                // Stop waiting if playback has already failed and exited.
+                            }
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
                     }
                     if (activeSynthesisWorker == Thread.currentThread()) activeSynthesisWorker = null;
                 }
@@ -220,6 +227,7 @@ public final class VoiceOutput {
                         });
                     }
                 } finally {
+                    playbackFinished = true;
                     if (activeStreamWorker == Thread.currentThread()) activeStreamWorker = null;
                 }
             }, "VECTOR-Piper-Playback");
@@ -307,11 +315,15 @@ public final class VoiceOutput {
                     // or from finish(), instead of applying TCP back-pressure to Qwen.
                     if (all) {
                         try {
-                            queue.put(phrase);
+                            while (generation == GENERATION.get() && !synthesisFailed
+                                    && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
+                                // The synthesizer drains the bounded queue; stop if it has failed.
+                            }
                         } catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();
                             return;
                         }
+                        if (generation != GENERATION.get() || synthesisFailed) return;
                     } else if (!queue.offer(phrase)) {
                         return;
                     }
@@ -324,7 +336,8 @@ public final class VoiceOutput {
 
         private void put(String phrase) {
             try {
-                while (generation == GENERATION.get() && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
+                while (generation == GENERATION.get() && !synthesisFailed
+                        && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
                     // Back-pressure is bounded to three phrases; Qwen can continue as soon as Piper catches up.
                 }
             } catch (InterruptedException e) {
@@ -539,6 +552,9 @@ public final class VoiceOutput {
                     total += count;
                     if (total > maxBytes) throw new IllegalStateException("Загрузка Piper превысила допустимый размер.");
                     out.write(buffer, 0, count);
+                }
+                if (declared >= 0 && total != declared) {
+                    throw new IllegalStateException("Загрузка Piper оборвалась: размер файла не совпадает с HTTP-заголовком.");
                 }
                 if (total < 1000) throw new IllegalStateException("Сервер вернул неполный файл Piper.");
             }
