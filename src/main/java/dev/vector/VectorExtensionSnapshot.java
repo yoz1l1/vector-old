@@ -337,6 +337,21 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         int x = pos.getX();
         int y = pos.getY();
         int z = pos.getZ();
+
+        // The client world can become available before all dynamic registries are
+        // attached (notably during integrated-server/world startup). Structure
+        // detection is optional metadata, so a missing registry must never crash
+        // the client tick or prevent the player from entering a world.
+        final var structureRegistry;
+        try {
+            structureRegistry = world.getRegistryManager().get(RegistryKeys.STRUCTURE);
+        } catch (IllegalStateException registryNotReady) {
+            cachedStructureWorld = null;
+            cachedStructureCategory = NO_STRUCTURE_DATA;
+            return NO_STRUCTURE_DATA;
+        }
+        if (structureRegistry == null) return NO_STRUCTURE_DATA;
+
         if (cachedStructureWorld == world && cachedStructureX == x
                 && cachedStructureY == y && cachedStructureZ == z
                 && cachedStructureCategory != NO_STRUCTURE_DATA) {
@@ -347,8 +362,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (currentChunk == null) return NO_STRUCTURE_DATA;
 
         for (var entry : ORDERED_STRUCTURE_CATEGORIES) {
-            Structure structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE)
-                    .get(new Identifier("minecraft", entry.getKey()));
+            Structure structure = structureRegistry.get(new Identifier("minecraft", entry.getKey()));
             if (structure == null) continue;
             if (containsStructurePiece(currentChunk.getStructureStart(structure), pos)) {
                 return cacheStructureCategory(world, x, y, z, entry.getValue());
