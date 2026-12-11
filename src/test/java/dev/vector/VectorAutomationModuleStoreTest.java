@@ -484,6 +484,29 @@ class VectorAutomationModuleStoreTest {
         assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
     }
 
+
+    @Test
+    void structureCategoryTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Village reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "structure_category", "threshold": 0}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Village discovered"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
+    }
+
     @Test
     void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
         String proposal = """
