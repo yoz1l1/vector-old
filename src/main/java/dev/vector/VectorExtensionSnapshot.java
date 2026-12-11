@@ -8,13 +8,20 @@ import net.minecraft.item.ItemStack;
  * It contains no Minecraft objects, inventories, NBT, world references, or mutable collections.
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
-                                       int lowestEquippedDurabilityPercent, int experienceLevel) {
+                                       int lowestEquippedDurabilityPercent, int experienceLevel,
+                                       int airSupply) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, 0);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, 0, 300);
+    }
+
+    /** Compatibility constructor for callers using the four-field snapshot. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, 300);
     }
 
     public VectorExtensionSnapshot {
@@ -29,6 +36,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (experienceLevel < 0 || experienceLevel > 21863) {
             throw new IllegalArgumentException("experienceLevel must be 0..21863");
         }
+        if (airSupply < 0 || airSupply > 300) {
+            throw new IllegalArgumentException("airSupply must be 0..300");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -41,7 +51,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             lowestDurability = minimumDurability(lowestDurability, armorPiece);
         }
         return new VectorExtensionSnapshot(client.player.getHungerManager().getFoodLevel(),
-                client.player.getHealth(), lowestDurability, client.player.experienceLevel);
+                client.player.getHealth(), lowestDurability, client.player.experienceLevel, client.player.getAir());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -55,6 +65,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && lowestEquippedDurabilityPercent < threshold;
             case "experience_level_below" -> threshold >= 1 && threshold <= 21863
                     && experienceLevel < threshold;
+            case "air_below" -> threshold >= 1 && threshold <= 299 && airSupply < threshold;
             default -> false;
         };
     }
