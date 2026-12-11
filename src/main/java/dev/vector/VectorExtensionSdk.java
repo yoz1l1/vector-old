@@ -162,7 +162,8 @@ public final class VectorExtensionSdk {
                 + "Модуль может содержать массив operations (1..8 элементов); каждый элемент имеет вид "
                 + "{id: \"hud.notify\", arguments: {message: \"текст\"}}. "
                 + "Поддерживаются hud.notify (hud_notify), chat.send (chat_send, без slash-команд), "
-                + "hud.actionbar (hud_actionbar), hud.title (hud_title, заголовок по центру экрана). Все операции проверяют разрешение непосредственно перед выполнением. "
+                + "hud.actionbar (hud_actionbar), hud.title (hud_title, заголовок по центру экрана), "
+                + "hud.subtitle (hud_subtitle, подзаголовок под заголовком). Все операции проверяют разрешение непосредственно перед выполнением. "
                 + "Новые операции добавляются только как безопасные адаптеры в каталоге; неизвестные ID отклоняются. "
                 + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
