@@ -163,7 +163,10 @@ public final class VectorExtensionSdk {
                 + "{id: \"hud.notify\", arguments: {message: \"текст\"}}. "
                 + "Поддерживаются hud.notify (hud_notify), chat.send (chat_send, без slash-команд), "
                 + "hud.actionbar (hud_actionbar), hud.title (hud_title, заголовок по центру экрана), "
-                + "hud.subtitle (hud_subtitle, подзаголовок под заголовком). Все операции проверяют разрешение непосредственно перед выполнением. "
+                + "hud.subtitle (hud_subtitle, подзаголовок под заголовком), "
+                + "hud.sound (hud_sound, arguments.message строго одно из значений success, alert или reminder; "
+                + "воспроизводит только один из трёх встроенных звуков Minecraft, без произвольных sound ID и файлов). "
+                + "Все операции проверяют разрешение непосредственно перед выполнением. "
                 + "Новые операции добавляются только как безопасные адаптеры в каталоге; неизвестные ID отклоняются. "
                 + "Другие события, действия, slash-команды, Java-код и произвольный доступ к Minecraft API не поддерживаются.";
     }
