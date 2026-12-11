@@ -387,6 +387,30 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void createsExperienceLevelTriggerAndEvaluatesItFromSnapshot() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Experience reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "experience_level_below", "threshold": 5}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Experience is low"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.requiresPlayerStatusPermission);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 4)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 5)));
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+    }
+
+    @Test
     void rejectsMultiTriggerModulesWithUnknownConditionsOrTooManyConditions() {
         String unknown = """
                 {
