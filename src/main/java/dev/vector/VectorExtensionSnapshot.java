@@ -360,6 +360,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "structure_category" -> threshold >= 0 && threshold <= 16 && structureCategory == threshold;
             case "player_y_below" -> threshold >= -2048 && threshold <= 2048
                     && playerY != NO_PLAYER_Y_DATA && playerY < threshold;
+            case "player_y_above" -> threshold >= -2048 && threshold <= 2048
+                    && playerY != NO_PLAYER_Y_DATA && playerY > threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
