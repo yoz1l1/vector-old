@@ -1,7 +1,7 @@
 package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.structure.StructurePiece;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
@@ -270,7 +270,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (currentChunk == null) return NO_STRUCTURE_DATA;
 
         for (var entry : STRUCTURE_CATEGORIES.entrySet()) {
-            Structure structure = Registries.STRUCTURE.get(new Identifier("minecraft", entry.getKey()));
+            Structure structure = client.world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(new Identifier("minecraft", entry.getKey()));
             if (structure == null) continue;
             if (containsStructurePiece(currentChunk.getStructureStart(structure), pos)) {
                 return entry.getValue();
