@@ -323,11 +323,11 @@ public final class VectorAutomationModuleStore {
         } else if (schemaVersion == 2) {
             requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "operations"), "automation");
         } else if (schemaVersion == 3) {
-            if (spec.has("matchMode")) {
-                requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations", "matchMode", "fireMode"), "automation");
-            } else {
-                requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations"), "automation");
-            }
+            java.util.Set<String> allowedKeys = new java.util.HashSet<>(
+                    Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations"));
+            if (spec.has("matchMode")) allowedKeys.add("matchMode");
+            if (spec.has("fireMode")) allowedKeys.add("fireMode");
+            requireKeys(spec, allowedKeys, "automation");
         } else {
             throw new IOException("Неподдерживаемая версия автоматизации.");
         }
