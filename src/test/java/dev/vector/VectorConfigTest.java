@@ -1,0 +1,71 @@
+package dev.vector;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorConfigTest {
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void migratesLegacyApiKeysOutOfGeneralConfig() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"),
+                "{\"aiProvider\":\"groq\",\"aiApiKey\":\"legacy-groq\","
+                        + "\"geminiApiKey\":\"legacy-gemini\"}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        String config = Files.readString(configDir.resolve("config.json"), StandardCharsets.UTF_8);
+        String secrets = Files.readString(configDir.resolve("secrets.json"), StandardCharsets.UTF_8);
+        assertFalse(config.contains("legacy-groq"));
+        assertFalse(config.contains("legacy-gemini"));
+        assertFalse(config.contains("\"groqApiKey\""));
+        assertTrue(secrets.contains("legacy-groq"));
+        assertTrue(secrets.contains("legacy-gemini"));
+        assertEquals("legacy-groq", VectorConfig.groqApiKey);
+        assertEquals("legacy-gemini", VectorConfig.geminiApiKey);
+        assertEquals("", VectorConfig.aiApiKey);
+    }
+
+    @Test
+    void dedicatedSecretsOverrideLegacyConfigValues() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"),
+                "{\"aiProvider\":\"groq\",\"groqApiKey\":\"stale-value\"}",
+                StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("secrets.json"),
+                "{\"groqApiKey\":\"current-value\",\"geminiApiKey\":\"\"}",
+                StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals("current-value", VectorConfig.groqApiKey);
+        assertFalse(Files.readString(configDir.resolve("config.json")).contains("stale-value"));
+    }
+
+    @Test
+    void preservesSecretsWhenGeneralConfigDoesNotExist() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("secrets.json"),
+                "{\"groqApiKey\":\"keep-me\",\"geminiApiKey\":\"also-keep-me\"}",
+                StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        String secrets = Files.readString(configDir.resolve("secrets.json"), StandardCharsets.UTF_8);
+        assertTrue(secrets.contains("keep-me"));
+        assertTrue(secrets.contains("also-keep-me"));
+        assertEquals("keep-me", VectorConfig.groqApiKey);
+        assertEquals("also-keep-me", VectorConfig.geminiApiKey);
+    }
+}
