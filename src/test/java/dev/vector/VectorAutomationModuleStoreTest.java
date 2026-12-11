@@ -343,6 +343,7 @@ class VectorAutomationModuleStoreTest {
         String proposal = """
                 {
                   "displayName": "Sound reminder",
+                  "permissions": ["hud_sound"],
                   "trigger": {
                     "type": "hunger_below",
                     "threshold": 10,
