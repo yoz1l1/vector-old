@@ -894,4 +894,19 @@ class VectorAutomationModuleStoreTest {
     }
 
 
+    @Test
+    void onEnterTransitionStateIsIsolatedPerModule() {
+        java.util.Map<String, Boolean> previous = new java.util.HashMap<>();
+
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", false));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+    }
+
+
 }
