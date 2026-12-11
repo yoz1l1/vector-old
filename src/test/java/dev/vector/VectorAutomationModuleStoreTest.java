@@ -550,6 +550,46 @@ class VectorAutomationModuleStoreTest {
                 VectorPermissionStore.getExtensionPermissions(id).keySet());
         var rule = VectorAutomationModuleStore.loadRule(id);
         assertEquals(java.util.Set.of("player_position_read"), rule.requiredReadPermissions);
+        assertFalse(rule.matchAllTriggers);
+    }
+
+    @Test
+    void rectangleZoneRequiresAllFourInclusiveCoordinateBounds() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Base perimeter",
+                  "cooldownSeconds": 120,
+                  "matchMode": "all",
+                  "triggers": [
+                    {"type": "player_x_above", "threshold": -101},
+                    {"type": "player_x_below", "threshold": 201},
+                    {"type": "player_z_above", "threshold": 49},
+                    {"type": "player_z_below", "threshold": 151}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Inside the area"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.matchAllTriggers);
+        assertEquals(java.util.Set.of("player_position_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+
+        var inside = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, -100, 50);
+        var outsideX = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, 201, 50);
+        var outsideZ = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, 100, 151);
+        assertTrue(rule.matches(inside));
+        assertFalse(rule.matches(outsideX));
+        assertFalse(rule.matches(outsideZ));
     }
 
     @Test
