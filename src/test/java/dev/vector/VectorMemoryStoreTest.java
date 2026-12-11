@@ -86,6 +86,22 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void fullMemoryBudgetRejectsNewFactsWithoutEvictingPinnedEntries() throws Exception {
+        long originalLimit = VectorConfig.memoryMaxBytes;
+        try {
+            VectorConfig.memoryMaxBytes = 1024 * 1024;
+            VectorMemoryStore.initialize(temporaryDirectory);
+            assertTrue(VectorMemoryStore.addMemory("test", "important pinned fact", 5, true));
+            VectorConfig.memoryMaxBytes = 1;
+
+            assertEquals(false, VectorMemoryStore.addMemory("test", "new fact", 1, false));
+            assertEquals(1, VectorMemoryStore.searchMemories("important", 10).size());
+        } finally {
+            VectorConfig.memoryMaxBytes = originalLimit;
+        }
+    }
+
+    @Test
     void explicitRemovalCanDeletePinnedFactAndPreservesOtherFacts() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         assertTrue(VectorMemoryStore.addMemory("test", "pinned fact", 5, true));
