@@ -3,6 +3,8 @@ package dev.vector;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 
 import java.io.IOException;
@@ -81,6 +83,23 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "Подзаголовок HUD показан.");
                     return true;
                 });
+        register(operations, new OperationDescriptor("hud.sound",
+                "Воспроизводит один из трёх встроенных коротких звуковых сигналов.",
+                "hud_sound", "Разрешает воспроизводить ограниченные звуковые сигналы интерфейса.", 16),
+                (client, id, signal) -> {
+                    if (client.player == null) return false;
+                    switch (signal) {
+                        case "success" -> client.player.playSound(
+                                SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                        case "alert" -> client.player.playSound(
+                                SoundEvents.BLOCK_NOTE_BLOCK_BELL, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                        case "reminder" -> client.player.playSound(
+                                SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.45F, 1.0F);
+                        default -> { return false; }
+                    }
+                    VectorExtensionManager.log(id, "Звуковой сигнал HUD воспроизведён: " + signal + ".");
+                    return true;
+                });
         OPERATIONS = Map.copyOf(operations);
     }
 
@@ -138,7 +157,11 @@ public final class VectorOperationRegistry {
             }
             String message = sanitize(arguments.get("message").getAsString());
             if (message.isBlank() || message.length() > registered.descriptor().maximumMessageLength()) {
-                throw new IOException("Недопустимая длина сообщения операции " + id + ".");
+                throw new IOException("Недопустимая длина аргумента операции " + id + ".");
+            }
+            if ("hud.sound".equals(id)
+                    && !Set.of("success", "alert", "reminder").contains(message)) {
+                throw new IOException("hud.sound поддерживает только сигналы success, alert и reminder.");
             }
             if ("chat.send".equals(id) && message.startsWith("/")) {
                 throw new IOException("Операция chat.send не может отправлять slash-команды.");
@@ -154,7 +177,9 @@ public final class VectorOperationRegistry {
         if (operation == null || !isPermissionAuthorized(extensionId, operation.descriptor().permissionId())) return false;
         if (call.message() == null || call.message().isBlank()
                 || call.message().length() > operation.descriptor().maximumMessageLength()
-                || ("chat.send".equals(call.id()) && call.message().startsWith("/"))) return false;
+                || ("chat.send".equals(call.id()) && call.message().startsWith("/"))
+                || ("hud.sound".equals(call.id())
+                && !Set.of("success", "alert", "reminder").contains(call.message()))) return false;
         try {
             return operation.handler().execute(client, extensionId, call.message());
         } catch (RuntimeException exception) {
