@@ -253,6 +253,27 @@ public final class LocalQwenRuntime {
         return output.toByteArray();
     }
 
+    static Path resolveModelPath(Path modelsDirectory, String configuredFile) throws IOException {
+        if (configuredFile == null || configuredFile.isBlank()) {
+            throw new IOException("Имя файла локальной модели не задано.");
+        }
+        try {
+            Path configured = Path.of(configuredFile);
+            Path fileName = configured.getFileName();
+            if (fileName == null || !fileName.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
+                throw new IOException("Для локальной модели требуется имя GGUF-файла.");
+            }
+            Path root = modelsDirectory.toAbsolutePath().normalize();
+            Path resolved = root.resolve(fileName).normalize();
+            if (!resolved.getParent().equals(root)) {
+                throw new IOException("Недопустимый путь к файлу локальной модели.");
+            }
+            return resolved;
+        } catch (java.nio.file.InvalidPathException invalid) {
+            throw new IOException("Недопустимое имя файла локальной модели.", invalid);
+        }
+    }
+
     private static void ensureStarted() throws Exception {
         synchronized (LOCK) {
             if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vector")) {
@@ -273,7 +294,8 @@ public final class LocalQwenRuntime {
             Path gameDir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
             Path dataDir = gameDir.resolve("vector-data");
             Path runtimeDir = dataDir.resolve("runtime");
-            Path model = dataDir.resolve("models").resolve(Path.of(VectorConfig.localModelFile).getFileName());
+            Path modelsDir = dataDir.resolve("models");
+            Path model = resolveModelPath(modelsDir, VectorConfig.localModelFile);
             String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
             String executableName = os.contains("win") ? "llama-server.exe" : "llama-server";
             Path executable = runtimeDir.resolve(executableName);
@@ -286,15 +308,15 @@ public final class LocalQwenRuntime {
                 }
             }
 
-            if (!Files.isRegularFile(executable)) {
-                status = "Не найден " + executableName;
-                throw new IOException("Не найден локальный движок: " + executable
-                        + ". Сначала установи runtime llama.cpp в папку vector-data/runtime.");
+            if (!Files.isRegularFile(executable) || Files.size(executable) < 100_000L) {
+                status = "Не найден или повреждён " + executableName;
+                throw new IOException("Не найден или повреждён локальный движок: " + executable
+                        + ". Переустанови runtime llama.cpp.");
             }
-            if (!Files.isRegularFile(model)) {
-                status = "Модель Qwen не установлена";
-                throw new IOException("Не найдена модель: " + model
-                        + ". Помести GGUF-файл в vector-data/models.");
+            if (!Files.isRegularFile(model) || Files.size(model) < 1_000_000L) {
+                status = "Модель Qwen не установлена или повреждена";
+                throw new IOException("Не найдена или слишком мала модель: " + model
+                        + ". Проверь GGUF-файл в vector-data/models.");
             }
 
             Files.createDirectories(dataDir.resolve("logs"));
@@ -305,7 +327,7 @@ public final class LocalQwenRuntime {
             ProcessBuilder builder = new ProcessBuilder(
                     executable.toAbsolutePath().toString(),
                     "--model", model.toAbsolutePath().toString(),
-                    "--ctx-size", "2048",
+                    "--ctx-size", Integer.toString(Math.max(2048, Math.min(8192, VectorConfig.localContextTokens))),
                     "--host", HOST,
                     "--port", Integer.toString(PORT),
                     "--parallel", "1",
