@@ -77,12 +77,13 @@ public final class VectorAutomationRuntime {
 
             boolean readPermissionsGranted = rule.requiredReadPermissions.stream()
                     .allMatch(permission -> VectorPermissionStore.isExtensionPermissionEnabled(id, permission));
-            if (!readPermissionsGranted) continue;
+            if (!readPermissionsGranted) {
+                if (rule.fireOnEnter) PREVIOUS_MATCH.remove(id);
+                continue;
+            }
             boolean matches = rule.matches(snapshot);
             if (rule.fireOnEnter) {
-                boolean wasMatching = PREVIOUS_MATCH.getOrDefault(id, false);
-                PREVIOUS_MATCH.put(id, matches);
-                if (!matches || wasMatching) continue;
+                if (!shouldFireOnEnter(PREVIOUS_MATCH, id, matches)) continue;
             } else if (!matches) {
                 continue;
             }
@@ -101,6 +102,13 @@ public final class VectorAutomationRuntime {
             }
         }
     }
+    /** Tracks edge-trigger state and returns true only on a false-to-true transition. */
+    static boolean shouldFireOnEnter(Map<String, Boolean> previousMatches, String id, boolean matches) {
+        boolean wasMatching = previousMatches.getOrDefault(id, false);
+        previousMatches.put(id, matches);
+        return matches && !wasMatching;
+    }
+
     /**
      * Revalidates the package even when its parsed rule is cached.
      * Returns false and fail-closes the extension after any integrity failure.
