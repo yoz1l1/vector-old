@@ -590,6 +590,34 @@ class VectorAutomationModuleStoreTest {
         assertTrue(rule.matches(inside));
         assertFalse(rule.matches(outsideX));
         assertFalse(rule.matches(outsideZ));
+
+        var oppositeCorner = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, 200, 150);
+        var belowMinimumX = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, -101, 50);
+        var belowMinimumZ = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, 100, 49);
+        assertTrue(rule.matches(oppositeCorner));
+        assertFalse(rule.matches(belowMinimumX));
+        assertFalse(rule.matches(belowMinimumZ));
+    }
+
+    @Test
+    void rejectsUnknownMultiTriggerMatchMode() {
+        String proposal = """
+                {
+                  "displayName": "Invalid match mode",
+                  "cooldownSeconds": 120,
+                  "matchMode": "sometimes",
+                  "triggers": [{"type": "player_x_above", "threshold": 0}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "No"} }]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(proposal));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
     @Test
