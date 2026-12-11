@@ -201,7 +201,7 @@ public final class VectorConfig {
         try {
             Files.createDirectories(file.getParent());
             writePrivateFile(secretsFile, GSON.toJson(secrets));
-            Files.writeString(file, GSON.toJson(json), StandardCharsets.UTF_8);
+            writeAtomicFile(file, GSON.toJson(json));
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить config.json: " + exception.getMessage());
         }
@@ -230,45 +230,65 @@ public final class VectorConfig {
         if (target == null) throw new IOException("Путь к файлу ключей не задан");
         Files.createDirectories(target.getParent());
         Path temp = target.resolveSibling(target.getFileName() + ".part");
-        Files.writeString(temp, content, StandardCharsets.UTF_8);
-        boolean restricted = false;
-        AclFileAttributeView aclView = Files.getFileAttributeView(temp, AclFileAttributeView.class);
-        if (aclView != null) {
-            var owner = Files.getOwner(temp);
-            AclEntry ownerEntry = AclEntry.newBuilder()
-                    .setType(AclEntryType.ALLOW)
-                    .setPrincipal(owner)
-                    .setPermissions(EnumSet.of(
-                            AclEntryPermission.READ_DATA,
-                            AclEntryPermission.WRITE_DATA,
-                            AclEntryPermission.APPEND_DATA,
-                            AclEntryPermission.READ_ATTRIBUTES,
-                            AclEntryPermission.WRITE_ATTRIBUTES,
-                            AclEntryPermission.READ_ACL,
-                            AclEntryPermission.WRITE_ACL,
-                            AclEntryPermission.WRITE_OWNER,
-                            AclEntryPermission.DELETE,
-                            AclEntryPermission.SYNCHRONIZE))
-                    .build();
-            aclView.setAcl(java.util.List.of(ownerEntry));
-            restricted = true;
-        } else {
-            PosixFileAttributeView posixView =
-                    Files.getFileAttributeView(temp, PosixFileAttributeView.class);
-            if (posixView != null) {
-                Files.setPosixFilePermissions(temp, EnumSet.of(
-                        PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-                restricted = true;
-            }
-        }
-        if (!restricted) {
-            Files.deleteIfExists(temp);
-            throw new IOException("Файловая система не поддерживает ограничение доступа к ключам");
-        }
         try {
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException ignored) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            // Create an empty staging file, restrict it first, and only then write
+            // the secret bytes. This avoids exposing plaintext during ACL setup.
+            Files.deleteIfExists(temp);
+            Files.createFile(temp);
+            boolean restricted = false;
+            AclFileAttributeView aclView = Files.getFileAttributeView(temp, AclFileAttributeView.class);
+            if (aclView != null) {
+                var owner = Files.getOwner(temp);
+                AclEntry ownerEntry = AclEntry.newBuilder()
+                        .setType(AclEntryType.ALLOW)
+                        .setPrincipal(owner)
+                        .setPermissions(EnumSet.of(
+                                AclEntryPermission.READ_DATA,
+                                AclEntryPermission.WRITE_DATA,
+                                AclEntryPermission.APPEND_DATA,
+                                AclEntryPermission.READ_ATTRIBUTES,
+                                AclEntryPermission.WRITE_ATTRIBUTES,
+                                AclEntryPermission.READ_ACL,
+                                AclEntryPermission.WRITE_ACL,
+                                AclEntryPermission.WRITE_OWNER,
+                                AclEntryPermission.DELETE,
+                                AclEntryPermission.SYNCHRONIZE))
+                        .build();
+                aclView.setAcl(java.util.List.of(ownerEntry));
+                restricted = true;
+            } else {
+                PosixFileAttributeView posixView =
+                        Files.getFileAttributeView(temp, PosixFileAttributeView.class);
+                if (posixView != null) {
+                    Files.setPosixFilePermissions(temp, EnumSet.of(
+                            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+                    restricted = true;
+                }
+            }
+            if (!restricted) {
+                throw new IOException("Файловая система не поддерживает ограничение доступа к ключам");
+            }
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** Writes ordinary settings through a sibling file so interrupted saves preserve the previous config. */
+    private static void writeAtomicFile(Path target, String content) throws IOException {
+        Path temp = target.resolveSibling(target.getFileName() + ".part");
+        try {
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
         } finally {
             Files.deleteIfExists(temp);
         }
