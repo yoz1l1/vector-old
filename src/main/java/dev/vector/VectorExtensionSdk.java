@@ -48,7 +48,9 @@ public final class VectorExtensionSdk {
             "health_below", new TriggerDescriptor("health_below",
                     "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья"),
             "durability_below", new TriggerDescriptor("durability_below",
-                    "Срабатывает, когда прочность любого удерживаемого или надетого предмета ниже процента.", 1, 99, "процентов прочности")
+                    "Срабатывает, когда прочность любого удерживаемого или надетого предмета ниже процента.", 1, 99, "процентов прочности"),
+            "experience_level_below", new TriggerDescriptor("experience_level_below",
+                    "Срабатывает, когда уровень опыта игрока ниже порога.", 1, 21863, "уровней опыта")
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
             "notify", new ActionDescriptor("notify",
@@ -108,7 +110,7 @@ public final class VectorExtensionSdk {
                 + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
-                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью). "
+                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863). "
                 + "player_snapshot не содержит Minecraft-объектов, инвентаря, NBT, координат, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
