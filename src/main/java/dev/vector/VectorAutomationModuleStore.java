@@ -136,6 +136,10 @@ public final class VectorAutomationModuleStore {
             permissions.put(actionDescriptor.requiredPermission(),
                     VectorExtensionSdk.getPermissionCatalog().get(actionDescriptor.requiredPermission()));
         }
+        // Every declarative player-state trigger requires its own read permission.
+        // This is inferred by the host rather than trusted to model-generated JSON.
+        String triggerPermission = "player_status_read";
+        permissions.put(triggerPermission, VectorExtensionSdk.getPermissionCatalog().get(triggerPermission));
         if (operationFormat) {
             for (VectorOperationRegistry.OperationCall call : operationCalls) {
                 String permissionId = VectorOperationRegistry.getRequiredPermission(call.id());
@@ -352,7 +356,7 @@ public final class VectorAutomationModuleStore {
                 || threshold > triggerDescriptor.maximumThreshold()) {
             throw new IOException("Порог автоматизации вне допустимого диапазона SDK.");
         }
-        return new Rule(trigger, operationCalls, threshold, cooldown);
+        return new Rule(trigger, operationCalls, threshold, cooldown, true);
     }
 
     private static JsonObject parseObject(String response) throws IOException {
@@ -445,10 +449,10 @@ public final class VectorAutomationModuleStore {
         public final int cooldownSeconds;
 
         private Rule(String trigger, java.util.List<VectorOperationRegistry.OperationCall> operations,
-                     int threshold, int cooldownSeconds) {
+                     int threshold, int cooldownSeconds, boolean requiresPlayerStatusPermission) {
             this.trigger = trigger;
             this.triggers = java.util.List.of(new TriggerCondition(trigger, threshold));
-            this.requiresPlayerStatusPermission = false;
+            this.requiresPlayerStatusPermission = requiresPlayerStatusPermission;
             this.operations = java.util.List.copyOf(operations);
             this.action = operations.size() == 1
                     ? ("hud.notify".equals(operations.get(0).id()) ? "notify"
