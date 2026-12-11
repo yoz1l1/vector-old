@@ -8,6 +8,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.nio.file.Path;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,6 +38,16 @@ class VectorMemoryStoreTest {
         assertEquals(1, memories.size());
         assertEquals(7_000, memories.get(0).get("content").getAsString().codePointCount(0,
                 memories.get(0).get("content").getAsString().length()));
+    }
+
+    @Test
+    void oversizedCorruptLineIsSkippedWithoutConsumingTheNextRecord() throws IOException {
+        String input = "x".repeat(70_000) + "\n{\"content\":\"valid\"}\n";
+        try (BufferedReader reader = new BufferedReader(new StringReader(input))) {
+            assertEquals("", VectorMemoryStore.readBoundedLine(reader));
+            assertEquals("{\"content\":\"valid\"}", VectorMemoryStore.readBoundedLine(reader));
+            assertEquals(null, VectorMemoryStore.readBoundedLine(reader));
+        }
     }
 
     @Test
