@@ -72,6 +72,15 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "Заголовок HUD показан.");
                     return true;
                 });
+        register(operations, new OperationDescriptor("hud.subtitle",
+                "Показывает короткий подзаголовок под текущим заголовком экрана.",
+                "hud_subtitle", "Разрешает показывать подзаголовки на экране игры.", 128),
+                (client, id, message) -> {
+                    if (client.player == null || client.inGameHud == null) return false;
+                    client.inGameHud.setSubtitle(Text.literal(message));
+                    VectorExtensionManager.log(id, "Подзаголовок HUD показан.");
+                    return true;
+                });
         OPERATIONS = Map.copyOf(operations);
     }
 
