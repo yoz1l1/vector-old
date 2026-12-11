@@ -621,6 +621,18 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void onEnterFiresOnlyOnFalseToTrueTransitionsAndResetsAfterLeaving() {
+        java.util.Map<String, Boolean> previous = new java.util.HashMap<>();
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", false));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", false));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone", true));
+    }
+
+    @Test
     void onEnterFireModeIsExplicitAndDefaultsToRepeat() throws Exception {
         String proposal = """
                 {
