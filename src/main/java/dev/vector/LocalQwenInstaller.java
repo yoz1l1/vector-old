@@ -154,6 +154,7 @@ public final class LocalQwenInstaller {
             }
             Path executable = findExecutable(staging, "llama-server.exe");
             if (executable == null) throw new IOException("В архиве не найден llama-server.exe");
+            String executableSha256 = sha256(executable);
 
             // Recover an interrupted previous transaction before starting a new one.
             Path backup = dataDir.resolve("runtime.previous");
@@ -172,7 +173,6 @@ public final class LocalQwenInstaller {
                     backedUp = true;
                 }
                 moveAtomic(staging, runtimeDir);
-                String executableSha256 = sha256(executable);
                 Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"),
                         RUNTIME_SHA256 + "\n" + executableSha256);
                 if (!isRuntimeVerified(runtimeDir)) {
