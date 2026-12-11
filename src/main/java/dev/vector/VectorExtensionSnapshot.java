@@ -194,8 +194,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 : client.world.getRegistryKey().equals(World.NETHER) ? 1
                 : client.world.getRegistryKey().equals(World.END) ? 2 : NO_DIMENSION_DATA;
         int biomeCategory = client.world == null ? NO_BIOME_DATA
-                : classifyBiomePath(client.world.getBiome(client.player.getBlockPos()).getKey()
-                        .map(key -> key.getValue().getPath()).orElse(null));
+                : classifyBiomeId(client.world.getBiome(client.player.getBlockPos()).getKey()
+                        .map(key -> key.getValue().toString()).orElse(null));
         int occupiedInventorySlots = 0;
         for (int slot = 0; slot < Math.min(inventory.size(), 41); slot++) {
             ItemStack stack = inventory.getStack(slot);
@@ -209,6 +209,11 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
                 client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory);
+    }
+
+    static int classifyBiomeId(String id) {
+        if (id == null || !id.startsWith("minecraft:")) return NO_BIOME_DATA;
+        return classifyBiomePath(id.substring("minecraft:".length()));
     }
 
     /** Maps vanilla biome registry paths to a small, stable category catalog. */
