@@ -321,7 +321,7 @@ public final class LocalQwenInstaller {
         return expanded;
     }
 
-    private static boolean isVerifiedModel(Path model) {
+    static boolean isVerifiedModel(Path model) {
         return hasSha256(model, MODEL_SHA256);
     }
 
