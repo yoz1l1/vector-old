@@ -274,8 +274,11 @@ public final class LocalQwenRuntime {
         try {
             Path configured = Path.of(configuredFile);
             Path fileName = configured.getFileName();
-            if (fileName == null || !fileName.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
-                throw new IOException("Для локальной модели требуется имя GGUF-файла.");
+            if (configured.isAbsolute() || configured.getNameCount() != 1
+                    || configuredFile.indexOf('/') >= 0 || configuredFile.indexOf('\\\\') >= 0
+                    || fileName == null
+                    || !fileName.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".gguf")) {
+                throw new IOException("Укажи только имя GGUF-файла без пути к каталогам.");
             }
             Path root = modelsDirectory.toAbsolutePath().normalize();
             Path resolved = root.resolve(fileName).normalize();
