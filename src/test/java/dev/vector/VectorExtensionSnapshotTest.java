@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class VectorExtensionSnapshotTest {
     @Test
     void exposesOnlyTheSupportedTriggerComparisons() {
-        var snapshot = new VectorExtensionSnapshot(7, 5.5f, 18);
+        var snapshot = new VectorExtensionSnapshot(7, 5.5f, 18, 5);
 
         assertTrue(snapshot.matchesTrigger("hunger_below", 10));
         assertFalse(snapshot.matchesTrigger("hunger_below", 7));
