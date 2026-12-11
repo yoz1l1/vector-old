@@ -107,8 +107,11 @@ public final class LocalQwenInstaller {
         if (!isVerifiedModel(model)) {
             Path temp = modelsDir.resolve(MODEL_FILE + ".part");
             Files.deleteIfExists(temp);
-            Files.deleteIfExists(model);
-            long baseline = directorySize(dataDir);
+            // Keep the previous model until the replacement has downloaded and
+            // passed its SHA-256 check. Account for the file being replaced when
+            // enforcing the storage budget, without deleting the working copy.
+            long existingModelBytes = Files.isRegularFile(model) ? Files.size(model) : 0L;
+            long baseline = Math.max(0L, directorySize(dataDir) - existingModelBytes);
             status = "Загрузка Qwen: 0%";
             try {
                 download(MODEL_URL, temp, MODEL_MAX_BYTES, baseline, dataDir,
