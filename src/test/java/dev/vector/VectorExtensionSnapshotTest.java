@@ -256,6 +256,27 @@ class VectorExtensionSnapshotTest {
                 false, false, false, false, false, false, false, 42));
     }
 
+
+    @Test
+    void structureCategoryTriggerMatchesOnlyRecognizedLoadedStructureData() {
+        var village = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 4, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0);
+        var ancientCity = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 4, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 16);
+        var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1);
+
+        assertTrue(village.matchesTrigger("structure_category", 0));
+        assertFalse(village.matchesTrigger("structure_category", 1));
+        assertTrue(ancientCity.matchesTrigger("structure_category", 16));
+        assertFalse(unavailable.matchesTrigger("structure_category", 0));
+        assertFalse(village.matchesTrigger("structure_category", 17));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 4, 0, true, false,
+                false, false, false, false, false, false, false, 0, 0, 0, 17));
+    }
+
     @Test
     void snapshotIsAnImmutableScalarRecordWithoutGameObjectAccessors() {
         var snapshot = new VectorExtensionSnapshot(12, 18.0f, 75);
@@ -265,6 +286,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(22, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(23, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
