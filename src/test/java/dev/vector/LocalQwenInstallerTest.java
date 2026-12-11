@@ -26,7 +26,7 @@ class LocalQwenInstallerTest {
 
         assertTrue(LocalQwenInstaller.hasSha256(model, expected));
         Files.writeString(model, "tampered");
-        assertFalse(LocalQwenInstaller.isVerifiedModel(model));
+        assertFalse(LocalQwenInstaller.hasSha256(model, expected));
         assertFalse(LocalQwenInstaller.hasSha256(tempDir.resolve("missing.gguf"), expected));
     }
 
