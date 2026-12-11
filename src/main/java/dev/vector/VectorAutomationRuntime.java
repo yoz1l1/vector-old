@@ -71,8 +71,9 @@ public final class VectorAutomationRuntime {
                 }
             }
 
-            if (rule.requiresPlayerStatusPermission
-                    && !VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read")) continue;
+            boolean readPermissionsGranted = rule.requiredReadPermissions.stream()
+                    .allMatch(permission -> VectorPermissionStore.isExtensionPermissionEnabled(id, permission));
+            if (!readPermissionsGranted) continue;
             if (!rule.matches(snapshot)) continue;
 
             long now = System.currentTimeMillis();
