@@ -92,6 +92,15 @@ public final class VectorExtensionSdk {
                     "player_status_read", "Разрешает читать состояние игрока.")),
             Map.entry("player_climbing", new TriggerDescriptor("player_climbing",
                     "Срабатывает, пока игрок карабкается по лестнице или лозе.", 1, 1, "значение 1 (включено)",
+                    "player_status_read", "Разрешает читать состояние игрока.")),
+            Map.entry("player_fall_flying", new TriggerDescriptor("player_fall_flying",
+                    "Срабатывает, пока игрок планирует на элитрах.", 1, 1, "значение 1 (включено)",
+                    "player_status_read", "Разрешает читать состояние игрока.")),
+            Map.entry("player_in_lava", new TriggerDescriptor("player_in_lava",
+                    "Срабатывает, пока игрок находится в лаве.", 1, 1, "значение 1 (включено)",
+                    "player_status_read", "Разрешает читать состояние игрока.")),
+            Map.entry("player_wet", new TriggerDescriptor("player_wet",
+                    "Срабатывает, пока игрок мокрый (в воде или под дождём).", 1, 1, "значение 1 (включено)",
                     "player_status_read", "Разрешает читать состояние игрока."))
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
@@ -169,6 +178,9 @@ public final class VectorExtensionSdk {
                 + "player_swimming: порог 1 (включено), пока игрок плывёт; требуется player_status_read.\n"
                 + "player_in_water: порог 1 (включено), пока игрок находится в воде; требуется player_status_read.\n"
                 + "player_climbing: порог 1 (включено), пока игрок карабкается; требуется player_status_read.\n"
+                + "player_fall_flying: порог 1 (включено), пока игрок планирует на элитрах; требуется player_status_read.\n"
+                + "player_in_lava: порог 1 (включено), пока игрок находится в лаве; требуется player_status_read.\n"
+                + "player_wet: порог 1 (включено), пока игрок мокрый (вода или дождь); требуется player_status_read.\n"
 
 
                 + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
@@ -180,7 +192,7 @@ public final class VectorExtensionSdk {
                 + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
-                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300), worldTime (0..23999 или -1, если мир недоступен), raining (boolean), thundering (boolean), selectedHotbarSlot (0..8), selectedHotbarItemCount (0..99), onGround (boolean), sprinting (boolean), sneaking (boolean), swimming (boolean), touchingWater (boolean), climbing (boolean). "
+                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300), worldTime (0..23999 или -1, если мир недоступен), raining (boolean), thundering (boolean), selectedHotbarSlot (0..8), selectedHotbarItemCount (0..99), onGround (boolean), sprinting (boolean), sneaking (boolean), swimming (boolean), touchingWater (boolean), climbing (boolean), fallFlying (boolean), inLava (boolean), wet (boolean). "
                 + "player_snapshot не содержит Minecraft-объектов, инвентаря, NBT, координат, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
