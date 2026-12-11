@@ -14,15 +14,15 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
                 VectorExtensionSdk.getBlockedCapabilityIds());
-        assertEquals(java.util.Set.of("player_status_read"),
+        assertEquals(java.util.Set.of("player_status_read", "world_info_read"),
                 VectorExtensionSdk.getTriggerPermissions().keySet());
-        assertTrue(VectorExtensionSdk.getTriggerIds().stream()
-                .allMatch(id -> "player_status_read".equals(VectorExtensionSdk.getRequiredPermission(id))));
+        assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("hunger_below"));
+        assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_time_below"));
     }
 
     @Test
@@ -57,6 +57,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("experience_level_below"));
         assertTrue(contract.contains("air_below"));
         assertTrue(contract.contains("airSupply"));
+        assertTrue(contract.contains("world_time_below"));
+        assertTrue(contract.contains("worldTime"));
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("chat_send"));
         assertTrue(contract.contains("player_movement"));
