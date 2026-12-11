@@ -81,8 +81,8 @@ public final class VectorConfig {
     public static void load(Path configDir) {
         file = configDir.resolve("vector").resolve("config.json");
         secretsFile = file.getParent().resolve("secrets.json");
-        loadSecrets();
         if (!Files.exists(file)) {
+            loadSecrets();
             save();
             return;
         }
@@ -138,6 +138,8 @@ public final class VectorConfig {
             historyMaxBytes = clamp(getLong(json, "historyMaxBytes", 400L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
             memoryMaxBytes = clamp(getLong(json, "memoryMaxBytes", 300L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
             saveVoiceAudio = getBoolean(json, "saveVoiceAudio", false);
+            // The dedicated secrets file takes precedence over legacy config keys.
+            loadSecrets();
             // Migrate legacy API keys out of config.json on the first successful load.
             save();
         } catch (Exception exception) {
