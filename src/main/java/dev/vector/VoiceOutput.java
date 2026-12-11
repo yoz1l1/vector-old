@@ -413,35 +413,7 @@ public final class VoiceOutput {
                     // asset digest in its release metadata. Do not compare against an
                     // unverified hard-coded hash: that would reject the legitimate archive.
                     // HTTPS protects transport; model files still have pinned SHA-256 checks.
-                    Path runtime = baseDir().resolve("runtime");
-                    Path staging = baseDir().resolve("runtime.staging");
-                    Path backup = baseDir().resolve("runtime.previous");
-                    deleteDirectory(staging);
-                    deleteDirectory(backup);
-                    try {
-                        extractZip(archive, staging);
-                        Path stagedExecutable;
-                        try (var files = Files.walk(staging, 6)) {
-                            stagedExecutable = files.filter(Files::isRegularFile)
-                                    .filter(p -> "piper.exe".equalsIgnoreCase(p.getFileName().toString()))
-                                    .findFirst().orElseThrow(() ->
-                                            new IllegalStateException("В архиве Piper не найден piper.exe."));
-                        }
-                        if (Files.size(stagedExecutable) < 100_000L) {
-                            throw new IllegalStateException("Исполняемый файл Piper выглядит повреждённым.");
-                        }
-                        if (Files.exists(runtime)) moveDirectory(runtime, backup);
-                        try {
-                            moveDirectory(staging, runtime);
-                        } catch (Exception activationFailure) {
-                            if (Files.exists(backup)) moveDirectory(backup, runtime);
-                            throw activationFailure;
-                        }
-                        deleteDirectory(backup);
-                    } catch (Exception installFailure) {
-                        deleteDirectory(staging);
-                        throw installFailure;
-                    }
+                    installRuntimeArchive(archive, baseDir().resolve("runtime"));
                 } finally {
                     Files.deleteIfExists(archive);
                 }
@@ -544,7 +516,56 @@ public final class VoiceOutput {
         }
     }
 
-    private static void extractZip(Path archive, Path destination) throws Exception {
+    static void installRuntimeArchive(Path archive, Path runtime) throws Exception {
+        Path staging = runtime.resolveSibling(runtime.getFileName() + ".staging");
+        Path backup = runtime.resolveSibling(runtime.getFileName() + ".previous");
+
+        // Recover an interrupted previous transaction before starting another one.
+        if (!Files.exists(runtime) && Files.exists(backup)) moveDirectory(backup, runtime);
+        deleteDirectory(staging);
+
+        try {
+            extractZip(archive, staging);
+            Path stagedExecutable;
+            try (var files = Files.walk(staging, 6)) {
+                stagedExecutable = files.filter(Files::isRegularFile)
+                        .filter(p -> "piper.exe".equalsIgnoreCase(p.getFileName().toString()))
+                        .findFirst().orElseThrow(() ->
+                                new IllegalStateException("В архиве Piper не найден piper.exe."));
+            }
+            if (Files.size(stagedExecutable) < 100_000L) {
+                throw new IllegalStateException("Исполняемый файл Piper выглядит повреждённым.");
+            }
+
+            // A stale backup is safe to remove only while the live runtime exists.
+            if (Files.exists(runtime)) {
+                deleteDirectory(backup);
+                moveDirectory(runtime, backup);
+            }
+            try {
+                moveDirectory(staging, runtime);
+            } catch (Exception activationFailure) {
+                if (Files.exists(backup)) {
+                    try {
+                        moveDirectory(backup, runtime);
+                    } catch (Exception restoreFailure) {
+                        activationFailure.addSuppressed(restoreFailure);
+                    }
+                }
+                throw activationFailure;
+            }
+
+            // Cleanup failure must not turn a successful activation into a reported
+            // installation failure. The backup can be removed on the next install.
+            try { deleteDirectory(backup); } catch (Exception ignored) {}
+        } catch (Exception installFailure) {
+            try { deleteDirectory(staging); }
+            catch (Exception cleanupFailure) { installFailure.addSuppressed(cleanupFailure); }
+            throw installFailure;
+        }
+    }
+
+    static void extractZip(Path archive, Path destination) throws Exception {
         Files.createDirectories(destination);
         Path root = destination.toAbsolutePath().normalize();
         try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive))) {
