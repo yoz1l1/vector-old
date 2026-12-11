@@ -35,6 +35,13 @@ class VectorConfigTest {
         assertEquals("", VectorConfig.aiApiKey);
         assertFalse(Files.exists(configDir.resolve("secrets.json.part")));
         assertFalse(Files.exists(configDir.resolve("config.json.part")));
+        if (Files.getFileAttributeView(configDir.resolve("secrets.json"),
+                java.nio.file.attribute.PosixFileAttributeView.class) != null) {
+            assertEquals(java.util.EnumSet.of(
+                            java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE),
+                    Files.getPosixFilePermissions(configDir.resolve("secrets.json")));
+        }
     }
 
     @Test
