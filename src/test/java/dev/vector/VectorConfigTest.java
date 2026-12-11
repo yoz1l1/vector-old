@@ -33,6 +33,8 @@ class VectorConfigTest {
         assertEquals("legacy-groq", VectorConfig.groqApiKey);
         assertEquals("legacy-gemini", VectorConfig.geminiApiKey);
         assertEquals("", VectorConfig.aiApiKey);
+        assertFalse(Files.exists(configDir.resolve("secrets.json.part")));
+        assertFalse(Files.exists(configDir.resolve("config.json.part")));
     }
 
     @Test
