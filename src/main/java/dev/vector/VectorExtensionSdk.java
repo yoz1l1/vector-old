@@ -17,7 +17,8 @@ public final class VectorExtensionSdk {
     public static final int MAX_CHAT_MESSAGE_LENGTH = 256;
 
     public record TriggerDescriptor(String id, String description, int minimumThreshold,
-                                    int maximumThreshold, String thresholdUnit) {}
+                                    int maximumThreshold, String thresholdUnit,
+                                    String requiredPermission, String permissionDescription) {}
     public record ActionDescriptor(String id, String description, int maximumTextLength,
                                    String requiredPermission) {}
 
@@ -44,13 +45,17 @@ public final class VectorExtensionSdk {
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.of(
             "hunger_below", new TriggerDescriptor("hunger_below",
-                    "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды"),
+                    "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды",
+                    "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки."),
             "health_below", new TriggerDescriptor("health_below",
-                    "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья"),
+                    "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья",
+                    "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки."),
             "durability_below", new TriggerDescriptor("durability_below",
-                    "Срабатывает, когда прочность любого удерживаемого или надетого предмета ниже процента.", 1, 99, "процентов прочности"),
+                    "Срабатывает, когда прочность любого удерживаемого или надетого предмета ниже процента.", 1, 99, "процентов прочности",
+                    "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки."),
             "experience_level_below", new TriggerDescriptor("experience_level_below",
-                    "Срабатывает, когда уровень опыта игрока ниже порога.", 1, 21863, "уровней опыта")
+                    "Срабатывает, когда уровень опыта игрока ниже порога.", 1, 21863, "уровней опыта",
+                    "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
             "notify", new ActionDescriptor("notify",
@@ -83,6 +88,7 @@ public final class VectorExtensionSdk {
         // Operation permissions are derived from the operation registry, so a new
         // safe adapter automatically becomes a visible, default-off permission.
         Map<String, String> catalog = new java.util.LinkedHashMap<>(BASE_PERMISSION_CATALOG);
+        catalog.putAll(getTriggerPermissions());
         catalog.putAll(VectorOperationRegistry.getRequiredPermissions());
         return Map.copyOf(catalog);
     }
@@ -93,6 +99,20 @@ public final class VectorExtensionSdk {
 
     public static ActionDescriptor getAction(String id) {
         return ACTIONS.get(id);
+    }
+
+    /** Permission required to evaluate a trigger against live player data. */
+    public static String getRequiredPermission(String triggerId) {
+        TriggerDescriptor descriptor = TRIGGERS.get(triggerId);
+        return descriptor == null ? null : descriptor.requiredPermission();
+    }
+
+    public static Map<String, String> getTriggerPermissions() {
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        for (TriggerDescriptor descriptor : TRIGGERS.values()) {
+            result.put(descriptor.requiredPermission(), descriptor.permissionDescription());
+        }
+        return Map.copyOf(result);
     }
 
     /** Contract text embedded into isolated model requests; generated output is still validated separately. */
