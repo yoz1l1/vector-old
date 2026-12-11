@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -19,19 +19,25 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false);
     }
 
     /** Compatibility constructor for callers using the four-field snapshot. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, 300, NO_WORLD_TIME_DATA);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, 300, NO_WORLD_TIME_DATA, false, false);
     }
 
     /** Compatibility constructor for callers using the five-field player snapshot. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, NO_WORLD_TIME_DATA);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, NO_WORLD_TIME_DATA, false, false);
+    }
+
+    /** Compatibility constructor for snapshots that include world time only. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime, false, false);
     }
 
     public VectorExtensionSnapshot {
@@ -67,7 +73,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 : (int) Math.floorMod(client.world.getTimeOfDay(), 24000L);
         return new VectorExtensionSnapshot(client.player.getHungerManager().getFoodLevel(),
                 client.player.getHealth(), lowestDurability, client.player.experienceLevel,
-                client.player.getAir(), worldTime);
+                client.player.getAir(), worldTime,
+                client.world != null && client.world.isRaining(),
+                client.world != null && client.world.isThundering());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -84,6 +92,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "air_below" -> threshold >= 1 && threshold <= 299 && airSupply < threshold;
             case "world_time_below" -> threshold >= 1 && threshold <= 23999
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
+            case "weather_raining" -> threshold == 1 && raining;
+            case "weather_thundering" -> threshold == 1 && thundering;
             default -> false;
         };
     }
