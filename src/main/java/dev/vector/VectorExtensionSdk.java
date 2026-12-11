@@ -101,6 +101,7 @@ public final class VectorExtensionSdk {
                 + "hunger_below: порог 1..19 единиц еды;\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
+                + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
                 + " символов, требует отдельного разрешения hud_notify.\n"
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
