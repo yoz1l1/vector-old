@@ -8,10 +8,20 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 
 public final class VectorConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Path file;
+    private static Path secretsFile;
 
     public static boolean voiceEnabled = true;
     public static boolean showHud = true;
@@ -70,6 +80,7 @@ public final class VectorConfig {
 
     public static void load(Path configDir) {
         file = configDir.resolve("vector").resolve("config.json");
+        secretsFile = file.getParent().resolve("secrets.json");
         if (!Files.exists(file)) {
             save();
             return;
@@ -126,6 +137,9 @@ public final class VectorConfig {
             historyMaxBytes = clamp(getLong(json, "historyMaxBytes", 400L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
             memoryMaxBytes = clamp(getLong(json, "memoryMaxBytes", 300L * 1024L * 1024L), 16L * 1024L * 1024L, localStorageLimitBytes);
             saveVoiceAudio = getBoolean(json, "saveVoiceAudio", false);
+            loadSecrets();
+            // Migrate legacy API keys out of config.json on the first successful load.
+            save();
         } catch (Exception exception) {
             System.err.println("[VECTOR] Не удалось прочитать config.json: " + exception.getMessage());
         }
@@ -158,9 +172,9 @@ public final class VectorConfig {
         json.addProperty("voiceStartSound", voiceStartSound);
         json.addProperty("aiEnabled", aiEnabled);
         json.addProperty("aiProvider", aiProvider);
-        json.addProperty("aiApiKey", aiApiKey);
-        json.addProperty("groqApiKey", groqApiKey);
-        json.addProperty("geminiApiKey", geminiApiKey);
+        JsonObject secrets = new JsonObject();
+        secrets.addProperty("groqApiKey", groqApiKey);
+        secrets.addProperty("geminiApiKey", geminiApiKey);
         json.addProperty("groqModel", groqModel);
         json.addProperty("geminiModel", geminiModel);
         json.addProperty("aiAutoFallback", aiAutoFallback);
@@ -182,9 +196,67 @@ public final class VectorConfig {
         json.addProperty("saveVoiceAudio", saveVoiceAudio);
         try {
             Files.createDirectories(file.getParent());
+            writePrivateFile(secretsFile, GSON.toJson(secrets));
             Files.writeString(file, GSON.toJson(json), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить config.json: " + exception.getMessage());
+        }
+    }
+
+    private static void loadSecrets() {
+        if (secretsFile == null || !Files.isRegularFile(secretsFile)) return;
+        try {
+            JsonObject secrets = GSON.fromJson(
+                    Files.readString(secretsFile, StandardCharsets.UTF_8), JsonObject.class);
+            if (secrets == null) return;
+            groqApiKey = getString(secrets, "groqApiKey", groqApiKey);
+            geminiApiKey = getString(secrets, "geminiApiKey", geminiApiKey);
+        } catch (Exception exception) {
+            System.err.println("[VECTOR] Не удалось прочитать защищённый файл ключей: "
+                    + exception.getMessage());
+        }
+    }
+
+    /**
+     * Keeps provider keys out of the general settings file and restricts the
+     * secrets file to the current OS account where the filesystem supports it.
+     * This is access-control hardening, not encryption against the same account.
+     */
+    private static void writePrivateFile(Path target, String content) throws IOException {
+        if (target == null) throw new IOException("Путь к файлу ключей не задан");
+        Files.createDirectories(target.getParent());
+        Path temp = target.resolveSibling(target.getFileName() + ".part");
+        Files.writeString(temp, content, StandardCharsets.UTF_8);
+        boolean restricted = false;
+        AclFileAttributeView aclView = Files.getFileAttributeView(temp, AclFileAttributeView.class);
+        if (aclView != null) {
+            var owner = Files.getOwner(temp);
+            AclEntry ownerEntry = AclEntry.newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .build();
+            aclView.setAcl(java.util.List.of(ownerEntry));
+            restricted = true;
+        } else {
+            PosixFileAttributeView posixView =
+                    Files.getFileAttributeView(temp, PosixFileAttributeView.class);
+            if (posixView != null) {
+                Files.setPosixFilePermissions(temp, EnumSet.of(
+                        PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+                restricted = true;
+            }
+        }
+        if (!restricted) {
+            Files.deleteIfExists(temp);
+            throw new IOException("Файловая система не поддерживает ограничение доступа к ключам");
+        }
+        try {
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
