@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -19,7 +19,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false, -1);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300, NO_WORLD_TIME_DATA, false, false, -1, -1);
     }
 
     /** Compatibility constructor for callers using the four-field snapshot. */
@@ -45,7 +45,15 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                                    int experienceLevel, int airSupply, int worldTime,
                                    boolean raining, boolean thundering) {
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
-                worldTime, raining, thundering, -1);
+                worldTime, raining, thundering, -1, -1);
+    }
+
+    /** Compatibility constructor for snapshots that include selected slot but not its item count. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime,
+                                   boolean raining, boolean thundering, int selectedHotbarSlot) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
+                worldTime, raining, thundering, selectedHotbarSlot, -1);
     }
 
     public VectorExtensionSnapshot {
@@ -69,6 +77,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (selectedHotbarSlot != -1 && (selectedHotbarSlot < 0 || selectedHotbarSlot > 8)) {
             throw new IllegalArgumentException("selectedHotbarSlot must be -1 or 0..8");
         }
+        if (selectedHotbarItemCount != -1 && (selectedHotbarItemCount < 0 || selectedHotbarItemCount > 99)) {
+            throw new IllegalArgumentException("selectedHotbarItemCount must be -1 or 0..99");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -87,7 +98,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.getAir(), worldTime,
                 client.world != null && client.world.isRaining(),
                 client.world != null && client.world.isThundering(),
-                client.player.getInventory().selectedSlot);
+                client.player.getInventory().selectedSlot, client.player.getInventory().getMainHandStack().getCount());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -108,6 +119,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "weather_thundering" -> threshold == 1 && thundering;
             case "selected_hotbar_slot" -> threshold >= 0 && threshold <= 8
                     && selectedHotbarSlot != -1 && selectedHotbarSlot == threshold;
+            case "selected_hotbar_item_count_below" -> threshold >= 1 && threshold <= 99
+                    && selectedHotbarItemCount != -1 && selectedHotbarItemCount < threshold;
             default -> false;
         };
     }
