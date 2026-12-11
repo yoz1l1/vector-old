@@ -339,6 +339,31 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void soundOperationAutomaticallyRequestsItsOwnDefaultOffPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Sound reminder",
+                  "trigger": {
+                    "type": "hunger_below",
+                    "threshold": 10,
+                    "cooldownSeconds": 60
+                  },
+                  "operations": [
+                    {"id": "hud.sound", "arguments": {"message": "reminder"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_sound"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_sound"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("hud.sound", rule.operations.get(0).id());
+        assertEquals("reminder", rule.operations.get(0).message());
+    }
+
+    @Test
     void rejectsVersionTwoModuleWhenItOmitsAnOperationPermission() {
         String proposal = """
                 {
