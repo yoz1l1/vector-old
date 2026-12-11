@@ -100,9 +100,11 @@ public final class VectorAutomationRuntime {
                 continue;
             }
 
-            long now = System.currentTimeMillis();
-            long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
-            if (now - previous < rule.cooldownSeconds * 1000L) continue;
+            // Use a monotonic clock: wall-clock corrections must not shorten or
+            // extend a module's cooldown unexpectedly.
+            long now = System.nanoTime();
+            Long previous = LAST_NOTIFICATION.get(id);
+            if (previous != null && !isCooldownElapsed(now, previous, rule.cooldownSeconds)) continue;
             boolean authorized = rule.operations.stream()
                     .allMatch(operation -> VectorOperationRegistry.isAuthorized(id, operation.id()));
             if (!authorized) continue;
@@ -114,6 +116,12 @@ public final class VectorAutomationRuntime {
             }
         }
     }
+    /** Returns whether the requested cooldown has elapsed between monotonic timestamps. */
+    static boolean isCooldownElapsed(long nowNanos, long previousNanos, int cooldownSeconds) {
+        if (cooldownSeconds < 0) return false;
+        return nowNanos - previousNanos >= cooldownSeconds * 1_000_000_000L;
+    }
+
     /** Removes one module's edge state, for example after its read permission is revoked. */
     static void clearOnEnterState(Map<String, Boolean> previousMatches, String id) {
         previousMatches.remove(id);
