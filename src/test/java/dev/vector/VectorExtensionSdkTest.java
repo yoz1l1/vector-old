@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
@@ -25,6 +25,8 @@ class VectorExtensionSdkTest {
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_time_below"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("weather_raining"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("weather_thundering"));
+        assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("weather_clear"));
+        assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_item_empty"));
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_slot"));
         assertEquals(0, VectorExtensionSdk.getTrigger("selected_hotbar_slot").minimumThreshold());
         assertEquals(8, VectorExtensionSdk.getTrigger("selected_hotbar_slot").maximumThreshold());
@@ -81,6 +83,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("world_time_below"));
         assertTrue(contract.contains("weather_raining"));
         assertTrue(contract.contains("weather_thundering"));
+        assertTrue(contract.contains("weather_clear"));
+        assertTrue(contract.contains("selected_hotbar_item_empty"));
         assertTrue(contract.contains("selected_hotbar_slot"));
         assertTrue(contract.contains("selected_hotbar_item_count_below"));
         assertTrue(contract.contains("player_on_ground"));
