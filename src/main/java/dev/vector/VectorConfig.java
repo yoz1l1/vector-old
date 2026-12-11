@@ -238,7 +238,17 @@ public final class VectorConfig {
             AclEntry ownerEntry = AclEntry.newBuilder()
                     .setType(AclEntryType.ALLOW)
                     .setPrincipal(owner)
-                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .setPermissions(EnumSet.of(
+                            AclEntryPermission.READ_DATA,
+                            AclEntryPermission.WRITE_DATA,
+                            AclEntryPermission.APPEND_DATA,
+                            AclEntryPermission.READ_ATTRIBUTES,
+                            AclEntryPermission.WRITE_ATTRIBUTES,
+                            AclEntryPermission.READ_ACL,
+                            AclEntryPermission.WRITE_ACL,
+                            AclEntryPermission.WRITE_OWNER,
+                            AclEntryPermission.DELETE,
+                            AclEntryPermission.SYNCHRONIZE))
                     .build();
             aclView.setAcl(java.util.List.of(ownerEntry));
             restricted = true;
