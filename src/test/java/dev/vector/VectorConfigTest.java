@@ -55,6 +55,19 @@ class VectorConfigTest {
     }
 
     @Test
+    void doesNotOverwriteMalformedGeneralConfigDuringLoad() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        String malformed = "{ this is not valid JSON";
+        Files.writeString(config, malformed, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals(malformed, Files.readString(config, StandardCharsets.UTF_8));
+    }
+
+    @Test
     void recoversLegacyKeysWhenDedicatedSecretsJsonIsMalformed() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
