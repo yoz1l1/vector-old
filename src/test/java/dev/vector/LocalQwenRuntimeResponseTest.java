@@ -6,6 +6,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,6 +49,24 @@ class LocalQwenRuntimeResponseTest {
         try (BufferedReader reader = new BufferedReader(new StringReader("x".repeat(33)))) {
             assertThrows(IOException.class, () -> LocalQwenRuntime.readBoundedLine(reader, 32));
         }
+    }
+
+    @Test
+    void resolvesOnlyGgufBasenamesInsideModelDirectory() throws Exception {
+        Path root = Path.of("build", "test-models").toAbsolutePath().normalize();
+
+        assertEquals(root.resolve("model.gguf"),
+                LocalQwenRuntime.resolveModelPath(root, "model.gguf"));
+        assertEquals(root.resolve("model.gguf"),
+                LocalQwenRuntime.resolveModelPath(root, "../outside/model.gguf"));
+    }
+
+    @Test
+    void rejectsMissingOrNonGgufModelNames() {
+        Path root = Path.of("build", "test-models").toAbsolutePath().normalize();
+
+        assertThrows(IOException.class, () -> LocalQwenRuntime.resolveModelPath(root, ""));
+        assertThrows(IOException.class, () -> LocalQwenRuntime.resolveModelPath(root, "model.bin"));
     }
 
     @Test
