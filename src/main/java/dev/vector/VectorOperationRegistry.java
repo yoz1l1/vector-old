@@ -91,7 +91,7 @@ public final class VectorOperationRegistry {
                         case "success" -> client.player.playSound(
                                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.6F, 1.0F);
                         case "alert" -> client.player.playSound(
-                                SoundEvents.BLOCK_NOTE_BLOCK_BELL, 0.6F, 1.0F);
+                                SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 0.6F, 1.0F);
                         case "reminder" -> client.player.playSound(
                                 SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45F, 1.0F);
                         default -> { return false; }
