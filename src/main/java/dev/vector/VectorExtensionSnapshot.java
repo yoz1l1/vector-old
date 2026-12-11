@@ -1,9 +1,18 @@
 package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.registry.Registries;
+import net.minecraft.structure.StructurePiece;
+import net.minecraft.structure.StructureStart;
+import net.minecraft.util.Identifier;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.gen.structure.Structure;
 import net.minecraft.world.World;
+
+import java.util.Map;
 
 /**
  * Immutable, read-only snapshot of approved scalar player values exposed by SDK v1.
@@ -11,7 +20,7 @@ import net.minecraft.world.World;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -22,6 +31,26 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
     public static final int NO_DIMENSION_DATA = -1;
     /** -1 means no recognized biome category was available. */
     public static final int NO_BIOME_DATA = -1;
+    /** -1 means structure data is unavailable in the currently loaded client chunks. */
+    public static final int NO_STRUCTURE_DATA = -1;
+
+    private static final Map<String, Integer> STRUCTURE_CATEGORIES = Map.ofEntries(
+            Map.entry("village_plains", 0), Map.entry("village_desert", 0),
+            Map.entry("village_savanna", 0), Map.entry("village_snowy", 0),
+            Map.entry("village_taiga", 0),
+            Map.entry("mineshaft", 1), Map.entry("mineshaft_mesa", 1),
+            Map.entry("pillager_outpost", 2), Map.entry("desert_pyramid", 3),
+            Map.entry("igloo", 4), Map.entry("jungle_pyramid", 5),
+            Map.entry("swamp_hut", 6), Map.entry("stronghold", 7),
+            Map.entry("monument", 8), Map.entry("ocean_ruin_cold", 9),
+            Map.entry("ocean_ruin_warm", 9), Map.entry("shipwreck", 10),
+            Map.entry("ruined_portal", 11), Map.entry("ruined_portal_desert", 11),
+            Map.entry("ruined_portal_jungle", 11), Map.entry("ruined_portal_mountain", 11),
+            Map.entry("ruined_portal_ocean", 11), Map.entry("ruined_portal_swamp", 11),
+            Map.entry("ruined_portal_nether", 11), Map.entry("fortress", 12),
+            Map.entry("bastion_remnant", 13), Map.entry("end_city", 14),
+            Map.entry("woodland_mansion", 15), Map.entry("ancient_city", 16)
+    );
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
@@ -111,7 +140,20 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
                 sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
-                inventoryOccupiedSlots, dimension, NO_BIOME_DATA);
+                inventoryOccupiedSlots, dimension, NO_BIOME_DATA, NO_STRUCTURE_DATA);
+    }
+
+    /** Compatibility constructor preserving the previous canonical 22-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava,
+                                   boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, dimension, biomeCategory, NO_STRUCTURE_DATA);
     }
 
     /** Compatibility constructor preserving the previous 20-field snapshot signature. */
@@ -175,6 +217,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (biomeCategory != NO_BIOME_DATA && (biomeCategory < 0 || biomeCategory > 12)) {
             throw new IllegalArgumentException("biomeCategory must be -1 or 0..12");
         }
+        if (structureCategory != NO_STRUCTURE_DATA && (structureCategory < 0 || structureCategory > 16)) {
+            throw new IllegalArgumentException("structureCategory must be -1 or 0..16");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -196,6 +241,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         int biomeCategory = client.world == null ? NO_BIOME_DATA
                 : classifyBiomeId(client.world.getBiome(client.player.getBlockPos()).getKey()
                         .map(key -> key.getValue().toString()).orElse(null));
+        int structureCategory = client.world == null ? NO_STRUCTURE_DATA
+                : detectStructureCategory(client, client.player.getBlockPos());
         int occupiedInventorySlots = 0;
         for (int slot = 0; slot < Math.min(inventory.size(), 41); slot++) {
             ItemStack stack = inventory.getStack(slot);
@@ -208,7 +255,45 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
-                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory);
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory, structureCategory);
+    }
+
+
+    /**
+     * Reads structure metadata only from already-loaded client chunks. The lookup never
+     * requests a chunk, searches a radius, or causes terrain/structure generation.
+     */
+    static int detectStructureCategory(MinecraftClient client, BlockPos pos) {
+        if (client == null || client.world == null || pos == null) return NO_STRUCTURE_DATA;
+        WorldChunk currentChunk = client.world.getChunkManager().getWorldChunk(
+                pos.getX() >> 4, pos.getZ() >> 4, false);
+        if (currentChunk == null) return NO_STRUCTURE_DATA;
+
+        for (var entry : STRUCTURE_CATEGORIES.entrySet()) {
+            Structure structure = Registries.STRUCTURE.get(new Identifier("minecraft", entry.getKey()));
+            if (structure == null) continue;
+            if (containsStructurePiece(currentChunk.getStructureStart(structure), pos)) {
+                return entry.getValue();
+            }
+            for (long reference : currentChunk.getStructureReferences(structure)) {
+                int startX = ChunkPos.getPackedX(reference);
+                int startZ = ChunkPos.getPackedZ(reference);
+                WorldChunk startChunk = client.world.getChunkManager().getWorldChunk(startX, startZ, false);
+                if (startChunk == null) continue;
+                if (containsStructurePiece(startChunk.getStructureStart(structure), pos)) {
+                    return entry.getValue();
+                }
+            }
+        }
+        return NO_STRUCTURE_DATA;
+    }
+
+    private static boolean containsStructurePiece(StructureStart start, BlockPos pos) {
+        if (start == null || !start.hasChildren()) return false;
+        for (StructurePiece piece : start.getChildren()) {
+            if (piece.getBoundingBox().contains(pos)) return true;
+        }
+        return false;
     }
 
     static int classifyBiomeId(String id) {
@@ -253,6 +338,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
             case "world_dimension" -> threshold >= 0 && threshold <= 2 && dimension == threshold;
             case "biome_category" -> threshold >= 0 && threshold <= 12 && biomeCategory == threshold;
+            case "structure_category" -> threshold >= 0 && threshold <= 16 && structureCategory == threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
