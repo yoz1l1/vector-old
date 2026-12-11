@@ -1,5 +1,7 @@
 package dev.vector;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
@@ -112,29 +114,19 @@ public final class VoiceInput implements AutoCloseable {
         transcript.append(part.trim());
     }
 
-    private static String extractText(String json) {
-        // Vosk returns a small JSON object: {"text" : "..."}.
-        int key = json.indexOf("\"text\"");
-        if (key < 0) return "";
-        int colon = json.indexOf(':', key);
-        int firstQuote = json.indexOf('"', colon + 1);
-        if (firstQuote < 0) return "";
-        StringBuilder value = new StringBuilder();
-        boolean escaped = false;
-        for (int i = firstQuote + 1; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (escaped) {
-                value.append(c == 'n' ? ' ' : c);
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                break;
-            } else {
-                value.append(c);
+    static String extractText(String json) {
+        if (json == null || json.isBlank()) return "";
+        try {
+            JsonElement root = JsonParser.parseString(json);
+            if (!root.isJsonObject()) return "";
+            JsonElement text = root.getAsJsonObject().get("text");
+            if (text == null || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()) {
+                return "";
             }
+            return repairCyrillicMojibake(text.getAsString().trim());
+        } catch (RuntimeException malformedJson) {
+            return "";
         }
-        return repairCyrillicMojibake(value.toString().trim());
     }
 
     /**
