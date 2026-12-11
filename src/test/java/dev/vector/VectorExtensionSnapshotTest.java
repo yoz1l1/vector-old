@@ -80,6 +80,38 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void biomeCategoryTriggerMatchesOnlyRecognizedCategories() {
+        var desert = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0);
+        assertTrue(desert.matchesTrigger("biome_category", 0));
+        assertFalse(desert.matchesTrigger("biome_category", 1));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1).matchesTrigger("biome_category", 0));
+        assertFalse(desert.matchesTrigger("biome_category", 13));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(20, 20.0f, -1,
+                0, 300, 6000, false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 13));
+
+        assertEquals(0, VectorExtensionSnapshot.classifyBiomeId("minecraft:desert"));
+        assertEquals(1, VectorExtensionSnapshot.classifyBiomeId("minecraft:bamboo_jungle"));
+        assertEquals(2, VectorExtensionSnapshot.classifyBiomeId("minecraft:deep_ocean"));
+        assertEquals(3, VectorExtensionSnapshot.classifyBiomeId("minecraft:snowy_plains"));
+        assertEquals(4, VectorExtensionSnapshot.classifyBiomeId("minecraft:dark_forest"));
+        assertEquals(5, VectorExtensionSnapshot.classifyBiomeId("minecraft:sunflower_plains"));
+        assertEquals(6, VectorExtensionSnapshot.classifyBiomeId("minecraft:savanna"));
+        assertEquals(7, VectorExtensionSnapshot.classifyBiomeId("minecraft:mangrove_swamp"));
+        assertEquals(8, VectorExtensionSnapshot.classifyBiomeId("minecraft:eroded_badlands"));
+        assertEquals(9, VectorExtensionSnapshot.classifyBiomeId("minecraft:old_growth_pine_taiga"));
+        assertEquals(10, VectorExtensionSnapshot.classifyBiomeId("minecraft:mushroom_fields"));
+        assertEquals(11, VectorExtensionSnapshot.classifyBiomeId("minecraft:crimson_forest"));
+        assertEquals(12, VectorExtensionSnapshot.classifyBiomeId("minecraft:end_highlands"));
+        assertEquals(VectorExtensionSnapshot.NO_BIOME_DATA,
+                VectorExtensionSnapshot.classifyBiomeId("example:desert"));
+        assertEquals(VectorExtensionSnapshot.NO_BIOME_DATA,
+                VectorExtensionSnapshot.classifyBiomeId(null));
+    }
+
+    @Test
     void weatherTriggersReflectRainAndThunderFlags() {
         var raining = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, false);
         assertTrue(raining.matchesTrigger("weather_raining", 1));
@@ -233,6 +265,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(21, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(22, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
