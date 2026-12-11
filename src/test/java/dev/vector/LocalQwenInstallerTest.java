@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,6 +15,20 @@ class LocalQwenInstallerTest {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void modelVerificationRequiresMatchingSha256() throws Exception {
+        Path model = tempDir.resolve("model.gguf");
+        byte[] content = "valid test model".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(model, content);
+        String expected = java.util.HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(content));
+
+        assertTrue(LocalQwenInstaller.isVerifiedModel(model));
+        Files.writeString(model, "tampered");
+        assertFalse(LocalQwenInstaller.isVerifiedModel(model));
+        assertFalse(LocalQwenInstaller.isVerifiedModel(tempDir.resolve("missing.gguf")));
+    }
 
     @Test
     void runtimeIsNotVerifiedWithoutMarkerOrExecutable() throws Exception {
