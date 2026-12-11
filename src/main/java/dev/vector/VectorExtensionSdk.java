@@ -150,7 +150,7 @@ public final class VectorExtensionSdk {
                 + "Модуль schema v3 может содержать массив triggers (1..8 условий); любое выполненное условие запускает операции. "
                 + "hunger_below threshold=9 означает 4 или меньше иконок еды (foodLevel 0..8); "
                 + "health_below threshold=7 означает 3 или меньше сердец (health 0..6 HP). "
-                + "Для этих условий модуль автоматически получает player_status_read, выключенный по умолчанию. "
+                + "Для каждого условия модуль автоматически получает соответствующее разрешение чтения (например, player_status_read или world_info_read), выключенное по умолчанию. "
                 + "Модуль может содержать массив operations (1..8 элементов); каждый элемент имеет вид "
                 + "{id: \"hud.notify\", arguments: {message: \"текст\"}}. "
                 + "Поддерживаются hud.notify (hud_notify), chat.send (chat_send, без slash-команд), "
