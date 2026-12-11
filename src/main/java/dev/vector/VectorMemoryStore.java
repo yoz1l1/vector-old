@@ -27,6 +27,9 @@ public final class VectorMemoryStore {
     private static Path root;
     private static Path historyFile;
     private static Path memoriesFile;
+    private static final int MAX_TEXT_CHARS = 16_384;
+    private static final int MAX_CATEGORY_CHARS = 128;
+    private static final int MAX_RECORD_BYTES = 64 * 1024;
 
     private VectorMemoryStore() {}
 
@@ -48,10 +51,9 @@ public final class VectorMemoryStore {
         if (!isInitialized() || userText == null || userText.isBlank()) return;
         JsonObject entry = new JsonObject();
         entry.addProperty("timestamp", System.currentTimeMillis());
-        entry.addProperty("user", userText.trim());
-        entry.addProperty("assistant", assistantText == null ? "" : assistantText.trim());
-        append(historyFile, entry);
-        pruneHistory();
+        entry.addProperty("user", limitText(userText, MAX_TEXT_CHARS));
+        entry.addProperty("assistant", limitText(assistantText, MAX_TEXT_CHARS));
+        if (append(historyFile, entry)) pruneHistory();
     }
 
     /**
@@ -67,19 +69,20 @@ public final class VectorMemoryStore {
 
         JsonObject entry = new JsonObject();
         entry.addProperty("timestamp", System.currentTimeMillis());
-        entry.addProperty("category", category == null || category.isBlank() ? "general" : category.trim());
-        entry.addProperty("content", normalized);
+        entry.addProperty("category", limitText(
+                category == null || category.isBlank() ? "general" : category.trim(), MAX_CATEGORY_CHARS));
+        entry.addProperty("content", limitText(normalized, MAX_TEXT_CHARS));
         entry.addProperty("importance", Math.max(1, Math.min(5, importance)));
         entry.addProperty("pinned", pinned);
 
         long current = fileSize(memoriesFile);
         long addition = (entry.toString() + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
-        if (current + addition > VectorConfig.memoryMaxBytes) {
+        long maximum = Math.max(1L, VectorConfig.memoryMaxBytes);
+        if (addition > MAX_RECORD_BYTES || current > maximum || addition > maximum - current) {
             System.err.println("[VECTOR] Долговременная память достигла лимита; запись не добавлена.");
             return false;
         }
-        append(memoriesFile, entry);
-        return true;
+        return append(memoriesFile, entry);
     }
 
     /** Returns the newest text turns, oldest first, reading only the file tail. */
@@ -128,7 +131,7 @@ public final class VectorMemoryStore {
     public static synchronized List<JsonObject> searchMemories(String query, int limit) {
         List<JsonObject> matches = new ArrayList<>();
         if (!isInitialized() || query == null || query.isBlank() || limit <= 0) return matches;
-        String[] terms = query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
+        String[] terms = limitText(query, 4096).toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
         // Keep only the best N results while scanning. This bounds temporary
         // memory usage even when the durable memory file grows large.
         int boundedLimit = Math.min(limit, 100);
@@ -194,17 +197,33 @@ public final class VectorMemoryStore {
         return false;
     }
 
-    private static void append(Path file, JsonObject value) {
+    private static boolean append(Path file, JsonObject value) {
+        String serialized = value.toString();
+        if (serialized.getBytes(StandardCharsets.UTF_8).length > MAX_RECORD_BYTES) {
+            System.err.println("[VECTOR] Запись локальной памяти превышает допустимый размер.");
+            return false;
+        }
         try {
             Files.createDirectories(file.getParent());
             try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-                writer.write(value.toString());
+                writer.write(serialized);
                 writer.newLine();
+                writer.flush();
             }
+            return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить локальные данные: " + exception.getMessage());
+            return false;
         }
+    }
+
+    private static String limitText(String value, int maxCodePoints) {
+        if (value == null || value.isEmpty()) return "";
+        String trimmed = value.trim();
+        int count = trimmed.codePointCount(0, trimmed.length());
+        if (count <= maxCodePoints) return trimmed;
+        return trimmed.substring(0, trimmed.offsetByCodePoints(0, maxCodePoints));
     }
 
     private static void pruneHistory() {
