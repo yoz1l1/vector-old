@@ -534,13 +534,23 @@ public final class AIService {
         if (authorization != null) connection.setRequestProperty("Authorization", authorization);
         byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(data.length);
-        try (OutputStream out = connection.getOutputStream()) { out.write(data); }
-        int status = connection.getResponseCode();
-        InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        if (stream != null) try (InputStream in = stream) { in.transferTo(bytes); }
-        String raw = bytes.toString(StandardCharsets.UTF_8);
-        connection.disconnect();
+        int status;
+        String raw;
+        try {
+            try (OutputStream out = connection.getOutputStream()) { out.write(data); }
+            status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            if (stream == null) {
+                raw = "";
+            } else {
+                try (InputStream in = stream) {
+                    raw = new String(readBounded(in, 2 * 1024 * 1024), StandardCharsets.UTF_8);
+                }
+            }
+        } finally {
+            connection.disconnect();
+        }
         if (status < 200 || status >= 300) {
             String message = raw.isBlank() ? "сервер не вернул описание ошибки" : raw.substring(0, Math.min(raw.length(), 900));
             try {
@@ -556,6 +566,23 @@ public final class AIService {
         if (raw.isBlank()) throw new IllegalStateException("API вернул пустой ответ (HTTP " + status + ").");
         try { return JsonParser.parseString(raw).getAsJsonObject(); }
         catch (Exception e) { throw new IllegalStateException("Не удалось разобрать ответ API (HTTP " + status + ")."); }
+    }
+
+    /** Reads provider responses with a hard memory bound to avoid unbounded allocations. */
+    static byte[] readBounded(InputStream input, int maximumBytes) throws java.io.IOException {
+        if (input == null || maximumBytes < 1) throw new IllegalArgumentException("Invalid bounded-read arguments.");
+        ByteArrayOutputStream output = new ByteArrayOutputStream(Math.min(maximumBytes, 8192));
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (count > maximumBytes - total) {
+                throw new java.io.IOException("Ответ AI API превышает допустимый размер 2 МиБ.");
+            }
+            output.write(buffer, 0, count);
+            total += count;
+        }
+        return output.toByteArray();
     }
 
     private static final class ApiException extends Exception {
