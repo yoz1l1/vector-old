@@ -930,5 +930,18 @@ class VectorAutomationModuleStoreTest {
         assertTrue(previous.get("zone_a"));
     }
 
+    @Test
+    void clearingAllOnEnterStateStartsFreshAfterWorldDiscontinuity() {
+        java.util.Map<String, Boolean> previous = new java.util.HashMap<>();
+        previous.put("zone_a", true);
+        previous.put("zone_b", true);
+
+        VectorAutomationRuntime.clearAllOnEnterState(previous);
+
+        assertTrue(previous.isEmpty());
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+    }
+
 
 }
