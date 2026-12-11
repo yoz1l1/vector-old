@@ -19,17 +19,19 @@ class VectorOperationRegistryTest {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension("ops_test", "Operations test", "1.0.0",
-                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar")));
+                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title")));
         assertTrue(VectorExtensionStore.approveExtension("ops_test"));
     }
 
     @Test
     void exposesClosedOperationCatalogAndPermissionMapping() {
-        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar"),
+        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title"),
                 VectorOperationRegistry.getCatalog().keySet());
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_actionbar").contains("actionbar"));
+        assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_title"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_title").contains("заголовки"));
         assertFalse(VectorOperationRegistry.getCatalog().containsKey("player_movement"));
     }
 
@@ -38,7 +40,7 @@ class VectorOperationRegistryTest {
         var calls = VectorOperationRegistry.parseOperations(JsonParser.parseString(
                 "[{\"id\":\"hud.notify\",\"arguments\":{\"message\":\"Ready\"}},"
                         + "{\"id\":\"hud.actionbar\",\"arguments\":{\"message\":\"Status\"}}]").getAsJsonArray());
-        assertEquals(2, calls.size());
+        assertEquals(3, calls.size());
         assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
                 JsonParser.parseString("[{\"id\":\"player_movement\",\"arguments\":{\"message\":\"go\"}}]")
                         .getAsJsonArray()));
