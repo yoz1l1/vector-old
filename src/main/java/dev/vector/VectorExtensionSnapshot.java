@@ -12,10 +12,12 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int airSupply) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
+    /** -1 means experience data was not supplied by a compatibility constructor. */
+    public static final int NO_EXPERIENCE_DATA = -1;
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
-        this(foodLevel, health, lowestEquippedDurabilityPercent, 0, 300);
+        this(foodLevel, health, lowestEquippedDurabilityPercent, NO_EXPERIENCE_DATA, 300);
     }
 
     /** Compatibility constructor for callers using the four-field snapshot. */
@@ -33,8 +35,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 && (lowestEquippedDurabilityPercent < 0 || lowestEquippedDurabilityPercent > 100)) {
             throw new IllegalArgumentException("durability percent must be -1 or 0..100");
         }
-        if (experienceLevel < 0 || experienceLevel > 21863) {
-            throw new IllegalArgumentException("experienceLevel must be 0..21863");
+        if (experienceLevel != NO_EXPERIENCE_DATA && (experienceLevel < 0 || experienceLevel > 21863)) {
+            throw new IllegalArgumentException("experienceLevel must be -1 or 0..21863");
         }
         if (airSupply < 0 || airSupply > 300) {
             throw new IllegalArgumentException("airSupply must be 0..300");
@@ -64,7 +66,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && lowestEquippedDurabilityPercent != NO_DURABILITY_DATA
                     && lowestEquippedDurabilityPercent < threshold;
             case "experience_level_below" -> threshold >= 1 && threshold <= 21863
-                    && experienceLevel < threshold;
+                    && experienceLevel != NO_EXPERIENCE_DATA && experienceLevel < threshold;
             case "air_below" -> threshold >= 1 && threshold <= 299 && airSupply < threshold;
             default -> false;
         };
