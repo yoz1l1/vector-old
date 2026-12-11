@@ -71,6 +71,21 @@ class VoiceOutputArchiveTest {
     }
 
     @Test
+    void rejectsArchivesWithTooManyEntries() throws Exception {
+        Path archive = tempDir.resolve("too-many-entries.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            for (int i = 0; i < 2049; i++) {
+                zip.putNextEntry(new ZipEntry("entry-" + i + ".txt"));
+                zip.write(1);
+                zip.closeEntry();
+            }
+        }
+
+        assertThrows(IllegalStateException.class,
+                () -> VoiceOutput.extractZip(archive, tempDir.resolve("many")));
+    }
+
+    @Test
     void acceptsStructurallyValidVoiceConfiguration() throws Exception {
         Path config = tempDir.resolve("voice.json");
         Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
