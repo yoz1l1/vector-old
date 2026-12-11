@@ -530,6 +530,29 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void horizontalCoordinateTriggerAutomaticallyRequestsPositionReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Coordinate reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "player_x_above", "threshold": 1200},
+                    {"type": "player_z_below", "threshold": -800}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Entered coordinate region"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_position_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("player_position_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
     void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
         String proposal = """
                 {
