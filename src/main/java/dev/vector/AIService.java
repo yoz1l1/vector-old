@@ -95,7 +95,8 @@ public final class AIService {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
-                String contextualPrompt = buildConversationContext(userText);
+                String contextualPrompt = localSelected || VectorConfig.shareConversationContext
+                        ? buildConversationContext(userText) : userText;
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt, onProgress, onSpeechProgress);
                     if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
