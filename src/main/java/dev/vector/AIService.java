@@ -489,7 +489,6 @@ public final class AIService {
 
     private static String askGemini(String prompt, String key) throws Exception {
         String model = safe(VectorConfig.geminiModel).isBlank() ? "gemini-2.5-flash" : VectorConfig.geminiModel;
-        String encodedKey = URLEncoder.encode(key, StandardCharsets.UTF_8);
         JsonObject body = new JsonObject();
         JsonObject instruction = new JsonObject();
         JsonArray systemParts = new JsonArray();
@@ -514,10 +513,8 @@ public final class AIService {
         generationConfig.addProperty("maxOutputTokens", 192);
         body.add("generationConfig", generationConfig);
         JsonObject response = postJson("https://generativelanguage.googleapis.com/v1beta/models/"
-                + model + ":generateContent?key=" + encodedKey, body, null);
-        return response.getAsJsonArray("candidates").get(0).getAsJsonObject()
-                .getAsJsonObject("content").getAsJsonArray("parts").get(0)
-                .getAsJsonObject().get("text").getAsString();
+                + model + ":generateContent", body, "x-goog-api-key " + key);
+        return extractGeminiContent(response);
     }
 
     static String extractGroqContent(JsonObject response) {
