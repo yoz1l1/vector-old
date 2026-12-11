@@ -55,6 +55,8 @@ public final class VectorConfig {
     public static String groqModel = "openai/gpt-oss-120b";
     public static String geminiModel = "gemini-2.5-flash";
     public static boolean aiAutoFallback = true;
+    /** Whether recent local dialogue and saved facts may be included in cloud-provider prompts. */
+    public static boolean shareConversationContext = false;
     public static String aiModel = "openai/gpt-oss-120b";
     public static String customPrompt = "";
     // Explicit, independently configurable game-action permissions.
@@ -122,6 +124,7 @@ public final class VectorConfig {
             groqModel = getString(json, "groqModel", "openai/gpt-oss-120b");
             geminiModel = getString(json, "geminiModel", "gemini-2.5-flash");
             aiAutoFallback = getBoolean(json, "aiAutoFallback", true);
+            shareConversationContext = getBoolean(json, "shareConversationContext", false);
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
             customPrompt = getString(json, "customPrompt", "");
             permissionInventory = getBoolean(json, "permissionInventory", true);
@@ -185,6 +188,7 @@ public final class VectorConfig {
         json.addProperty("groqModel", groqModel);
         json.addProperty("geminiModel", geminiModel);
         json.addProperty("aiAutoFallback", aiAutoFallback);
+        json.addProperty("shareConversationContext", shareConversationContext);
         json.addProperty("aiModel", aiModel);
         json.addProperty("customPrompt", customPrompt);
         json.addProperty("permissionInventory", permissionInventory);
