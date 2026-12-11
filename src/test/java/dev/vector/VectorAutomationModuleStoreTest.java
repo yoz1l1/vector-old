@@ -412,6 +412,31 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void worldTimeTriggerAutomaticallyRequestsSeparateWorldReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Sunset reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "world_time_below", "threshold": 13000}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Time is getting late"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 12000)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 13000)));
+    }
+
+    @Test
     void rejectsMultiTriggerModulesWithUnknownConditionsOrTooManyConditions() {
         String unknown = """
                 {
