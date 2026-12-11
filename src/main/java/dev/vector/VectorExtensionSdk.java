@@ -141,6 +141,7 @@ public final class VectorExtensionSdk {
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
+                + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\\n"
                 + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
                 + " символов, требует отдельного разрешения hud_notify.\n"
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
