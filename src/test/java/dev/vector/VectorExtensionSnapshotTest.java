@@ -43,6 +43,20 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void worldTimePeriodTriggerUsesDocumentedBoundaries() {
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 0).matchesTrigger("world_time_period", 0));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 999).matchesTrigger("world_time_period", 0));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 1000).matchesTrigger("world_time_period", 1));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 11999).matchesTrigger("world_time_period", 1));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 12000).matchesTrigger("world_time_period", 2));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 12999).matchesTrigger("world_time_period", 2));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 13000).matchesTrigger("world_time_period", 3));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 23999).matchesTrigger("world_time_period", 3));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1).matchesTrigger("world_time_period", 0));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000).matchesTrigger("world_time_period", 4));
+    }
+
+    @Test
     void weatherTriggersReflectRainAndThunderFlags() {
         var raining = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, false);
         assertTrue(raining.matchesTrigger("weather_raining", 1));
