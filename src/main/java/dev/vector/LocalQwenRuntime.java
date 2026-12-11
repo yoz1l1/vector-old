@@ -233,7 +233,7 @@ public final class LocalQwenRuntime {
                 line.append((char) value);
             }
         }
-        return line.isEmpty() ? null : line.toString();
+        return line.length() == 0 ? null : line.toString();
     }
 
     /** Reads a local inference response without allowing unbounded heap growth. */
