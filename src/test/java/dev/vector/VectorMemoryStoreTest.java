@@ -7,10 +7,32 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class VectorMemoryStoreTest {
+    @TempDir
+    Path temporaryDirectory;
+
+    @Test
+    void recordTurnBoundsPersistedTextAndSearchRejectsOversizedFacts() throws Exception {
+        VectorConfig.historyMaxBytes = 1024 * 1024;
+        VectorConfig.memoryMaxBytes = 1024 * 1024;
+        VectorMemoryStore.initialize(temporaryDirectory);
+        String oversized = "я".repeat(20_000);
+
+        VectorMemoryStore.recordTurn(oversized, oversized);
+        List<JsonObject> history = VectorMemoryStore.recentHistory(5);
+
+        assertEquals(1, history.size());
+        assertEquals(16_384, history.get(0).get("user").getAsString().codePointCount(0,
+                history.get(0).get("user").getAsString().length()));
+        assertFalse(VectorMemoryStore.addMemory("test", oversized, 3, false));
+    }
+
     @Test
     void boundedSearchRetainsOnlyBestMatchesAndReturnsStableRanking() {
         Comparator<JsonObject> order = Comparator
