@@ -20,7 +20,7 @@ import java.util.Map;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory, int playerY) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -33,6 +33,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
     public static final int NO_BIOME_DATA = -1;
     /** -1 means structure data is unavailable in the currently loaded client chunks. */
     public static final int NO_STRUCTURE_DATA = -1;
+    /** Sentinel used when a compatibility snapshot does not contain player height. */
+    public static final int NO_PLAYER_Y_DATA = Integer.MIN_VALUE;
 
     private static final Map<String, Integer> STRUCTURE_CATEGORIES = Map.ofEntries(
             Map.entry("village_plains", 0), Map.entry("village_desert", 0),
@@ -140,7 +142,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
                 sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
-                inventoryOccupiedSlots, dimension, NO_BIOME_DATA, NO_STRUCTURE_DATA);
+                inventoryOccupiedSlots, dimension, NO_BIOME_DATA, NO_STRUCTURE_DATA, NO_PLAYER_Y_DATA);
     }
 
     /** Compatibility constructor preserving the previous canonical 22-field snapshot signature. */
@@ -153,7 +155,21 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
                 sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
-                inventoryOccupiedSlots, dimension, biomeCategory, NO_STRUCTURE_DATA);
+                inventoryOccupiedSlots, dimension, biomeCategory, NO_STRUCTURE_DATA, NO_PLAYER_Y_DATA);
+    }
+
+    /** Compatibility constructor preserving the previous canonical 23-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava,
+                                   boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory,
+                                   int structureCategory) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, dimension, biomeCategory, structureCategory, NO_PLAYER_Y_DATA);
     }
 
     /** Compatibility constructor preserving the previous 20-field snapshot signature. */
@@ -220,6 +236,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (structureCategory != NO_STRUCTURE_DATA && (structureCategory < 0 || structureCategory > 16)) {
             throw new IllegalArgumentException("structureCategory must be -1 or 0..16");
         }
+        if (playerY != NO_PLAYER_Y_DATA && (playerY < -2048 || playerY > 2048)) {
+            throw new IllegalArgumentException("playerY must be unavailable or within -2048..2048");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -255,7 +274,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
-                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory, structureCategory);
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory, structureCategory, client.player.getBlockY());
     }
 
 
@@ -339,6 +358,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "world_dimension" -> threshold >= 0 && threshold <= 2 && dimension == threshold;
             case "biome_category" -> threshold >= 0 && threshold <= 12 && biomeCategory == threshold;
             case "structure_category" -> threshold >= 0 && threshold <= 16 && structureCategory == threshold;
+            case "player_y_below" -> threshold >= -2048 && threshold <= 2048
+                    && playerY != NO_PLAYER_Y_DATA && playerY < threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
