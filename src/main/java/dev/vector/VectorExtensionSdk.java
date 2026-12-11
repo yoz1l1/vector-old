@@ -62,6 +62,10 @@ public final class VectorExtensionSdk {
             Map.entry("world_time_below", new TriggerDescriptor("world_time_below",
                     "Срабатывает, когда время текущих суток мира меньше порога (0..23999).", 1, 23999, "тиков времени суток",
                     "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира.")),
+            Map.entry("world_dimension", new TriggerDescriptor("world_dimension",
+                    "Срабатывает в выбранном измерении: 0 обычный мир, 1 Незер, 2 Энд.",
+                    0, 2, "код измерения (0 обычный мир, 1 Незер, 2 Энд)",
+                    "world_info_read", "Разрешает читать измерение мира.")),
             Map.entry("world_time_period", new TriggerDescriptor("world_time_period",
                     "Срабатывает в выбранной части суток: 0 рассвет, 1 день, 2 закат, 3 ночь.",
                     0, 3, "код периода суток (0 рассвет, 1 день, 2 закат, 3 ночь)",
@@ -187,7 +191,7 @@ public final class VectorExtensionSdk {
                 + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
-                + "world_time_period: порог 0 рассвет (0..999), 1 день (1000..11999), 2 закат (12000..12999), 3 ночь (13000..23999); требуется world_info_read.\n"
+                + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\\n"\n                + "world_time_period: порог 0 рассвет (0..999), 1 день (1000..11999), 2 закат (12000..12999), 3 ночь (13000..23999); требуется world_info_read.\n"
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
                 + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
