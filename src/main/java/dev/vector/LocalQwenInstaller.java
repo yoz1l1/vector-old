@@ -172,7 +172,9 @@ public final class LocalQwenInstaller {
                     backedUp = true;
                 }
                 moveAtomic(staging, runtimeDir);
-                Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
+                String executableSha256 = sha256(executable);
+                Files.writeString(runtimeDir.resolve(".vector-runtime.sha256"),
+                        RUNTIME_SHA256 + "\n" + executableSha256);
                 if (!isRuntimeVerified(runtimeDir)) {
                     throw new IOException("Новая копия runtime не прошла проверку");
                 }
@@ -316,12 +318,24 @@ public final class LocalQwenInstaller {
         Path marker = runtimeDir.resolve(".vector-runtime.sha256");
         try {
             Path executable = findExecutable(runtimeDir, "llama-server.exe");
-            return Files.isRegularFile(marker)
-                    && Files.readString(marker).equals(RUNTIME_SHA256)
-                    && executable != null && Files.size(executable) >= 100_000L;
+            if (!Files.isRegularFile(marker) || executable == null
+                    || Files.size(executable) < 100_000L) return false;
+            String[] values = Files.readString(marker).split("\\R", -1);
+            return values.length == 2 && RUNTIME_SHA256.equals(values[0])
+                    && hasSha256(executable, values[1]);
         } catch (IOException ignored) {
             return false;
         }
+    }
+
+    private static String sha256(Path file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        return toHex(digest.digest());
     }
 
     private static Path findExecutable(Path root, String name) throws IOException {
