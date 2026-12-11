@@ -139,9 +139,12 @@ public final class LocalQwenRuntime {
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 InputStream errorStream = connection.getErrorStream();
-                ByteArrayOutputStream errorBytes = new ByteArrayOutputStream();
-                if (errorStream != null) try (InputStream input = errorStream) { input.transferTo(errorBytes); }
-                String raw = errorBytes.toString(StandardCharsets.UTF_8);
+                String raw = "";
+                if (errorStream != null) {
+                    try (InputStream input = errorStream) {
+                        raw = new String(readBounded(input, MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
+                    }
+                }
                 throw new IOException("Локальная Qwen вернула HTTP " + code + ": "
                         + raw.substring(0, Math.min(raw.length(), 500)));
             }
