@@ -98,7 +98,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.getAir(), worldTime,
                 client.world != null && client.world.isRaining(),
                 client.world != null && client.world.isThundering(),
-                client.player.getInventory().selectedSlot, client.player.getInventory().getMainHandStack().getCount());
+                client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
