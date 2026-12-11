@@ -19,7 +19,7 @@ class VectorExtensionSdkTest {
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
                 VectorExtensionSdk.getBlockedCapabilityIds());
-        assertEquals(java.util.Set.of("player_status_read", "world_info_read", "inventory_read"),
+        assertEquals(java.util.Set.of("player_status_read", "world_info_read", "inventory_read", "player_position_read"),
                 VectorExtensionSdk.getTriggerPermissions().keySet());
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("hunger_below"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_time_below"));
