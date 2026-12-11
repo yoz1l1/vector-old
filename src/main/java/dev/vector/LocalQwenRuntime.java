@@ -313,6 +313,17 @@ public final class LocalQwenRuntime {
             Path runtimeDir = dataDir.resolve("runtime");
             Path modelsDir = dataDir.resolve("models");
             Path model = resolveModelPath(modelsDir, VectorConfig.localModelFile);
+            // Do not launch an executable or load a GGUF merely because it exists
+            // and has a plausible size. Re-check the pinned runtime and model hashes
+            // at the trust boundary immediately before starting the local server.
+            if (!LocalQwenInstaller.isRuntimeVerified(runtimeDir)) {
+                status = "Runtime llama.cpp не прошёл проверку целостности";
+                throw new IOException("Локальный runtime отсутствует или изменён. Переустанови llama.cpp.");
+            }
+            if (!LocalQwenInstaller.isVerifiedModel(model)) {
+                status = "Модель Qwen не прошла проверку SHA-256";
+                throw new IOException("Файл GGUF отсутствует или не совпадает с проверенной моделью.");
+            }
             String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
             String executableName = os.contains("win") ? "llama-server.exe" : "llama-server";
             Path executable = runtimeDir.resolve(executableName);
