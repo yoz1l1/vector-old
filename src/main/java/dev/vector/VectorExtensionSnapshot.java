@@ -2,6 +2,7 @@ package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 /**
@@ -10,7 +11,7 @@ import net.minecraft.world.World;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -19,6 +20,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
     public static final int NO_WORLD_TIME_DATA = -1;
     /** Dimension codes: 0 overworld, 1 nether, 2 end; -1 means unavailable or custom. */
     public static final int NO_DIMENSION_DATA = -1;
+    /** -1 means no recognized biome category was available. */
+    public static final int NO_BIOME_DATA = -1;
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
@@ -98,6 +101,19 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 onGround, sprinting, sneaking, swimming, touchingWater, climbing, false, false, false);
     }
 
+    /** Compatibility constructor preserving the previous 21-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying,
+                                   boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, dimension, NO_BIOME_DATA);
+    }
+
     /** Compatibility constructor preserving the previous 20-field snapshot signature. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply, int worldTime, boolean raining,
@@ -108,7 +124,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
                 sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
-                inventoryOccupiedSlots, NO_DIMENSION_DATA);
+                inventoryOccupiedSlots, NO_DIMENSION_DATA, NO_BIOME_DATA);
     }
 
     /** Compatibility constructor preserving the previous 19-field snapshot signature. */
@@ -120,7 +136,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                                    boolean inLava, boolean wet) {
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
-                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet, -1, NO_DIMENSION_DATA);
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet, -1, NO_DIMENSION_DATA, NO_BIOME_DATA);
     }
 
     public VectorExtensionSnapshot {
@@ -156,6 +172,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (dimension != NO_DIMENSION_DATA && (dimension < 0 || dimension > 2)) {
             throw new IllegalArgumentException("dimension must be -1 or 0..2");
         }
+        if (biomeCategory != NO_BIOME_DATA && (biomeCategory < 0 || biomeCategory > 12)) {
+            throw new IllegalArgumentException("biomeCategory must be -1 or 0..12");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -174,6 +193,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 : client.world.getRegistryKey().equals(World.OVERWORLD) ? 0
                 : client.world.getRegistryKey().equals(World.NETHER) ? 1
                 : client.world.getRegistryKey().equals(World.END) ? 2 : NO_DIMENSION_DATA;
+        int biomeCategory = client.world == null ? NO_BIOME_DATA
+                : classifyBiomePath(client.world.getBiome(client.player.getBlockPos()).getKey()
+                        .map(key -> key.getValue().getPath()).orElse(null));
         int occupiedInventorySlots = 0;
         for (int slot = 0; slot < Math.min(inventory.size(), 41); slot++) {
             ItemStack stack = inventory.getStack(slot);
@@ -186,7 +208,28 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
-                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension);
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension, biomeCategory);
+    }
+
+    /** Maps vanilla biome registry paths to a small, stable category catalog. */
+    static int classifyBiomePath(String path) {
+        if (path == null) return NO_BIOME_DATA;
+        if (path.equals("desert") || path.equals("desert_lakes")) return 0;
+        if (path.contains("jungle")) return 1;
+        if (path.contains("ocean")) return 2;
+        if (path.contains("snow") || path.contains("ice") || path.contains("frozen")
+                || path.equals("grove") || path.contains("jagged_peaks") || path.contains("snowy_slopes")) return 3;
+        if (path.startsWith("nether_") || path.equals("crimson_forest") || path.equals("warped_forest")
+                || path.equals("soul_sand_valley") || path.equals("basalt_deltas")) return 11;
+        if (path.equals("the_end") || path.startsWith("end_")) return 12;
+        if (path.contains("forest") || path.contains("birch")) return 4;
+        if (path.contains("plains")) return 5;
+        if (path.contains("savanna")) return 6;
+        if (path.contains("swamp")) return 7;
+        if (path.contains("badlands")) return 8;
+        if (path.contains("taiga")) return 9;
+        if (path.equals("mushroom_fields")) return 10;
+        return NO_BIOME_DATA;
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -204,6 +247,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "world_time_below" -> threshold >= 1 && threshold <= 23999
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
             case "world_dimension" -> threshold >= 0 && threshold <= 2 && dimension == threshold;
+            case "biome_category" -> threshold >= 0 && threshold <= 12 && biomeCategory == threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
