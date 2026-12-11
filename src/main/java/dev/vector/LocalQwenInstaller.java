@@ -294,14 +294,19 @@ public final class LocalQwenInstaller {
         return expanded;
     }
 
-    static boolean isVerifiedModel(Path model) {
-        if (!Files.isRegularFile(model)) return false;
-        try (InputStream input = Files.newInputStream(model)) {
+    private static boolean isVerifiedModel(Path model) {
+        return hasSha256(model, MODEL_SHA256);
+    }
+
+    static boolean hasSha256(Path file, String expectedSha256) {
+        if (!Files.isRegularFile(file) || expectedSha256 == null
+                || !expectedSha256.matches("(?i)[0-9a-f]{64}")) return false;
+        try (InputStream input = Files.newInputStream(file)) {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[1024 * 1024];
             int read;
             while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
-            return toHex(digest.digest()).equalsIgnoreCase(MODEL_SHA256);
+            return toHex(digest.digest()).equalsIgnoreCase(expectedSha256);
         } catch (Exception ignored) {
             return false;
         }
