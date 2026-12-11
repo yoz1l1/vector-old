@@ -19,6 +19,10 @@ class VectorExtensionSdkTest {
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
                 VectorExtensionSdk.getBlockedCapabilityIds());
+        assertEquals(java.util.Set.of("player_status_read"),
+                VectorExtensionSdk.getTriggerPermissions().keySet());
+        assertTrue(VectorExtensionSdk.getTriggerIds().stream()
+                .allMatch(id -> "player_status_read".equals(VectorExtensionSdk.getRequiredPermission(id))));
     }
 
     @Test
