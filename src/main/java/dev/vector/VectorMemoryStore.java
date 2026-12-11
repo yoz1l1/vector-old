@@ -138,7 +138,7 @@ public final class VectorMemoryStore {
         PriorityQueue<JsonObject> best = new PriorityQueue<>(boundedLimit, MEMORY_ORDER.reversed());
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = readBoundedLine(reader)) != null) {
                 try {
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
                     String content = entry.has("content") ? entry.get("content").getAsString().toLowerCase(Locale.ROOT) : "";
@@ -184,7 +184,7 @@ public final class VectorMemoryStore {
         String normalized = content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = readBoundedLine(reader)) != null) {
                 try {
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
                     if (entry.has("content") && normalized.equals(
@@ -218,6 +218,20 @@ public final class VectorMemoryStore {
         }
     }
 
+    static String readBoundedLine(BufferedReader reader) throws IOException {
+        StringBuilder line = new StringBuilder();
+        boolean oversized = false;
+        int value;
+        while ((value = reader.read()) != -1) {
+            if (value == '\n') break;
+            if (value == '\r') continue;
+            if (line.length() < MAX_RECORD_BYTES) line.append((char) value);
+            else oversized = true;
+        }
+        if (value == -1 && line.length() == 0 && !oversized) return null;
+        return oversized ? "" : line.toString();
+    }
+
     private static String limitText(String value, int maxCodePoints) {
         if (value == null || value.isEmpty()) return "";
         String trimmed = value.trim();
@@ -241,7 +255,7 @@ public final class VectorMemoryStore {
              BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
                      StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = readBoundedLine(reader)) != null) {
                 long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
                 if (!writing && skipped < bytesToSkip) {
                     skipped += lineBytes;
