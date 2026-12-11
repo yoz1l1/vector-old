@@ -17,7 +17,7 @@ class VectorExtensionSdkTest {
         assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
-        assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
+        assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit", "nearby_players_read", "player_list_read"),
                 VectorExtensionSdk.getBlockedCapabilityIds());
         assertEquals(java.util.Set.of("player_status_read", "world_info_read", "inventory_read", "player_position_read"),
                 VectorExtensionSdk.getTriggerPermissions().keySet());
@@ -156,8 +156,12 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("camera_control"));
         assertTrue(contract.contains("auto_aim"));
         assertTrue(contract.contains("game_exit"));
+        assertTrue(contract.contains("nearby_players_read"));
+        assertTrue(contract.contains("player_list_read"));
+        assertTrue(contract.contains("Имена, список и координаты других игроков недоступны."));
         assertTrue(VectorExtensionSdk.getReadCapabilities().get("world_info_read").contains("тип уже обнаруженной структуры мира"));
-        assertTrue(VectorExtensionSdk.getReadCapabilities().get("player_position_read").contains("высоту игрока по координате Y"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().get("player_position_read").contains("только собственные целочисленные координаты"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().get("player_position_read").contains("Имена и местоположение других игроков недоступны."));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
