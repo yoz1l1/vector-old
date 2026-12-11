@@ -43,6 +43,14 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void validatesGeminiModelAsSinglePathSegment() {
+        assertEquals("gemini-2.5-flash", AIService.normalizeGeminiModel(" "));
+        assertEquals("gemini-2.5-pro-preview", AIService.normalizeGeminiModel("gemini-2.5-pro-preview"));
+        assertThrows(IllegalArgumentException.class, () -> AIService.normalizeGeminiModel("../other/model"));
+        assertThrows(IllegalArgumentException.class, () -> AIService.normalizeGeminiModel("gemini?key=value"));
+    }
+
+    @Test
     void rejectsInvalidBoundedReadArguments() {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
