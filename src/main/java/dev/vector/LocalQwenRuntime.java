@@ -162,27 +162,38 @@ public final class LocalQwenRuntime {
             StringBuilder generated = new StringBuilder();
             String finishReason = "stop";
             long streamedCharacters = 0L;
+            boolean receivedDone = false;
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = readBoundedLine(reader, MAX_STREAM_CHARS)) != null) {
                     streamedCharacters += line.length() + 1L;
                     if (streamedCharacters > MAX_STREAM_CHARS) {
-                        throw new IOException("Потоковый ответ Qwen превысил допустимый размер 4 МиБ.");
+                        throw new IOException("Потоковый ответ Qwen превысил допустимый размер 1 МиБ.");
                     }
                     if (!line.startsWith("data:")) continue;
                     String payload = line.substring(5).trim();
                     if (payload.isEmpty()) continue;
-                    if ("[DONE]".equals(payload)) break;
+                    if ("[DONE]".equals(payload)) {
+                        receivedDone = true;
+                        break;
+                    }
                     JsonObject chunk;
-                    try { chunk = JsonParser.parseString(payload).getAsJsonObject(); }
-                    catch (Exception malformedChunk) { continue; }
+                    try {
+                        chunk = JsonParser.parseString(payload).getAsJsonObject();
+                    } catch (Exception malformedChunk) {
+                        throw new IOException("Qwen прислала некорректный SSE-фрагмент.", malformedChunk);
+                    }
                     if (!chunk.has("choices") || !chunk.get("choices").isJsonArray()
-                            || chunk.getAsJsonArray("choices").isEmpty()) continue;
+                            || chunk.getAsJsonArray("choices").isEmpty()
+                            || !chunk.getAsJsonArray("choices").get(0).isJsonObject()) {
+                        throw new IOException("Qwen прислала SSE-фрагмент без choices.");
+                    }
                     JsonObject streamedChoice = chunk.getAsJsonArray("choices").get(0).getAsJsonObject();
                     if (streamedChoice.has("delta") && streamedChoice.get("delta").isJsonObject()) {
                         JsonObject delta = streamedChoice.getAsJsonObject("delta");
-                        if (delta.has("content") && delta.get("content").isJsonPrimitive()) {
+                        if (delta.has("content") && delta.get("content").isJsonPrimitive()
+                                && delta.getAsJsonPrimitive("content").isString()) {
                             String token = delta.get("content").getAsString();
                             if (!token.isEmpty()) {
                                 generated.append(token);
@@ -195,6 +206,9 @@ public final class LocalQwenRuntime {
                         finishReason = streamedChoice.get("finish_reason").getAsString();
                     }
                 }
+            }
+            if (!receivedDone) {
+                throw new IOException("Потоковый ответ Qwen оборвался до маркера завершения.");
             }
 
             JsonObject message = new JsonObject();
@@ -366,15 +380,16 @@ public final class LocalQwenRuntime {
     }
 
     private static boolean isHealthy() {
+        HttpURLConnection connection = null;
         try {
-            HttpURLConnection connection = (HttpURLConnection) new URL(BASE_URL + "/health").openConnection();
+            connection = (HttpURLConnection) new URL(BASE_URL + "/health").openConnection();
             connection.setConnectTimeout(500);
             connection.setReadTimeout(500);
-            int code = connection.getResponseCode();
-            connection.disconnect();
-            return code == 200;
+            return connection.getResponseCode() == 200;
         } catch (Exception ignored) {
             return false;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
