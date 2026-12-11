@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -65,6 +65,15 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 worldTime, raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, false);
     }
 
+    /** Compatibility constructor for snapshots that include ground state but not sprint state. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime,
+                                   boolean raining, boolean thundering, int selectedHotbarSlot,
+                                   int selectedHotbarItemCount, boolean onGround) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
+                worldTime, raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, false);
+    }
+
     public VectorExtensionSnapshot {
         if (foodLevel < 0 || foodLevel > 20) throw new IllegalArgumentException("foodLevel must be 0..20");
         if (!Float.isFinite(health) || health < 0.0f) {
@@ -110,7 +119,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.getAir(), worldTime,
                 client.world != null && client.world.isRaining(),
                 client.world != null && client.world.isThundering(),
-                client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround());
+                client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting());
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -135,6 +144,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && selectedHotbarSlot != -1 && selectedHotbarItemCount != -1
                     && selectedHotbarItemCount < threshold;
             case "player_on_ground" -> threshold == 1 && onGround;
+            case "player_sprinting" -> threshold == 1 && sprinting;
             default -> false;
         };
     }
