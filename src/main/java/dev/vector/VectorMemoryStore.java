@@ -187,6 +187,35 @@ public final class VectorMemoryStore {
         return result;
     }
 
+    /** Returns the newest saved facts, newest first, with bounded result memory. */
+    public static synchronized List<JsonObject> recentMemories(int limit) {
+        List<JsonObject> result = new ArrayList<>();
+        if (!isInitialized() || limit <= 0) return result;
+        int boundedLimit = Math.min(limit, 100);
+        Comparator<JsonObject> oldestFirst = Comparator.comparingLong(
+                item -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L);
+        PriorityQueue<JsonObject> newest = new PriorityQueue<>(boundedLimit, oldestFirst);
+        try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = readBoundedLine(reader)) != null) {
+                try {
+                    JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+                    if (!entry.has("content") || !entry.get("content").isJsonPrimitive()) continue;
+                    if (newest.size() < boundedLimit) newest.add(entry);
+                    else if (oldestFirst.compare(entry, newest.peek()) > 0) {
+                        newest.poll();
+                        newest.add(entry);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось прочитать список памяти: " + exception.getMessage());
+        }
+        result.addAll(newest);
+        result.sort(oldestFirst.reversed());
+        return result;
+    }
+
     /** Finds relevant memory entries using lightweight keyword matching. */
     public static synchronized List<JsonObject> searchMemories(String query, int limit) {
         List<JsonObject> matches = new ArrayList<>();
