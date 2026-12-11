@@ -161,11 +161,14 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
             case "weather_raining" -> threshold == 1 && raining;
             case "weather_thundering" -> threshold == 1 && thundering;
+            case "weather_clear" -> threshold == 1 && !raining && !thundering;
             case "selected_hotbar_slot" -> threshold >= 0 && threshold <= 8
                     && selectedHotbarSlot != -1 && selectedHotbarSlot == threshold;
             case "selected_hotbar_item_count_below" -> threshold >= 1 && threshold <= 99
                     && selectedHotbarSlot != -1 && selectedHotbarItemCount != -1
                     && selectedHotbarItemCount < threshold;
+            case "selected_hotbar_item_empty" -> threshold == 1
+                    && selectedHotbarSlot != -1 && selectedHotbarItemCount == 0;
             case "player_on_ground" -> threshold == 1 && onGround;
             case "player_sprinting" -> threshold == 1 && sprinting;
             case "player_sneaking" -> threshold == 1 && sneaking;
