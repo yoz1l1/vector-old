@@ -156,12 +156,20 @@ public final class AIService {
                 try {
                     answer = requestIsolated(provider, prompt, outputLimit, jsonOnly);
                 } catch (ApiException first) {
-                    String secondary = "groq".equals(provider) ? "gemini" : "groq";
-                    if (!VectorConfig.aiAutoFallback || !first.isQuotaFailure() || apiKey(secondary).isBlank()) {
-                        throw first;
+                    if (jsonOnly && first.isJsonValidationFailure()) {
+                        // Some provider/model combinations reject their own JSON-mode
+                        // validation before returning a completion. Retry once without
+                        // provider-side JSON enforcement; the module store still parses
+                        // and validates the returned object against the closed SDK schema.
+                        answer = requestIsolated(provider, prompt, outputLimit, false);
+                    } else {
+                        String secondary = "groq".equals(provider) ? "gemini" : "groq";
+                        if (!VectorConfig.aiAutoFallback || !first.isQuotaFailure() || apiKey(secondary).isBlank()) {
+                            throw first;
+                        }
+                        answer = requestIsolated(secondary, prompt, outputLimit, jsonOnly);
+                        used = secondary;
                     }
-                    answer = requestIsolated(secondary, prompt, outputLimit, jsonOnly);
-                    used = secondary;
                 }
                 if (answer == null || answer.isBlank()) throw new IllegalStateException("Конструктор получил пустой ответ ИИ.");
                 if (!used.equals(provider)) VectorHud.setProviderNotice("Лимит " + provider.toUpperCase()
@@ -562,6 +570,10 @@ public final class AIService {
             return status == 429 || detail.contains("resource_exhausted") || detail.contains("quota")
                     || detail.contains("rate limit") || detail.contains("rate_limit")
                     || detail.contains("too many requests");
+        }
+        private boolean isJsonValidationFailure() {
+            return status == 400 && (detail.contains("failed to validate json")
+                    || detail.contains("failed to validate the json"));
         }
     }
 }
