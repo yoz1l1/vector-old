@@ -470,8 +470,10 @@ public final class VoiceOutput {
                     || audio.get("sample_rate").getAsInt() <= 0) return false;
             if (!root.has("phoneme_id_map") || !root.get("phoneme_id_map").isJsonObject()
                     || root.getAsJsonObject("phoneme_id_map").size() == 0) return false;
-            return root.has("phoneme_type") && root.get("phoneme_type").isJsonPrimitive()
-                    && root.get("phoneme_type").getAsJsonPrimitive().isString();
+            // Older pinned Piper voice configs legitimately omit phoneme_type;
+            // the populated phoneme_id_map is sufficient for those releases.
+            return !root.has("phoneme_type") || (root.get("phoneme_type").isJsonPrimitive()
+                    && root.get("phoneme_type").getAsJsonPrimitive().isString());
         } catch (Exception ignored) {
             return false;
         }
