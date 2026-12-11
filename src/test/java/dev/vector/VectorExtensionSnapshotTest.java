@@ -85,6 +85,17 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void playerOnGroundTriggerMatchesOnlyEnabledGroundState() {
+        var grounded = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true);
+        var airborne = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, false);
+        assertTrue(grounded.matchesTrigger("player_on_ground", 1));
+        assertFalse(grounded.matchesTrigger("player_on_ground", 0));
+        assertFalse(airborne.matchesTrigger("player_on_ground", 1));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -109,6 +120,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(10, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(11, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
