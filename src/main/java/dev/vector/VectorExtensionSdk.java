@@ -55,7 +55,13 @@ public final class VectorExtensionSdk {
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки."),
             "experience_level_below", new TriggerDescriptor("experience_level_below",
                     "Срабатывает, когда уровень опыта игрока ниже порога.", 1, 21863, "уровней опыта",
-                    "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")
+                    "player_status_read", "Разрешает читать здоровье, голод, опыт, запас воздуха и сводку прочности экипировки."),
+            "air_below", new TriggerDescriptor("air_below",
+                    "Срабатывает, когда оставшийся запас воздуха игрока ниже порога.", 1, 299, "единиц воздуха",
+                    "player_status_read", "Разрешает читать здоровье, голод, опыт, запас воздуха и сводку прочности экипировки."),
+            "world_time_below", new TriggerDescriptor("world_time_below",
+                    "Срабатывает, когда время текущих суток мира меньше порога (0..23999).", 1, 23999, "тиков времени суток",
+                    "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира.")
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
             "notify", new ActionDescriptor("notify",
@@ -123,6 +129,7 @@ public final class VectorExtensionSdk {
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
                 + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
+                + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
                 + " символов, требует отдельного разрешения hud_notify.\n"
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
@@ -132,7 +139,7 @@ public final class VectorExtensionSdk {
                 + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
-                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300). "
+                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300), worldTime (0..23999 или -1, если мир недоступен). "
                 + "player_snapshot не содержит Minecraft-объектов, инвентаря, NBT, координат, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
