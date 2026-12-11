@@ -490,6 +490,33 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void groundedPlayerTriggerInfersPlayerStatusPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Grounded reminder",
+                  "cooldownSeconds": 90,
+                  "triggers": [
+                    {"type": "player_on_ground", "threshold": 1}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "You are on the ground"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("player_status_read"), rule.requiredReadPermissions);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, false)));
+    }
+
+    @Test
     void selectedHotbarItemCountTriggerInfersInventoryPermission() throws Exception {
         String proposal = """
                 {
