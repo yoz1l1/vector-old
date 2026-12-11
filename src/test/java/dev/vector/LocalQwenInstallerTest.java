@@ -39,17 +39,24 @@ class LocalQwenInstallerTest {
     }
 
     @Test
-    void runtimeRequiresExpectedMarkerAndPlausibleExecutableSize() throws Exception {
-        Files.writeString(tempDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
+    void runtimeRequiresArchiveAndExecutableChecksums() throws Exception {
         Path executable = tempDir.resolve("llama-server.exe");
-
         Files.write(executable, new byte[99_999]);
+        Files.writeString(tempDir.resolve(".vector-runtime.sha256"), RUNTIME_SHA256);
         assertFalse(LocalQwenInstaller.isRuntimeVerified(tempDir));
 
-        Files.write(executable, new byte[100_000]);
+        byte[] executableBytes = new byte[100_000];
+        Files.write(executable, executableBytes);
+        String executableSha = java.util.HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(executableBytes));
+        Path marker = tempDir.resolve(".vector-runtime.sha256");
+        Files.writeString(marker, RUNTIME_SHA256 + "\\n" + executableSha);
         assertTrue(LocalQwenInstaller.isRuntimeVerified(tempDir));
 
-        Files.writeString(tempDir.resolve(".vector-runtime.sha256"), "wrong");
+        Files.write(executable, "tampered".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertFalse(LocalQwenInstaller.isRuntimeVerified(tempDir));
+        Files.write(executable, executableBytes);
+        Files.writeString(marker, "wrong\\n" + executableSha);
         assertFalse(LocalQwenInstaller.isRuntimeVerified(tempDir));
     }
 }
