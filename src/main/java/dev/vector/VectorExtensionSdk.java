@@ -23,14 +23,15 @@ public final class VectorExtensionSdk {
                                    String requiredPermission) {}
 
     private static final Set<String> BLOCKED_CAPABILITY_IDS = Set.of(
-            "player_movement", "camera_control", "auto_aim", "game_exit"
+            "player_movement", "camera_control", "auto_aim", "game_exit",
+            "nearby_players_read", "player_list_read"
     );
 
     private static final Map<String, String> READ_CAPABILITIES = Map.of(
             "player_status_read", "Разрешает читать здоровье, голод, уровень опыта, запас воздуха и минимальную сводку прочности экипировки. Требуется явная подписка.",
             "world_info_read", "Разрешает читать время суток, измерение, погоду, биом и категорию и тип уже обнаруженной структуры мира. Требуется явная подписка.",
             "inventory_read", "Разрешает читать номера слотов, ID предметов, количество и выбранный слот хотбара в инвентаре.",
-            "player_position_read", "Разрешает читать целочисленные координаты блока игрока (X/Y/Z), включая высоту игрока по координате Y для триггеров. Требуется явная подписка."
+            "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока (X/Y/Z), включая высоту Y. Имена и местоположение других игроков недоступны. Требуется явная подписка."
     );
 
     /** All permission IDs the model may declare in a generated module. */
@@ -40,7 +41,7 @@ public final class VectorExtensionSdk {
             "player_status_read", "Разрешает читать здоровье, голод, уровень опыта, запас воздуха и сводку прочности экипировки.",
             "world_info_read", "Разрешает читать время, измерение, погоду, биом и тип уже обнаруженной структуры.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
-            "player_position_read", "Разрешает читать целочисленные координаты блока игрока X/Y/Z, включая высоту Y для триггеров."
+            "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока X/Y/Z, включая высоту Y. Данные других игроков недоступны."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.ofEntries(
@@ -255,7 +256,7 @@ public final class VectorExtensionSdk {
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
                 + " символов, требует отдельного разрешения chat_send; сообщения, начинающиеся с '/', запрещены.\n"
                 + "cooldownSeconds: " + MIN_COOLDOWN_SECONDS + ".." + MAX_COOLDOWN_SECONDS + ". "
-                + "Read capability player_position_read: после явной подписки position_snapshot_subscribe=subscribe worker получает position_snapshot не чаще двух раз в секунду с целочисленными координатами блока x, y, z. Точные дробные координаты, направление взгляда, скорость и управление игроком не предоставляются. Для остановки используется unsubscribe; отзыв разрешения прекращает передачу.\n"
+                + "Read capability player_position_read: после явной подписки position_snapshot_subscribe=subscribe worker получает position_snapshot не чаще двух раз в секунду ТОЛЬКО с собственными целочисленными координатами блока текущего игрока x, y, z. Имена, список и координаты других игроков недоступны. Точные дробные координаты, направление взгляда, скорость и управление игроком не предоставляются. Для остановки используется unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
@@ -263,8 +264,8 @@ public final class VectorExtensionSdk {
                 + "player_snapshot не содержит Minecraft-объектов, инвентаря, NBT, координат, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
-                + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit. "
-                + "Управление передвижением игрока, камерой, автонаведение и выход из игры не предоставляются. "
+                + "Запрещённые возможности: player_movement, camera_control, auto_aim, game_exit, nearby_players_read, player_list_read. "
+                + "Управление передвижением игрока, камерой, автонаведение, выход из игры, чтение списка/имён/координат других игроков не предоставляются. "
                 + "Генерируемый модуль может объявлять permissions только из закрытого PERMISSION_CATALOG; неизвестные ID отклоняются. "
                 + "Каталог декларативных операций: " + VectorOperationRegistry.getCatalog() + ". "
                 + "Модуль schema v3 может содержать массив triggers (1..8 условий); по умолчанию matchMode=any запускает операции при любом выполненном условии, matchMode=all требует выполнения всех условий одновременно. Для прямоугольной зоны используй matchMode=all и четыре условия: player_x_above=minX-1, player_x_below=maxX+1, player_z_above=minZ-1, player_z_below=maxZ+1; границы зоны включены, координаты — целые координаты блока. "
