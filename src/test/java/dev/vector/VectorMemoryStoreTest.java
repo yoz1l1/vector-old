@@ -22,22 +22,29 @@ class VectorMemoryStoreTest {
 
     @Test
     void recordTurnAndMemoryBoundPersistedText() throws Exception {
-        VectorConfig.historyMaxBytes = 1024 * 1024;
-        VectorConfig.memoryMaxBytes = 1024 * 1024;
-        VectorMemoryStore.initialize(temporaryDirectory);
-        String oversized = "слово ".repeat(20_000);
+        long originalHistoryLimit = VectorConfig.historyMaxBytes;
+        long originalMemoryLimit = VectorConfig.memoryMaxBytes;
+        try {
+            VectorConfig.historyMaxBytes = 1024 * 1024;
+            VectorConfig.memoryMaxBytes = 1024 * 1024;
+            VectorMemoryStore.initialize(temporaryDirectory);
+            String oversized = "слово ".repeat(20_000);
 
-        VectorMemoryStore.recordTurn(oversized, oversized);
-        List<JsonObject> history = VectorMemoryStore.recentHistory(5);
+            VectorMemoryStore.recordTurn(oversized, oversized);
+            List<JsonObject> history = VectorMemoryStore.recentHistory(5);
 
-        assertEquals(1, history.size());
-        assertEquals(7_000, history.get(0).get("user").getAsString().codePointCount(0,
-                history.get(0).get("user").getAsString().length()));
-        assertTrue(VectorMemoryStore.addMemory("test", oversized, 3, false));
-        List<JsonObject> memories = VectorMemoryStore.searchMemories("слово", 5);
-        assertEquals(1, memories.size());
-        assertEquals(7_000, memories.get(0).get("content").getAsString().codePointCount(0,
-                memories.get(0).get("content").getAsString().length()));
+            assertEquals(1, history.size());
+            assertEquals(7_000, history.get(0).get("user").getAsString().codePointCount(0,
+                    history.get(0).get("user").getAsString().length()));
+            assertTrue(VectorMemoryStore.addMemory("test", oversized, 3, false));
+            List<JsonObject> memories = VectorMemoryStore.searchMemories("слово", 5);
+            assertEquals(1, memories.size());
+            assertEquals(7_000, memories.get(0).get("content").getAsString().codePointCount(0,
+                    memories.get(0).get("content").getAsString().length()));
+        } finally {
+            VectorConfig.historyMaxBytes = originalHistoryLimit;
+            VectorConfig.memoryMaxBytes = originalMemoryLimit;
+        }
     }
 
     @Test
