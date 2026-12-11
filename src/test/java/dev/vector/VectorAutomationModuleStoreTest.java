@@ -960,5 +960,13 @@ class VectorAutomationModuleStoreTest {
         assertFalse(VectorAutomationRuntime.isCooldownElapsed(10_000L, 0L, -1));
     }
 
+    @Test
+    void cooldownElapsedCalculationHandlesMonotonicCounterWraparound() {
+        long previous = Long.MAX_VALUE - 10_000_000_000L;
+        long now = Long.MIN_VALUE + 25_000_000_000L;
+
+        assertTrue(VectorAutomationRuntime.isCooldownElapsed(now, previous, 30));
+    }
+
 
 }
