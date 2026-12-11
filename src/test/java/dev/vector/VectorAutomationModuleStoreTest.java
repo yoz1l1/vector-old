@@ -489,6 +489,33 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void selectedHotbarItemCountTriggerInfersInventoryPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Low stack reminder",
+                  "cooldownSeconds": 90,
+                  "triggers": [
+                    {"type": "selected_hotbar_item_count_below", "threshold": 5}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Selected stack is low"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("inventory_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("inventory_read"), rule.requiredReadPermissions);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 5)));
+    }
+
+    @Test
     void weatherTriggersInferWorldReadPermissionForComposedModule() throws Exception {
         String proposal = """
                 {
