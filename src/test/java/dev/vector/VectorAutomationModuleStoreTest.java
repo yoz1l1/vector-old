@@ -463,6 +463,32 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Nether reminder",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "world_dimension", "threshold": 1}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "In the Nether"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 1)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1)));
+    }
+
+    @Test
     void selectedHotbarTriggerAutomaticallyRequestsInventoryReadPermission() throws Exception {
         String proposal = """
                 {
