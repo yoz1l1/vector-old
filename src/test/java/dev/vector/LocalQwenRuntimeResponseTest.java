@@ -78,4 +78,14 @@ class LocalQwenRuntimeResponseTest {
         assertThrows(IllegalArgumentException.class,
                 () -> LocalQwenRuntime.readBounded(new ByteArrayInputStream(new byte[0]), -1));
     }
+    @Test
+    void selectsAnAvailableLoopbackPort() throws Exception {
+        int selected = LocalQwenRuntime.findAvailablePort();
+        assertTrue(selected >= 1 && selected <= 65535);
+        try (java.net.ServerSocket socket =
+                     new java.net.ServerSocket(selected, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            assertTrue(socket.isBound());
+        }
+    }
+
 }
