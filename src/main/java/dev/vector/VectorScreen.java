@@ -11,7 +11,7 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public final class VectorScreen extends Screen {
-    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, ACCESS, QWEN }
+    private enum Tab { OVERVIEW, VOICE, AI, MODULES, SETTINGS, SOUNDS, ACCESS, QWEN, MEMORY }
     private Tab tab = Tab.OVERVIEW;
     private int panelX, panelY, panelWidth, panelHeight;
     private String keyDraft = "";
@@ -28,7 +28,10 @@ public final class VectorScreen extends Screen {
     private boolean extensionAccessView;
     private String pendingDeleteExtensionId;
     private long pendingDeleteUntil;
-    private final float[] tabHover = new float[8];
+    private final float[] tabHover = new float[9];
+    private int memoryPage;
+    private String pendingDeleteMemory;
+    private long pendingDeleteMemoryUntil;
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
     private String bindingAction;
@@ -90,8 +93,8 @@ public final class VectorScreen extends Screen {
         int sidebarWidth = 176;
         drawRounded(c, panelX + 9, panelY + 54, sidebarWidth - 18, panelHeight - 68, 13, 0x66304050);
         c.fill(panelX + sidebarWidth, panelY + 58, panelX + sidebarWidth + 1, panelY + panelHeight - 18, outline);
-        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ДОСТУП", "QWEN"};
-        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 7));
+        String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ДОСТУП", "QWEN", "ПАМЯТЬ"};
+        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 8));
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * tabStep;
             boolean selected = tab == Tab.values()[i];
@@ -149,6 +152,7 @@ public final class VectorScreen extends Screen {
             case SOUNDS -> renderSounds(c, x, y + 29, accent);
             case ACCESS -> renderAccess(c, x, y + 29, accent);
             case QWEN -> renderQwen(c, x, y + 29, accent);
+            case MEMORY -> renderMemory(c, x, y + 29, accent);
         }
         c.getMatrices().pop();
         c.drawText(textRenderer, Text.literal(keyName(VectorConfig.menuKey) + "  /  ЗАКРЫТЬ"), panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
@@ -475,6 +479,46 @@ public final class VectorScreen extends Screen {
                 x, y + 258, 0xFF91A9B8, false);
     }
 
+    private void renderMemory(DrawContext c, int x, int y, int accent) {
+        c.drawText(textRenderer, Text.literal("СОХРАНЁННЫЕ ФАКТЫ · ЛОКАЛЬНО НА ЭТОМ КОМПЬЮТЕРЕ"),
+                x, y, 0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("Удаление записи необратимо. Закреплённые факты можно удалить вручную."),
+                x, y + 16, 0xFFB5C9D8, false);
+        java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
+        int pageCount = Math.max(1, (entries.size() + 4) / 5);
+        memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
+        if (entries.isEmpty()) {
+            c.drawText(textRenderer, Text.literal("Пока нет сохранённых фактов."), x, y + 52, 0xFFB8CCD9, false);
+        } else {
+            int start = memoryPage * 5;
+            for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+                com.google.gson.JsonObject entry = entries.get(i);
+                int rowY = y + 34 + (i - start) * 43;
+                drawRounded(c, x, rowY, 520, 39, 7, 0xAA142532);
+                String category = entry.has("category") ? entry.get("category").getAsString() : "general";
+                boolean pinned = entry.has("pinned") && entry.get("pinned").getAsBoolean();
+                int importance = entry.has("importance") ? entry.get("importance").getAsInt() : 1;
+                c.drawText(textRenderer, Text.literal(category.toUpperCase(java.util.Locale.ROOT)
+                                + " · ВАЖНОСТЬ " + importance + (pinned ? " · ЗАКРЕПЛЕНО" : "")),
+                        x + 8, rowY + 5, 0xFF8BE0FF, false);
+                String content = entry.get("content").getAsString();
+                c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(content, 405)),
+                        x + 8, rowY + 21, 0xFFE1EAF0, false);
+                String deleteLabel = content.equals(pendingDeleteMemory)
+                        && System.currentTimeMillis() < pendingDeleteMemoryUntil ? "ТОЧНО?" : "УДАЛИТЬ";
+                drawButton(c, x + 428, rowY + 7, 84, 25, deleteLabel, 0xFFE07A7A);
+            }
+        }
+        if (pageCount > 1) {
+            c.drawText(textRenderer, Text.literal((memoryPage + 1) + " / " + pageCount),
+                    x + 205, y + 260, 0xFFB8CCD9, false);
+            drawButton(c, x + 150, y + 253, 38, 25, "‹", accent);
+            drawButton(c, x + 272, y + 253, 38, 25, "›", accent);
+        }
+        c.drawText(textRenderer, Text.literal("Записей в списке: " + entries.size() + (entries.size() == 100 ? "+" : "")),
+                x, y + 286, 0xFF91A9B8, false);
+    }
+
     private void renderModules(DrawContext c, int x, int y, int accent) {
         moduleY = y;
         drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
@@ -779,6 +823,7 @@ public final class VectorScreen extends Screen {
             case SOUNDS -> "ЗВУКОВОЙ МОДУЛЬ";
             case ACCESS -> "ДОСТУП И ПОВЕДЕНИЕ VECTOR";
             case QWEN -> "СОСТОЯНИЕ ЛОКАЛЬНОЙ QWEN";
+            case MEMORY -> "ДОЛГОВРЕМЕННАЯ ПАМЯТЬ";
         };
     }
     private static float ease(float v) { return v * v * (3f - 2f * v); }
@@ -859,6 +904,46 @@ public final class VectorScreen extends Screen {
         double contentOffsetY = (1f - contentFade) * 5f;
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
+        if (tab == Tab.MEMORY) {
+            java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
+            int pageCount = Math.max(1, (entries.size() + 4) / 5);
+            memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
+            if (pageCount > 1 && inside(mx, my, x + 150, y + 253, x + 188, y + 278)) {
+                memoryPage = Math.max(0, memoryPage - 1);
+                playUiSound();
+                return true;
+            }
+            if (pageCount > 1 && inside(mx, my, x + 272, y + 253, x + 310, y + 278)) {
+                memoryPage = Math.min(pageCount - 1, memoryPage + 1);
+                playUiSound();
+                return true;
+            }
+            int start = memoryPage * 5;
+            for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+                com.google.gson.JsonObject entry = entries.get(i);
+                int rowY = y + 34 + (i - start) * 43;
+                if (inside(mx, my, x + 428, rowY + 7, x + 512, rowY + 32)) {
+                    String content = entry.get("content").getAsString();
+                    if (!content.equals(pendingDeleteMemory)
+                            || System.currentTimeMillis() >= pendingDeleteMemoryUntil) {
+                        pendingDeleteMemory = content;
+                        pendingDeleteMemoryUntil = System.currentTimeMillis() + 5000L;
+                    } else {
+                        boolean removed = VectorMemoryStore.removeMemory(content);
+                        pendingDeleteMemory = null;
+                        pendingDeleteMemoryUntil = 0L;
+                        if (removed) {
+                            java.util.List<com.google.gson.JsonObject> remaining = VectorMemoryStore.recentMemories(100);
+                            memoryPage = Math.min(memoryPage, Math.max(0, (remaining.size() - 1) / 5));
+                        }
+                        VectorHud.setProviderNotice(removed ? "Запись памяти удалена." : "Не удалось удалить запись памяти.");
+                    }
+                    playUiSound();
+                    return true;
+                }
+            }
+            return true;
+        }
         if (tab == Tab.MODULES) {
             java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                     .filter(VectorExtensionStore::isRegistered).toList();
