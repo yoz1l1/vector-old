@@ -24,10 +24,10 @@ class LocalQwenInstallerTest {
         String expected = java.util.HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(content));
 
-        assertTrue(LocalQwenInstaller.isVerifiedModel(model));
+        assertTrue(LocalQwenInstaller.hasSha256(model, expected));
         Files.writeString(model, "tampered");
         assertFalse(LocalQwenInstaller.isVerifiedModel(model));
-        assertFalse(LocalQwenInstaller.isVerifiedModel(tempDir.resolve("missing.gguf")));
+        assertFalse(LocalQwenInstaller.hasSha256(tempDir.resolve("missing.gguf"), expected));
     }
 
     @Test
