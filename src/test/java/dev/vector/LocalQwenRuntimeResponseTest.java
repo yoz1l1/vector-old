@@ -35,6 +35,15 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void acceptsExactLimitAndFinalLineWithoutNewline() throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader("1234\\r\\nlast"))) {
+            assertEquals("1234", LocalQwenRuntime.readBoundedLine(reader, 4));
+            assertEquals("last", LocalQwenRuntime.readBoundedLine(reader, 4));
+            assertNull(LocalQwenRuntime.readBoundedLine(reader, 4));
+        }
+    }
+
+    @Test
     void rejectsOversizedSingleStreamLine() throws Exception {
         try (BufferedReader reader = new BufferedReader(new StringReader("x".repeat(33)))) {
             assertThrows(IOException.class, () -> LocalQwenRuntime.readBoundedLine(reader, 32));
