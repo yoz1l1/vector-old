@@ -545,7 +545,7 @@ public final class VoiceOutput {
     /**
      * Piper's bundled native eSpeak build can fail when its executable or data
      * paths contain non-ASCII characters on Windows. Keep a reusable ASCII-only
-     * working copy of the runtime and voice files on the system drive.
+     * working copy of the runtime and voice files in a writable ASCII-only directory.
      */
     private static Path prepareAsciiRuntime(String voice) throws Exception {
         String selected = selectedVoice(voice);
@@ -596,7 +596,7 @@ public final class VoiceOutput {
         if (publicDirectory != null && !publicDirectory.isBlank()) {
             candidates.add(Path.of(publicDirectory, "vector-piper-runtime"));
         }
-        candidates.add(Path.of(systemDrive + "\\\\vector-piper-runtime"));
+        candidates.add(Path.of(systemDrive + "\\vector-piper-runtime"));
         String temp = System.getenv("TEMP");
         if (temp != null && !temp.isBlank()) candidates.add(Path.of(temp, "vector-piper-runtime"));
 
