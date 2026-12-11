@@ -80,6 +80,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (selectedHotbarItemCount != -1 && (selectedHotbarItemCount < 0 || selectedHotbarItemCount > 99)) {
             throw new IllegalArgumentException("selectedHotbarItemCount must be -1 or 0..99");
         }
+        if (selectedHotbarItemCount != -1 && selectedHotbarSlot == -1) {
+            throw new IllegalArgumentException("selectedHotbarItemCount requires a selected hotbar slot");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -120,7 +123,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "selected_hotbar_slot" -> threshold >= 0 && threshold <= 8
                     && selectedHotbarSlot != -1 && selectedHotbarSlot == threshold;
             case "selected_hotbar_item_count_below" -> threshold >= 1 && threshold <= 99
-                    && selectedHotbarItemCount != -1 && selectedHotbarItemCount < threshold;
+                    && selectedHotbarSlot != -1 && selectedHotbarItemCount != -1
+                    && selectedHotbarItemCount < threshold;
             default -> false;
         };
     }
