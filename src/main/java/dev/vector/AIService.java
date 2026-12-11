@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
@@ -214,7 +213,6 @@ public final class AIService {
         }
 
         String model = safe(VectorConfig.geminiModel).isBlank() ? "gemini-2.5-flash" : VectorConfig.geminiModel;
-        String encodedKey = URLEncoder.encode(key, StandardCharsets.UTF_8);
         JsonObject body = new JsonObject();
         JsonObject instruction = new JsonObject();
         JsonArray systemParts = new JsonArray();
@@ -239,7 +237,7 @@ public final class AIService {
         if (jsonOnly) config.addProperty("responseMimeType", "application/json");
         body.add("generationConfig", config);
         JsonObject response = postJson("https://generativelanguage.googleapis.com/v1beta/models/"
-                + model + ":generateContent?key=" + encodedKey, body, null);
+                + model + ":generateContent", body, "x-goog-api-key " + key);
         return response.getAsJsonArray("candidates").get(0).getAsJsonObject()
                 .getAsJsonObject("content").getAsJsonArray("parts").get(0)
                 .getAsJsonObject().get("text").getAsString();
@@ -531,7 +529,13 @@ public final class AIService {
         connection.setReadTimeout(30000);
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        if (authorization != null) connection.setRequestProperty("Authorization", authorization);
+        if (authorization != null) {
+            if (authorization.startsWith("x-goog-api-key ")) {
+                connection.setRequestProperty("x-goog-api-key", authorization.substring("x-goog-api-key ".length()));
+            } else {
+                connection.setRequestProperty("Authorization", authorization);
+            }
+        }
         byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(data.length);
         int status;
