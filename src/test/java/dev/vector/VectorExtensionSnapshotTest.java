@@ -285,6 +285,31 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void horizontalCoordinateTriggersUseBoundedBlockCoordinatesAndUnavailableSentinels() {
+        var snapshot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 4, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0, 0, 0, 64, -1200, 2400);
+        var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1);
+
+        assertTrue(snapshot.matchesTrigger("player_x_below", -1199));
+        assertFalse(snapshot.matchesTrigger("player_x_below", -1200));
+        assertTrue(snapshot.matchesTrigger("player_x_above", -1201));
+        assertFalse(snapshot.matchesTrigger("player_x_above", -1200));
+        assertTrue(snapshot.matchesTrigger("player_z_below", 2401));
+        assertFalse(snapshot.matchesTrigger("player_z_below", 2400));
+        assertTrue(snapshot.matchesTrigger("player_z_above", 2399));
+        assertFalse(snapshot.matchesTrigger("player_z_above", 2400));
+        assertFalse(unavailable.matchesTrigger("player_x_below", 0));
+        assertFalse(unavailable.matchesTrigger("player_z_above", 0));
+        assertFalse(snapshot.matchesTrigger("player_x_above", 30_000_001));
+        assertFalse(snapshot.matchesTrigger("player_z_below", -30_000_001));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 4, 0, true, false,
+                false, false, false, false, false, false, false, 0, 0, 0, 0, 64,
+                30_000_001, 0));
+    }
+
+    @Test
     void structureCategoryTriggerMatchesOnlyRecognizedLoadedStructureData() {
         var village = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
                 false, false, 4, 0, true, false, false, false, false, false,
@@ -313,6 +338,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(24, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(26, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
