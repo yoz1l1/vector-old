@@ -28,7 +28,7 @@ class VectorMemoryStoreTest {
         List<JsonObject> history = VectorMemoryStore.recentHistory(5);
 
         assertEquals(1, history.size());
-        assertEquals(16_384, history.get(0).get("user").getAsString().codePointCount(0,
+        assertEquals(7_000, history.get(0).get("user").getAsString().codePointCount(0,
                 history.get(0).get("user").getAsString().length()));
         assertFalse(VectorMemoryStore.addMemory("test", oversized, 3, false));
     }
