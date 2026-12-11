@@ -476,9 +476,16 @@ public final class VoiceOutput {
             JsonObject audio = root.getAsJsonObject("audio");
             if (!audio.has("sample_rate") || !audio.get("sample_rate").isJsonPrimitive()
                     || !audio.get("sample_rate").getAsJsonPrimitive().isNumber()
-                    || audio.get("sample_rate").getAsInt() <= 0) return false;
+                    || audio.get("sample_rate").getAsBigDecimal().intValueExact() <= 0) return false;
             if (!root.has("phoneme_id_map") || !root.get("phoneme_id_map").isJsonObject()
                     || root.getAsJsonObject("phoneme_id_map").size() == 0) return false;
+            for (var mapping : root.getAsJsonObject("phoneme_id_map").entrySet()) {
+                if (!mapping.getValue().isJsonArray() || mapping.getValue().getAsJsonArray().isEmpty()) return false;
+                for (JsonElement phonemeId : mapping.getValue().getAsJsonArray()) {
+                    if (!phonemeId.isJsonPrimitive() || !phonemeId.getAsJsonPrimitive().isNumber()) return false;
+                    phonemeId.getAsBigDecimal().intValueExact();
+                }
+            }
             // Older pinned Piper voice configs legitimately omit phoneme_type;
             // the populated phoneme_id_map is sufficient for those releases.
             return !root.has("phoneme_type") || (root.get("phoneme_type").isJsonPrimitive()
@@ -656,7 +663,7 @@ public final class VoiceOutput {
     private static Path prepareAsciiRuntime(String voice) throws Exception {
         String selected = selectedVoice(voice);
         Path cached = PREPARED_RUNTIME.get(selected);
-        if (cached != null && Files.isRegularFile(cached)) return cached;
+        if (cached != null && isPreparedVoiceCurrent(cached, selected)) return cached;
         Path sourceExe = findExecutable();
         if (!Files.isRegularFile(sourceExe)) {
             throw new IllegalStateException("Не найден piper.exe. Переустанови компоненты Piper.");
@@ -693,6 +700,22 @@ public final class VoiceOutput {
         }
         PREPARED_RUNTIME.put(selected, executable);
         return executable;
+    }
+
+    private static boolean isPreparedVoiceCurrent(Path executable, String voice) {
+        try {
+            if (!isUsableExecutable(executable)) return false;
+            Path cachedVoices = executable.getParent().resolve("voices");
+            Path cachedModel = cachedVoices.resolve(modelFile(voice));
+            Path cachedConfig = cachedVoices.resolve(configFile(voice));
+            return Files.isRegularFile(cachedModel) && Files.isRegularFile(cachedConfig)
+                    && Files.size(cachedModel) == Files.size(modelPath(voice))
+                    && Files.size(cachedConfig) == Files.size(configPath(voice))
+                    && sha256(cachedModel).equals(sha256(modelPath(voice)))
+                    && sha256(cachedConfig).equals(sha256(configPath(voice)));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static Path chooseAsciiRuntimeDirectory() throws Exception {
