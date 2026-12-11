@@ -66,6 +66,10 @@ public final class VectorExtensionSdk {
                     "Срабатывает в выбранном измерении: 0 обычный мир, 1 Незер, 2 Энд.",
                     0, 2, "код измерения (0 обычный мир, 1 Незер, 2 Энд)",
                     "world_info_read", "Разрешает читать измерение мира.")),
+            Map.entry("biome_category", new TriggerDescriptor("biome_category",
+                    "Срабатывает в выбранной категории биома игрока (0..12).",
+                    0, 12, "код категории биома: 0 пустыня, 1 джунгли, 2 океан, 3 снежный, 4 лес, 5 равнины, 6 саванна, 7 болото, 8 бедлендс, 9 тайга, 10 грибные поля, 11 Незер, 12 Энд",
+                    "world_info_read", "Разрешает читать биом в позиции игрока.")),
             Map.entry("world_time_period", new TriggerDescriptor("world_time_period",
                     "Срабатывает в выбранной части суток: 0 рассвет, 1 день, 2 закат, 3 ночь.",
                     0, 3, "код периода суток (0 рассвет, 1 день, 2 закат, 3 ночь)",
@@ -192,6 +196,7 @@ public final class VectorExtensionSdk {
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\n"
+                + "biome_category: порог 0 пустыня, 1 джунгли, 2 океан, 3 снежный биом, 4 лес, 5 равнины, 6 саванна, 7 болото, 8 бедлендс, 9 тайга, 10 грибные поля, 11 биомы Незера, 12 биомы Энда; неизвестные/пользовательские биомы не совпадают; требуется world_info_read.\\n"
                 + "world_time_period: порог 0 рассвет (0..999), 1 день (1000..11999), 2 закат (12000..12999), 3 ночь (13000..23999); требуется world_info_read.\n"
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
@@ -221,7 +226,7 @@ public final class VectorExtensionSdk {
                 + "Read capability inventory_read: после явной подписки inventory_snapshot_subscribe=subscribe worker получает событие inventory_snapshot не чаще одного раза в секунду. Снимок содержит только занятые слоты, номер слота, registry ID предмета, количество (1..99) и selectedSlot (0..8); NBT, компоненты, названия, ItemStack и изменяемые объекты не передаются. Требуется отдельное разрешение inventory_read; для остановки используется unsubscribe, отзыв разрешения прекращает передачу.\n"
                 + "Read capability world_info_read: после явной подписки world_snapshot_subscribe=subscribe worker получает событие world_snapshot не чаще двух раз в секунду: worldTime (0..23999), dimension (registry ID), raining и thundering (boolean). Подписка требует отдельного разрешения world_info_read и может быть остановлена через unsubscribe; отзыв разрешения прекращает передачу.\n"
                 + "Данные события доступны только через неизменяемый снимок: foodLevel (0..20), health (неотрицательное число), "
-                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300), worldTime (0..23999 или -1, если мир недоступен), raining (boolean), thundering (boolean), selectedHotbarSlot (0..8), selectedHotbarItemCount (0..99), onGround (boolean), sprinting (boolean), sneaking (boolean), swimming (boolean), touchingWater (boolean), climbing (boolean), fallFlying (boolean), inLava (boolean), wet (boolean), dimension (-1 неизвестно/пользовательское, 0 обычный мир, 1 Незер, 2 Энд). "
+                + "lowestEquippedDurabilityPercent (0..100 или -1, если нет предметов с прочностью), experienceLevel (0..21863), airSupply (0..300), worldTime (0..23999 или -1, если мир недоступен), raining (boolean), thundering (boolean), selectedHotbarSlot (0..8), selectedHotbarItemCount (0..99), onGround (boolean), sprinting (boolean), sneaking (boolean), swimming (boolean), touchingWater (boolean), climbing (boolean), fallFlying (boolean), inLava (boolean), wet (boolean), dimension (-1 неизвестно/пользовательское, 0 обычный мир, 1 Незер, 2 Энд). biomeCategory (-1 неизвестно, 0..12 категория биома). "
                 + "player_snapshot не содержит Minecraft-объектов, инвентаря, NBT, координат, мира, сущностей или ссылок на изменяемые данные. "
                 + "Он читается хостом на клиентском потоке и передаётся только как значения. Worker не получает player_snapshot автоматически: он должен отправить capability_request с capability=player_snapshot_subscribe и message=subscribe. "
                 + "Подписка разрешена только при активном разрешении player_status_read; событие player_snapshot доставляется не чаще двух раз в секунду. Для остановки передачи worker отправляет message=unsubscribe. Отзыв разрешения немедленно снимает подписку и прекращает доставку. "
