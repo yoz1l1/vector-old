@@ -508,14 +508,27 @@ public final class VoiceOutput {
         Path root = destination.toAbsolutePath().normalize();
         try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive))) {
             ZipEntry entry;
+            int entryCount = 0;
+            long extractedBytes = 0L;
+            byte[] buffer = new byte[65536];
             while ((entry = zip.getNextEntry()) != null) {
+                if (++entryCount > 2048) throw new IllegalStateException("В архиве Piper слишком много файлов.");
                 Path target = root.resolve(entry.getName()).normalize();
                 if (!target.startsWith(root)) throw new IllegalStateException("Недопустимый путь в архиве Piper.");
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
                 } else {
                     Files.createDirectories(target.getParent());
-                    Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+                    try (var out = Files.newOutputStream(target)) {
+                        int count;
+                        while ((count = zip.read(buffer)) != -1) {
+                            if (count > 160L * 1024L * 1024L - extractedBytes) {
+                                throw new IllegalStateException("Распакованный архив Piper превышает допустимый размер.");
+                            }
+                            extractedBytes += count;
+                            out.write(buffer, 0, count);
+                        }
+                    }
                 }
                 zip.closeEntry();
             }
