@@ -908,5 +908,27 @@ class VectorAutomationModuleStoreTest {
         assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
     }
 
+    @Test
+    void clearingOnEnterStateAllowsFreshEntryWithoutAffectingOtherModules() {
+        java.util.Map<String, Boolean> previous = new java.util.HashMap<>();
+
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+
+        VectorAutomationRuntime.clearOnEnterState(previous, "zone_a");
+
+        assertTrue(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_a", true));
+        assertFalse(VectorAutomationRuntime.shouldFireOnEnter(previous, "zone_b", true));
+    }
+
+    @Test
+    void clearingUnknownOnEnterStateIsSafe() {
+        java.util.Map<String, Boolean> previous = new java.util.HashMap<>();
+        previous.put("zone_a", true);
+
+        assertDoesNotThrow(() -> VectorAutomationRuntime.clearOnEnterState(previous, "missing"));
+        assertTrue(previous.get("zone_a"));
+    }
+
 
 }
