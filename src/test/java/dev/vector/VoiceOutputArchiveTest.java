@@ -49,6 +49,7 @@ class VoiceOutputArchiveTest {
         Path backup = tempDir.resolve("runtime.previous");
         Files.createDirectories(backup);
         Files.writeString(backup.resolve("known-good.txt"), "recover me");
+        Files.write(backup.resolve("piper.exe"), new byte[100_000]);
         Path archive = createArchive("readme.txt", "invalid".getBytes());
 
         assertThrows(IllegalStateException.class,
@@ -56,6 +57,38 @@ class VoiceOutputArchiveTest {
 
         assertEquals("recover me", Files.readString(runtime.resolve("known-good.txt")));
         assertFalse(Files.exists(backup));
+    }
+
+    @Test
+    void recoveryPrefersUsableBackupOverCorruptLiveRuntime() throws Exception {
+        Path runtime = tempDir.resolve("runtime");
+        Path backup = tempDir.resolve("runtime.previous");
+        Files.createDirectories(runtime);
+        Files.write(runtime.resolve("piper.exe"), new byte[12]);
+        Files.createDirectories(backup);
+        Files.writeString(backup.resolve("known-good.txt"), "recover me");
+        Files.write(backup.resolve("piper.exe"), new byte[100_000]);
+
+        VoiceOutput.recoverRuntimeArchive(runtime);
+
+        assertTrue(VoiceOutput.isUsableExecutable(runtime.resolve("piper.exe")));
+        assertEquals("recover me", Files.readString(runtime.resolve("known-good.txt")));
+        assertFalse(Files.exists(backup));
+    }
+
+    @Test
+    void recoveryDoesNotDiscardUnverifiedBackupBesideUsableRuntime() throws Exception {
+        Path runtime = tempDir.resolve("runtime");
+        Path backup = tempDir.resolve("runtime.previous");
+        Files.createDirectories(runtime);
+        Files.write(runtime.resolve("piper.exe"), new byte[100_000]);
+        Files.createDirectories(backup);
+        Files.writeString(backup.resolve("partial.txt"), "inspect me");
+
+        VoiceOutput.recoverRuntimeArchive(runtime);
+
+        assertTrue(VoiceOutput.isUsableExecutable(runtime.resolve("piper.exe")));
+        assertEquals("inspect me", Files.readString(backup.resolve("partial.txt")));
     }
 
     @Test
