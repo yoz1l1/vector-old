@@ -67,6 +67,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("worldTime"));
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("chat_send"));
+        assertTrue(contract.contains("hud.title"));
         assertTrue(contract.contains("player_movement"));
         assertTrue(contract.contains("camera_control"));
         assertTrue(contract.contains("auto_aim"));
@@ -75,7 +76,7 @@ class VectorExtensionSdkTest {
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
-                        "world_info_read", "inventory_read", "player_position_read", "hud_actionbar"),
+                        "world_info_read", "inventory_read", "player_position_read", "hud_actionbar", "hud_title"),
                 VectorExtensionSdk.getPermissionCatalog().keySet());
         assertTrue(contract.contains("world_info_read"));
         assertTrue(contract.contains("inventory_read"));
