@@ -213,7 +213,7 @@ public final class AIService {
                     .getAsJsonObject("message").get("content").getAsString();
         }
 
-        String model = safe(VectorConfig.geminiModel).isBlank() ? "gemini-2.5-flash" : VectorConfig.geminiModel;
+        String model = normalizeGeminiModel(VectorConfig.geminiModel);
         JsonObject body = new JsonObject();
         JsonObject instruction = new JsonObject();
         JsonArray systemParts = new JsonArray();
@@ -466,6 +466,16 @@ public final class AIService {
 
     private static String safe(String value) { return value == null ? "" : value.trim(); }
 
+    /** Gemini model names occupy one URL path segment; reject path/query injection from config. */
+    static String normalizeGeminiModel(String configured) {
+        String model = safe(configured);
+        if (model.isBlank()) return "gemini-2.5-flash";
+        if (!model.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) {
+            throw new IllegalArgumentException("Некорректное имя модели Gemini: ожидается короткий идентификатор без пути.");
+        }
+        return model;
+    }
+
     private static String askGroq(String prompt, String key) throws Exception {
         JsonObject body = new JsonObject();
         body.addProperty("model", safe(VectorConfig.groqModel).isBlank() ? "openai/gpt-oss-120b" : VectorConfig.groqModel);
@@ -488,7 +498,7 @@ public final class AIService {
     }
 
     private static String askGemini(String prompt, String key) throws Exception {
-        String model = safe(VectorConfig.geminiModel).isBlank() ? "gemini-2.5-flash" : VectorConfig.geminiModel;
+        String model = normalizeGeminiModel(VectorConfig.geminiModel);
         JsonObject body = new JsonObject();
         JsonObject instruction = new JsonObject();
         JsonArray systemParts = new JsonArray();
