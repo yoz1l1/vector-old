@@ -145,7 +145,10 @@ public final class VectorConfig {
             // Migrate legacy API keys out of config.json on the first successful load.
             save();
         } catch (Exception exception) {
-            System.err.println("[VECTOR] Не удалось прочитать config.json: " + exception.getMessage());
+            // Preserve the original file for diagnosis and do not silently replace
+            // malformed settings with defaults during this load.
+            System.err.println("[VECTOR] Не удалось прочитать config.json; исходный файл сохранён: "
+                    + exception.getMessage());
         }
     }
 
@@ -249,8 +252,6 @@ public final class VectorConfig {
                                 AclEntryPermission.READ_ATTRIBUTES,
                                 AclEntryPermission.WRITE_ATTRIBUTES,
                                 AclEntryPermission.READ_ACL,
-                                AclEntryPermission.WRITE_ACL,
-                                AclEntryPermission.WRITE_OWNER,
                                 AclEntryPermission.DELETE,
                                 AclEntryPermission.SYNCHRONIZE))
                         .build();
