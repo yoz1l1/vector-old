@@ -455,7 +455,10 @@ public final class VectorScreen extends Screen {
                 c.drawText(textRenderer, statusLines.get(i), x, statusY + i * 10, 0xFFB5C9D8, false);
             }
         } else {
-            c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
+            drawButton(c, x, y + 286, 330, 27,
+                    "КОНТЕКСТ В ОБЛАКО: " + (VectorConfig.shareConversationContext ? "ВКЛ" : "ВЫКЛ"), accent);
+            c.drawText(textRenderer, Text.literal("По умолчанию история и сохранённые факты не отправляются внешним провайдерам."),
+                    x, y + 320, 0xFFB5C9D8, false);
         }
     }
 
@@ -1265,6 +1268,11 @@ public final class VectorScreen extends Screen {
                 VectorConfig.save(); playUiSound(); return true;
             }
             if (inside(mx, my, x, y + 252, x + 330, y + 277)) { VectorConfig.aiAutoFallback=!VectorConfig.aiAutoFallback; VectorConfig.save(); playUiSound(); return true; }
+            if (!"local".equalsIgnoreCase(VectorConfig.aiProvider)
+                    && inside(mx, my, x, y + 286, x + 330, y + 313)) {
+                VectorConfig.shareConversationContext = !VectorConfig.shareConversationContext;
+                VectorConfig.save(); playUiSound(); return true;
+            }
             return true;
         }
         if (tab == Tab.SETTINGS) {
