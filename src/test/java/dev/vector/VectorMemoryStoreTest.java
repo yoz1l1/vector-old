@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
@@ -45,6 +46,19 @@ class VectorMemoryStoreTest {
             VectorConfig.historyMaxBytes = originalHistoryLimit;
             VectorConfig.memoryMaxBytes = originalMemoryLimit;
         }
+    }
+
+    @Test
+    void appendRepairsInterruptedTrailingRecordBeforeWritingNewTurn() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
+        Files.writeString(history, "{\\\"user\\\":\\\"complete\\\"}\\n{\\\"user\\\":\\\"torn");
+        VectorMemoryStore.recordTurn("new turn", "reply");
+
+        List<JsonObject> records = VectorMemoryStore.recentHistory(10);
+        assertEquals(2, records.size());
+        assertEquals("complete", records.get(0).get("user").getAsString());
+        assertEquals("new turn", records.get(1).get("user").getAsString());
     }
 
     @Test
