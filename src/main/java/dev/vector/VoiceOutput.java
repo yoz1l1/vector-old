@@ -1,5 +1,9 @@
 package dev.vector;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
@@ -386,7 +390,7 @@ public final class VoiceOutput {
             Path selectedConfig = configPath(voice);
             boolean modelValid = Files.isRegularFile(selectedModel)
                     && (VERIFIED_VOICES.contains(voice) || modelHash(voice).equalsIgnoreCase(sha256(selectedModel)));
-            boolean configValid = Files.isRegularFile(selectedConfig);
+            boolean configValid = Files.isRegularFile(selectedConfig) && isValidVoiceConfig(selectedConfig);
             if (configValid && DMITRI.equals(voice)) {
                 String configText = Files.readString(selectedConfig, StandardCharsets.UTF_8);
                 configValid = configText.contains("piper_version") && configText.contains("1.0.0")
@@ -442,11 +446,34 @@ public final class VoiceOutput {
                 lastError = "Загружаю конфигурацию " + getVoiceLabel(voice) + "...";
                 Path temp = config.resolveSibling(configName + ".part");
                 download(voiceBase(voice) + configName, temp, 1024L * 1024L);
-                if (Files.size(temp) < 1000L) throw new IllegalStateException("Файл конфигурации голоса повреждён.");
+                if (Files.size(temp) < 1000L || !isValidVoiceConfig(temp)
+                        || (DMITRI.equals(voice) && !configCompatibleWithLegacyPiper(temp))) {
+                    Files.deleteIfExists(temp);
+                    throw new IllegalStateException("Файл конфигурации голоса повреждён или имеет неверный формат.");
+                }
                 Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
             }
             VERIFIED_VOICES.add(voice);
             lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+        }
+    }
+
+    static boolean isValidVoiceConfig(Path config) {
+        try {
+            JsonElement parsed = JsonParser.parseString(Files.readString(config, StandardCharsets.UTF_8));
+            if (!parsed.isJsonObject()) return false;
+            JsonObject root = parsed.getAsJsonObject();
+            if (!root.has("audio") || !root.get("audio").isJsonObject()) return false;
+            JsonObject audio = root.getAsJsonObject("audio");
+            if (!audio.has("sample_rate") || !audio.get("sample_rate").isJsonPrimitive()
+                    || !audio.get("sample_rate").getAsJsonPrimitive().isNumber()
+                    || audio.get("sample_rate").getAsInt() <= 0) return false;
+            if (!root.has("phoneme_id_map") || !root.get("phoneme_id_map").isJsonObject()
+                    || root.getAsJsonObject("phoneme_id_map").size() == 0) return false;
+            return root.has("phoneme_type") && root.get("phoneme_type").isJsonPrimitive()
+                    && root.get("phoneme_type").getAsJsonPrimitive().isString();
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
