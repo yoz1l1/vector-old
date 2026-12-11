@@ -31,6 +31,9 @@ class VectorExtensionSdkTest {
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("structure_category"));
         assertEquals(16, VectorExtensionSdk.getTrigger("structure_category").maximumThreshold());
         assertEquals("player_position_read", VectorExtensionSdk.getRequiredPermission("player_y_below"));
+        assertEquals("player_position_read", VectorExtensionSdk.getRequiredPermission("player_y_above"));
+        assertEquals(-2048, VectorExtensionSdk.getTrigger("player_y_above").minimumThreshold());
+        assertEquals(2048, VectorExtensionSdk.getTrigger("player_y_above").maximumThreshold());
         assertEquals(-2048, VectorExtensionSdk.getTrigger("player_y_below").minimumThreshold());
         assertEquals(2048, VectorExtensionSdk.getTrigger("player_y_below").maximumThreshold());
         assertEquals(3, VectorExtensionSdk.getTrigger("world_time_period").maximumThreshold());
@@ -100,6 +103,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("biome_category"));
         assertTrue(contract.contains("structure_category"));
         assertTrue(contract.contains("player_y_below"));
+        assertTrue(contract.contains("player_y_above"));
+        assertTrue(contract.contains("строго выше порога"));
         assertTrue(contract.contains("строго ниже порога"));
         assertTrue(contract.contains("уже загруженные чанки без поиска и генерации"));
         assertTrue(contract.contains("weather_raining"));
