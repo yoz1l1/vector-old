@@ -47,8 +47,7 @@ public final class LocalQwenInstaller {
         Path model = dataDir.resolve("models").resolve(MODEL_FILE);
         Path marker = dataDir.resolve(".qwen-installed");
         try {
-            if (!Files.isRegularFile(marker) || !Files.isRegularFile(model)
-                    || Files.size(model) < 2_000_000_000L) return false;
+            if (!Files.isRegularFile(marker) || !isVerifiedModel(model)) return false;
             String expected = MODEL_SHA256 + "\n" + RUNTIME_SHA256;
             if (!Files.readString(marker).equals(expected)) return false;
             return isRuntimeVerified(dataDir.resolve("runtime"));
