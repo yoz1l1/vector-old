@@ -98,6 +98,7 @@ public final class LocalQwenInstaller {
             throw new IOException("Автоустановка сейчас поддерживает только Windows x64 CPU");
         }
 
+        recoverRuntime(dataDir, runtimeDir);
         if (!isRuntimeVerified(runtimeDir)) {
             installRuntime(dataDir, runtimeDir);
         } else {
@@ -156,13 +157,10 @@ public final class LocalQwenInstaller {
             if (executable == null) throw new IOException("В архиве не найден llama-server.exe");
             String executableSha256 = sha256(executable);
 
-            // Recover an interrupted previous transaction before starting a new one.
+            // A stale invalid backup may remain after a previous failed recovery.
+            // A verified backup has already been restored by recoverRuntime().
             Path backup = dataDir.resolve("runtime.previous");
-            if (!Files.exists(runtimeDir) && Files.exists(backup)) {
-                moveAtomic(backup, runtimeDir);
-            } else if (Files.exists(runtimeDir) && Files.exists(backup)) {
-                deleteTree(backup);
-            }
+            if (Files.exists(backup)) deleteTree(backup);
 
             // Stage the replacement beside the live runtime. Keep the current
             // runtime until the new copy has been activated and checked.
@@ -212,9 +210,27 @@ public final class LocalQwenInstaller {
         }
     }
 
+    static void recoverRuntime(Path dataDir, Path runtimeDir) throws IOException {
+        Path backup = dataDir.resolve("runtime.previous");
+        boolean liveVerified = isRuntimeVerified(runtimeDir);
+        boolean backupVerified = isRuntimeVerified(backup);
+
+        if (liveVerified) {
+            if (Files.exists(backup)) deleteTree(backup);
+            return;
+        }
+        if (backupVerified) {
+            if (Files.exists(runtimeDir)) deleteTree(runtimeDir);
+            moveAtomic(backup, runtimeDir);
+        }
+        // Never discard an unverified backup automatically. It may be the only
+        // remaining copy worth inspecting after an interrupted filesystem operation.
+    }
+
     private static void download(String source, Path target, long maxBytes, long baseline,
                                  Path dataDir, String label, String expectedSha) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(source).openConnection();
+        boolean verified = false;
         try {
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(30000);
@@ -259,8 +275,17 @@ public final class LocalQwenInstaller {
             if (!actual.equalsIgnoreCase(expectedSha)) {
                 throw new IOException("SHA-256 не совпал; файл удалён");
             }
+            verified = true;
         } finally {
             connection.disconnect();
+            if (!verified) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException cleanupFailure) {
+                    System.err.println("[VECTOR] Не удалось удалить неполную загрузку "
+                            + target + ": " + cleanupFailure.getMessage());
+                }
+            }
         }
     }
 
