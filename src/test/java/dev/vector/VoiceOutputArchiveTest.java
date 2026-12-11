@@ -89,7 +89,7 @@ class VoiceOutputArchiveTest {
     void acceptsStructurallyValidVoiceConfiguration() throws Exception {
         Path config = tempDir.resolve("voice.json");
         Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
-                + "\"phoneme_id_map\":{\"a\":[1]},\"phoneme_type\":\"espeak\"}");
+                + "\"phoneme_id_map\":{\"a\":[1]}}");
 
         assertTrue(VoiceOutput.isValidVoiceConfig(config));
     }
