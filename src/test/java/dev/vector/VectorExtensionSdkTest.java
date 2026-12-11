@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
@@ -30,6 +30,9 @@ class VectorExtensionSdkTest {
         assertEquals(12, VectorExtensionSdk.getTrigger("biome_category").maximumThreshold());
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("structure_category"));
         assertEquals(16, VectorExtensionSdk.getTrigger("structure_category").maximumThreshold());
+        assertEquals("player_position_read", VectorExtensionSdk.getRequiredPermission("player_y_below"));
+        assertEquals(-2048, VectorExtensionSdk.getTrigger("player_y_below").minimumThreshold());
+        assertEquals(2048, VectorExtensionSdk.getTrigger("player_y_below").maximumThreshold());
         assertEquals(3, VectorExtensionSdk.getTrigger("world_time_period").maximumThreshold());
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("weather_raining"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("weather_thundering"));
@@ -96,6 +99,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("world_dimension"));
         assertTrue(contract.contains("biome_category"));
         assertTrue(contract.contains("structure_category"));
+        assertTrue(contract.contains("player_y_below"));
+        assertTrue(contract.contains("строго ниже порога"));
         assertTrue(contract.contains("уже загруженные чанки без поиска и генерации"));
         assertTrue(contract.contains("weather_raining"));
         assertTrue(contract.contains("weather_thundering"));
@@ -140,6 +145,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("auto_aim"));
         assertTrue(contract.contains("game_exit"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().get("world_info_read").contains("тип уже обнаруженной структуры мира"));
+        assertTrue(VectorExtensionSdk.getReadCapabilities().get("player_position_read").contains("высоту игрока по координате Y"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
