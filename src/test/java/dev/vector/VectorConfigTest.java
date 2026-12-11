@@ -94,6 +94,26 @@ class VectorConfigTest {
     }
 
     @Test
+    void cloudConversationContextSharingDefaultsOffAndPersistsExplicitChoice() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertFalse(VectorConfig.shareConversationContext);
+        VectorConfig.shareConversationContext = true;
+        VectorConfig.save();
+        VectorConfig.shareConversationContext = false;
+
+        VectorConfig.load(tempDir);
+
+        assertTrue(VectorConfig.shareConversationContext);
+        assertTrue(Files.readString(configDir.resolve("config.json"), StandardCharsets.UTF_8)
+                .contains("\"shareConversationContext\": true"));
+    }
+
+    @Test
     void preservesSecretsWhenGeneralConfigDoesNotExist() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
