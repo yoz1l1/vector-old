@@ -188,14 +188,18 @@ public final class VectorAutomationModuleStore {
     }
 
     private static String createPendingMultiTriggerModule(JsonObject model) throws IOException {
-        if (model.has("matchMode")) {
-            requireKeys(model, Set.of("displayName", "triggers", "cooldownSeconds", "operations", "matchMode"), "корневого объекта");
-        } else {
-            requireKeys(model, Set.of("displayName", "triggers", "cooldownSeconds", "operations"), "корневого объекта");
-        }
+        java.util.Set<String> allowedKeys = new java.util.HashSet<>(
+                Set.of("displayName", "triggers", "cooldownSeconds", "operations"));
+        if (model.has("matchMode")) allowedKeys.add("matchMode");
+        if (model.has("fireMode")) allowedKeys.add("fireMode");
+        requireKeys(model, allowedKeys, "корневого объекта");
         String matchMode = model.has("matchMode") ? requiredString(model, "matchMode", 8) : "any";
         if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
             throw new IOException("matchMode должен быть any или all.");
+        }
+        String fireMode = model.has("fireMode") ? requiredString(model, "fireMode", 16) : "repeat";
+        if (!"repeat".equals(fireMode) && !"on_enter".equals(fireMode)) {
+            throw new IOException("fireMode должен быть repeat или on_enter.");
         }
         String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
         if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
@@ -256,6 +260,7 @@ public final class VectorAutomationModuleStore {
         spec.addProperty("id", id);
         spec.addProperty("cooldownSeconds", cooldown);
         spec.addProperty("matchMode", matchMode);
+        if (!"repeat".equals(fireMode)) spec.addProperty("fireMode", fireMode);
         com.google.gson.JsonArray storedTriggers = new com.google.gson.JsonArray();
         for (TriggerCondition condition : triggers) {
             JsonObject stored = new JsonObject();
