@@ -43,6 +43,17 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void weatherTriggersReflectRainAndThunderFlags() {
+        var raining = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, false);
+        assertTrue(raining.matchesTrigger("weather_raining", 1));
+        assertFalse(raining.matchesTrigger("weather_thundering", 1));
+        assertFalse(raining.matchesTrigger("weather_raining", 0));
+
+        var thunder = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, true);
+        assertTrue(thunder.matchesTrigger("weather_thundering", 1));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -67,6 +78,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(6, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(8, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
