@@ -324,7 +324,7 @@ public final class VectorAutomationModuleStore {
             requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "operations"), "automation");
         } else if (schemaVersion == 3) {
             if (spec.has("matchMode")) {
-                requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations", "matchMode"), "automation");
+                requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations", "matchMode", "fireMode"), "automation");
             } else {
                 requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations"), "automation");
             }
@@ -377,13 +377,17 @@ public final class VectorAutomationModuleStore {
             if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
                 throw new IOException("Режим условий автоматизации недопустим.");
             }
+            String fireMode = spec.has("fireMode") ? requiredString(spec, "fireMode", 16) : "repeat";
+            if (!"repeat".equals(fireMode) && !"on_enter".equals(fireMode)) {
+                throw new IOException("Режим срабатывания автоматизации недопустим.");
+            }
             java.util.Set<String> requiredReadPermissions = new java.util.LinkedHashSet<>();
             for (TriggerCondition condition : triggers) {
                 String permissionId = VectorExtensionSdk.getRequiredPermission(condition.type());
                 if (permissionId == null) throw new IOException("Для события не найдено разрешение чтения.");
                 requiredReadPermissions.add(permissionId);
             }
-            return new Rule(triggers, operationCalls, cooldown, requiredReadPermissions, "all".equals(matchMode));
+            return new Rule(triggers, operationCalls, cooldown, requiredReadPermissions, "all".equals(matchMode), "on_enter".equals(fireMode));
         }
         int threshold = requiredInt(spec, "threshold");
         if (threshold < triggerDescriptor.minimumThreshold()
@@ -471,6 +475,7 @@ public final class VectorAutomationModuleStore {
         public final boolean requiresPlayerStatusPermission;
         public final java.util.Set<String> requiredReadPermissions;
         public final boolean matchAllTriggers;
+        public final boolean fireOnEnter;
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
             if (snapshot == null) return false;
@@ -492,6 +497,7 @@ public final class VectorAutomationModuleStore {
             this.trigger = trigger;
             this.triggers = java.util.List.of(new TriggerCondition(trigger, threshold));
             this.matchAllTriggers = false;
+            this.fireOnEnter = false;
             this.requiredReadPermissions = java.util.Set.copyOf(requiredReadPermissions);
             this.requiresPlayerStatusPermission = this.requiredReadPermissions.contains("player_status_read");
             this.operations = java.util.List.copyOf(operations);
@@ -506,10 +512,11 @@ public final class VectorAutomationModuleStore {
         private Rule(java.util.List<TriggerCondition> triggers,
                      java.util.List<VectorOperationRegistry.OperationCall> operations,
                      int cooldownSeconds, java.util.Set<String> requiredReadPermissions,
-                     boolean matchAllTriggers) {
+                     boolean matchAllTriggers, boolean fireOnEnter) {
             this.trigger = null;
             this.triggers = java.util.List.copyOf(triggers);
             this.matchAllTriggers = matchAllTriggers;
+            this.fireOnEnter = fireOnEnter;
             this.requiredReadPermissions = java.util.Set.copyOf(requiredReadPermissions);
             this.requiresPlayerStatusPermission = this.requiredReadPermissions.contains("player_status_read");
             this.operations = java.util.List.copyOf(operations);
