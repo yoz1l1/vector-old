@@ -27,7 +27,7 @@ public final class VectorMemoryStore {
     private static Path root;
     private static Path historyFile;
     private static Path memoriesFile;
-    private static final int MAX_TEXT_CHARS = 16_384;
+    private static final int MAX_TEXT_CHARS = 7_000;
     private static final int MAX_CATEGORY_CHARS = 128;
     private static final int MAX_RECORD_BYTES = 64 * 1024;
 
