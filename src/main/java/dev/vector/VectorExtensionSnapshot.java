@@ -180,6 +180,11 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "air_below" -> threshold >= 1 && threshold <= 299 && airSupply < threshold;
             case "world_time_below" -> threshold >= 1 && threshold <= 23999
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
+            case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
+                    && (threshold == 0 ? worldTime < 1000
+                    : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
+                    : threshold == 2 ? worldTime >= 12000 && worldTime < 13000
+                    : worldTime >= 13000);
             case "weather_raining" -> threshold == 1 && raining;
             case "weather_thundering" -> threshold == 1 && thundering;
             case "weather_clear" -> threshold == 1 && !raining && !thundering;
