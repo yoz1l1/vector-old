@@ -430,13 +430,13 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                     && playerY != NO_PLAYER_Y_DATA && playerY < threshold;
             case "player_y_above" -> threshold >= -2048 && threshold <= 2048
                     && playerY != NO_PLAYER_Y_DATA && playerY > threshold;
-            case "player_x_below" -> threshold >= -30_000_000 && threshold <= 30_000_000
+            case "player_x_below" -> threshold >= -30_000_001 && threshold <= 30_000_001
                     && playerX != NO_PLAYER_XZ_DATA && playerX < threshold;
-            case "player_x_above" -> threshold >= -30_000_000 && threshold <= 30_000_000
+            case "player_x_above" -> threshold >= -30_000_001 && threshold <= 30_000_001
                     && playerX != NO_PLAYER_XZ_DATA && playerX > threshold;
-            case "player_z_below" -> threshold >= -30_000_000 && threshold <= 30_000_000
+            case "player_z_below" -> threshold >= -30_000_001 && threshold <= 30_000_001
                     && playerZ != NO_PLAYER_XZ_DATA && playerZ < threshold;
-            case "player_z_above" -> threshold >= -30_000_000 && threshold <= 30_000_000
+            case "player_z_above" -> threshold >= -30_000_001 && threshold <= 30_000_001
                     && playerZ != NO_PLAYER_XZ_DATA && playerZ > threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
