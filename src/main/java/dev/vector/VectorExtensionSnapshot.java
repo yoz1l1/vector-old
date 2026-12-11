@@ -2,6 +2,7 @@ package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
 
 /**
  * Immutable, read-only snapshot of approved scalar player values exposed by SDK v1.
@@ -9,13 +10,15 @@ import net.minecraft.item.ItemStack;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
     public static final int NO_EXPERIENCE_DATA = -1;
     /** -1 means no world time was available when the snapshot was captured. */
     public static final int NO_WORLD_TIME_DATA = -1;
+    /** Dimension codes: 0 overworld, 1 nether, 2 end; -1 means unavailable or custom. */
+    public static final int NO_DIMENSION_DATA = -1;
 
     /** Compatibility constructor for callers that only provide the original SDK v1 fields. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent) {
@@ -95,6 +98,19 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 onGround, sprinting, sneaking, swimming, touchingWater, climbing, false, false, false);
     }
 
+    /** Compatibility constructor preserving the previous 20-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying,
+                                   boolean inLava, boolean wet, int inventoryOccupiedSlots) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, NO_DIMENSION_DATA);
+    }
+
     /** Compatibility constructor preserving the previous 19-field snapshot signature. */
     public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
                                    int experienceLevel, int airSupply, int worldTime, boolean raining,
@@ -104,7 +120,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                                    boolean inLava, boolean wet) {
         this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
                 raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
-                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet, -1);
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet, -1, NO_DIMENSION_DATA);
     }
 
     public VectorExtensionSnapshot {
@@ -137,6 +153,9 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (inventoryOccupiedSlots != -1 && (inventoryOccupiedSlots < 0 || inventoryOccupiedSlots > 41)) {
             throw new IllegalArgumentException("inventoryOccupiedSlots must be -1 or 0..41");
         }
+        if (dimension != NO_DIMENSION_DATA && (dimension < 0 || dimension > 2)) {
+            throw new IllegalArgumentException("dimension must be -1 or 0..2");
+        }
     }
 
     /** Captures only explicitly approved scalar fields on the client thread. */
@@ -151,6 +170,10 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         int worldTime = client.world == null ? NO_WORLD_TIME_DATA
                 : (int) Math.floorMod(client.world.getTimeOfDay(), 24000L);
         var inventory = client.player.getInventory();
+        int dimension = client.world == null ? NO_DIMENSION_DATA
+                : client.world.getRegistryKey().equals(World.OVERWORLD) ? 0
+                : client.world.getRegistryKey().equals(World.NETHER) ? 1
+                : client.world.getRegistryKey().equals(World.END) ? 2 : NO_DIMENSION_DATA;
         int occupiedInventorySlots = 0;
         for (int slot = 0; slot < Math.min(inventory.size(), 41); slot++) {
             ItemStack stack = inventory.getStack(slot);
@@ -163,7 +186,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.world != null && client.world.isThundering(),
                 client.player.getInventory().selectedSlot, client.player.getMainHandStack().getCount(), client.player.isOnGround(), client.player.isSprinting(), client.player.isSneaking(),
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
-                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots);
+                client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots, dimension);
     }
 
     /** Evaluates only trigger identifiers registered in the SDK. */
@@ -180,6 +203,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
             case "air_below" -> threshold >= 1 && threshold <= 299 && airSupply < threshold;
             case "world_time_below" -> threshold >= 1 && threshold <= 23999
                     && worldTime != NO_WORLD_TIME_DATA && worldTime < threshold;
+            case "world_dimension" -> threshold >= 0 && threshold <= 2 && dimension == threshold;
             case "world_time_period" -> worldTime != NO_WORLD_TIME_DATA && threshold >= 0 && threshold <= 3
                     && (threshold == 0 ? worldTime < 1000
                     : threshold == 1 ? worldTime >= 1000 && worldTime < 12000
