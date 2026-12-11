@@ -294,7 +294,7 @@ public final class LocalQwenInstaller {
         return expanded;
     }
 
-    private static boolean isVerifiedModel(Path model) {
+    static boolean isVerifiedModel(Path model) {
         if (!Files.isRegularFile(model)) return false;
         try (InputStream input = Files.newInputStream(model)) {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
