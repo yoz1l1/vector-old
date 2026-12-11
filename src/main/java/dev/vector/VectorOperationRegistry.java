@@ -3,7 +3,6 @@ package dev.vector;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 
@@ -90,11 +89,11 @@ public final class VectorOperationRegistry {
                     if (client.player == null) return false;
                     switch (signal) {
                         case "success" -> client.player.playSound(
-                                SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                                SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.6F, 1.0F);
                         case "alert" -> client.player.playSound(
-                                SoundEvents.BLOCK_NOTE_BLOCK_BELL, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                                SoundEvents.BLOCK_NOTE_BLOCK_BELL, 0.6F, 1.0F);
                         case "reminder" -> client.player.playSound(
-                                SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.45F, 1.0F);
+                                SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45F, 1.0F);
                         default -> { return false; }
                     }
                     VectorExtensionManager.log(id, "Звуковой сигнал HUD воспроизведён: " + signal + ".");
