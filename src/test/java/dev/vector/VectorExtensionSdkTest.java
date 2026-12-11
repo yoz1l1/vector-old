@@ -70,6 +70,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("weather_thundering"));
         assertTrue(contract.contains("selected_hotbar_slot"));
         assertTrue(contract.contains("selected_hotbar_item_count_below"));
+        assertTrue(contract.contains("selectedHotbarSlot"));
+        assertTrue(contract.contains("selectedHotbarItemCount"));
         assertTrue(contract.contains("raining (boolean)"));
         assertTrue(contract.contains("thundering (boolean)"));
         assertTrue(contract.contains("worldTime"));
