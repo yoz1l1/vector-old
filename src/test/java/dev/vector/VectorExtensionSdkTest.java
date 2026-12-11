@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit"),
@@ -28,6 +28,9 @@ class VectorExtensionSdkTest {
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_slot"));
         assertEquals(0, VectorExtensionSdk.getTrigger("selected_hotbar_slot").minimumThreshold());
         assertEquals(8, VectorExtensionSdk.getTrigger("selected_hotbar_slot").maximumThreshold());
+        assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_item_count_below"));
+        assertEquals(1, VectorExtensionSdk.getTrigger("selected_hotbar_item_count_below").minimumThreshold());
+        assertEquals(99, VectorExtensionSdk.getTrigger("selected_hotbar_item_count_below").maximumThreshold());
     }
 
     @Test
@@ -66,6 +69,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("weather_raining"));
         assertTrue(contract.contains("weather_thundering"));
         assertTrue(contract.contains("selected_hotbar_slot"));
+        assertTrue(contract.contains("selected_hotbar_item_count_below"));
         assertTrue(contract.contains("raining (boolean)"));
         assertTrue(contract.contains("thundering (boolean)"));
         assertTrue(contract.contains("worldTime"));
