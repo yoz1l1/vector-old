@@ -44,7 +44,7 @@ class VectorAutomationModuleStoreTest {
         assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
         assertFalse(VectorPermissionStore.isExtensionEnabled(id));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
-        assertEquals(java.util.Set.of("hud_notify"), VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertEquals(java.util.Set.of("hud_notify", "player_status_read"), VectorPermissionStore.getExtensionPermissions(id).keySet());
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
@@ -52,6 +52,7 @@ class VectorAutomationModuleStoreTest {
 
         VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
         assertEquals("durability_below", rule.trigger);
+        assertTrue(rule.requiresPlayerStatusPermission);
         assertEquals("notify", rule.action);
         assertEquals(20, rule.threshold);
         assertEquals(60, rule.cooldownSeconds);
@@ -328,7 +329,7 @@ class VectorAutomationModuleStoreTest {
                 }
                 """;
         String id = VectorAutomationModuleStore.createPendingModule(proposal);
-        assertEquals(java.util.Set.of("hud_notify", "hud_actionbar"),
+        assertEquals(java.util.Set.of("hud_notify", "hud_actionbar", "player_status_read"),
                 VectorPermissionStore.getExtensionPermissions(id).keySet());
         var rule = VectorAutomationModuleStore.loadRule(id);
         assertEquals(2, rule.operations.size());
