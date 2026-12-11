@@ -55,6 +55,25 @@ class VectorConfigTest {
     }
 
     @Test
+    void recoversLegacyKeysWhenDedicatedSecretsJsonIsMalformed() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"),
+                "{\\\"aiProvider\\\":\\\"groq\\\",\\\"aiApiKey\\\":\\\"legacy-recovery-key\\\"}",
+                StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("secrets.json"), "{not-json", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals("legacy-recovery-key", VectorConfig.groqApiKey);
+        assertEquals("", VectorConfig.aiApiKey);
+        String repairedSecrets = Files.readString(configDir.resolve("secrets.json"), StandardCharsets.UTF_8);
+        assertTrue(repairedSecrets.contains("legacy-recovery-key"));
+        assertFalse(Files.readString(configDir.resolve("config.json"), StandardCharsets.UTF_8)
+                .contains("legacy-recovery-key"));
+    }
+
+    @Test
     void preservesSecretsWhenGeneralConfigDoesNotExist() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
