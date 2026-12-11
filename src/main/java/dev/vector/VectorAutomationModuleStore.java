@@ -138,8 +138,12 @@ public final class VectorAutomationModuleStore {
         }
         // Every declarative player-state trigger requires its own read permission.
         // This is inferred by the host rather than trusted to model-generated JSON.
-        String triggerPermission = "player_status_read";
-        permissions.put(triggerPermission, VectorExtensionSdk.getPermissionCatalog().get(triggerPermission));
+        String triggerPermission = triggerDescriptor.requiredPermission();
+        String triggerPermissionDescription = VectorExtensionSdk.getPermissionCatalog().get(triggerPermission);
+        if (triggerPermission == null || triggerPermissionDescription == null) {
+            throw new IOException("Для события " + triggerType + " не найдено разрешение чтения.");
+        }
+        permissions.put(triggerPermission, triggerPermissionDescription);
         if (operationFormat) {
             for (VectorOperationRegistry.OperationCall call : operationCalls) {
                 String permissionId = VectorOperationRegistry.getRequiredPermission(call.id());
@@ -221,7 +225,14 @@ public final class VectorAutomationModuleStore {
         // Permissions are inferred from the requested triggers and operations.
         // They are still default-off and must be explicitly enabled by the player.
         Map<String, String> permissions = new LinkedHashMap<>();
-        permissions.put("player_status_read", VectorExtensionSdk.getPermissionCatalog().get("player_status_read"));
+        for (TriggerCondition condition : triggers) {
+            String permissionId = VectorExtensionSdk.getRequiredPermission(condition.type());
+            String description = VectorExtensionSdk.getPermissionCatalog().get(permissionId);
+            if (permissionId == null || description == null) {
+                throw new IOException("Для события " + condition.type() + " не найдено разрешение чтения.");
+            }
+            permissions.put(permissionId, description);
+        }
         for (VectorOperationRegistry.OperationCall call : operationCalls) {
             String permissionId = VectorOperationRegistry.getRequiredPermission(call.id());
             String description = VectorExtensionSdk.getPermissionCatalog().get(permissionId);
@@ -349,14 +360,21 @@ public final class VectorAutomationModuleStore {
                 }
                 triggers.add(new TriggerCondition(type, value));
             }
-            return new Rule(triggers, operationCalls, cooldown, true);
+            java.util.Set<String> requiredReadPermissions = new java.util.LinkedHashSet<>();
+            for (TriggerCondition condition : triggers) {
+                String permissionId = VectorExtensionSdk.getRequiredPermission(condition.type());
+                if (permissionId == null) throw new IOException("Для события не найдено разрешение чтения.");
+                requiredReadPermissions.add(permissionId);
+            }
+            return new Rule(triggers, operationCalls, cooldown, requiredReadPermissions);
         }
         int threshold = requiredInt(spec, "threshold");
         if (threshold < triggerDescriptor.minimumThreshold()
                 || threshold > triggerDescriptor.maximumThreshold()) {
             throw new IOException("Порог автоматизации вне допустимого диапазона SDK.");
         }
-        return new Rule(trigger, operationCalls, threshold, cooldown, true);
+        return new Rule(trigger, operationCalls, threshold, cooldown,
+                java.util.Set.of(triggerDescriptor.requiredPermission()));
     }
 
     private static JsonObject parseObject(String response) throws IOException {
@@ -434,6 +452,7 @@ public final class VectorAutomationModuleStore {
         public final String trigger;
         public final java.util.List<TriggerCondition> triggers;
         public final boolean requiresPlayerStatusPermission;
+        public final java.util.Set<String> requiredReadPermissions;
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
             if (snapshot == null) return false;
@@ -449,10 +468,11 @@ public final class VectorAutomationModuleStore {
         public final int cooldownSeconds;
 
         private Rule(String trigger, java.util.List<VectorOperationRegistry.OperationCall> operations,
-                     int threshold, int cooldownSeconds, boolean requiresPlayerStatusPermission) {
+                     int threshold, int cooldownSeconds, java.util.Set<String> requiredReadPermissions) {
             this.trigger = trigger;
             this.triggers = java.util.List.of(new TriggerCondition(trigger, threshold));
-            this.requiresPlayerStatusPermission = requiresPlayerStatusPermission;
+            this.requiredReadPermissions = java.util.Set.copyOf(requiredReadPermissions);
+            this.requiresPlayerStatusPermission = this.requiredReadPermissions.contains("player_status_read");
             this.operations = java.util.List.copyOf(operations);
             this.action = operations.size() == 1
                     ? ("hud.notify".equals(operations.get(0).id()) ? "notify"
