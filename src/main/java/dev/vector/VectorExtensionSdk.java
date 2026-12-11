@@ -68,6 +68,9 @@ public final class VectorExtensionSdk {
             Map.entry("weather_thundering", new TriggerDescriptor("weather_thundering",
                     "Срабатывает, пока в текущем мире гроза.", 1, 1, "значение 1 (включено)",
                     "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира.")),
+            Map.entry("weather_clear", new TriggerDescriptor("weather_clear",
+                    "Срабатывает, когда в мире нет дождя и грозы.", 1, 1, "значение 1 (включено)",
+                    "world_info_read", "Разрешает читать состояние погоды мира.")),
             Map.entry("selected_hotbar_slot", new TriggerDescriptor("selected_hotbar_slot",
                     "Срабатывает, когда выбран указанный слот хотбара (0..8).", 0, 8, "номер слота хотбара",
                     "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.")),
@@ -75,6 +78,9 @@ public final class VectorExtensionSdk {
                     "Срабатывает, когда количество предметов в выбранном слоте меньше порога (1..99).",
                     1, 99, "количество предметов в выбранном слоте",
                     "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.")),
+            Map.entry("selected_hotbar_item_empty", new TriggerDescriptor("selected_hotbar_item_empty",
+                    "Срабатывает, когда выбранный слот хотбара пуст.", 1, 1, "значение 1 (включено)",
+                    "inventory_read", "Разрешает читать выбранный слот и количество предметов.")),
             Map.entry("player_on_ground", new TriggerDescriptor("player_on_ground",
                     "Срабатывает, пока игрок стоит на земле.", 1, 1, "значение 1 (включено)",
                     "player_status_read", "Разрешает читать здоровье, голод, опыт, воздух, прочность экипировки и состояние игрока.")),
@@ -172,8 +178,10 @@ public final class VectorExtensionSdk {
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
+                + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
                 + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\n"
-                + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"                + "player_on_ground: порог 1 (включено), пока игрок стоит на земле; требуется player_status_read.\n"                + "player_sprinting: порог 1 (включено), пока игрок движется спринтом; требуется player_status_read.\n"
+                + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"
+                + "selected_hotbar_item_empty: порог 1 (включено), когда выбранный слот хотбара пуст; требуется inventory_read.\n"                + "player_on_ground: порог 1 (включено), пока игрок стоит на земле; требуется player_status_read.\n"                + "player_sprinting: порог 1 (включено), пока игрок движется спринтом; требуется player_status_read.\n"
                 + "player_sneaking: порог 1 (включено), пока игрок крадётся; требуется player_status_read.\n"
                 + "player_swimming: порог 1 (включено), пока игрок плывёт; требуется player_status_read.\n"
                 + "player_in_water: порог 1 (включено), пока игрок находится в воде; требуется player_status_read.\n"
