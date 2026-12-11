@@ -29,6 +29,9 @@ import java.util.zip.ZipInputStream;
 public final class VoiceOutput {
     private static final String PIPER_ARCHIVE =
             "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
+    // SHA-256 pinned for the exact upstream 2023.11.14-2 Windows x64 release asset.
+    private static final String PIPER_ARCHIVE_SHA256 =
+            "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea";
     private static final String IRINA = "ru_RU-irina-medium";
     private static final String DMITRI = "ru_RU-dmitri-medium";
     private static final String IRINA_BASE =
@@ -407,10 +410,17 @@ public final class VoiceOutput {
             if (!Files.isRegularFile(exe)) {
                 lastError = "Загружаю движок Piper...";
                 Path archive = baseDir().resolve("piper-windows.zip.part");
-                download(PIPER_ARCHIVE, archive, 40L * 1024L * 1024L);
-                Path runtime = baseDir().resolve("runtime");
-                extractZip(archive, runtime);
-                Files.deleteIfExists(archive);
+                try {
+                    download(PIPER_ARCHIVE, archive, 40L * 1024L * 1024L);
+                    String archiveDigest = sha256(archive);
+                    if (!PIPER_ARCHIVE_SHA256.equalsIgnoreCase(archiveDigest)) {
+                        throw new IllegalStateException("Контрольная сумма архива Piper не совпала; установка остановлена.");
+                    }
+                    Path runtime = baseDir().resolve("runtime");
+                    extractZip(archive, runtime);
+                } finally {
+                    Files.deleteIfExists(archive);
+                }
                 exe = findExecutable();
                 if (!Files.isRegularFile(exe)) throw new IllegalStateException("В архиве Piper не найден piper.exe.");
             }
