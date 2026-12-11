@@ -57,6 +57,26 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void worldDimensionTriggerMatchesOnlyVanillaDimensions() {
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 0).matchesTrigger("world_dimension", 0));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 1).matchesTrigger("world_dimension", 1));
+        assertTrue(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 2).matchesTrigger("world_dimension", 2));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1).matchesTrigger("world_dimension", 0));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, -1).matchesTrigger("world_dimension", 0));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000,
+                false, false, 0, 0, true, false, false, false, false, false,
+                false, false, false, 0, 3).matchesTrigger("world_dimension", 3));
+    }
+
+    @Test
     void weatherTriggersReflectRainAndThunderFlags() {
         var raining = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, false);
         assertTrue(raining.matchesTrigger("weather_raining", 1));
