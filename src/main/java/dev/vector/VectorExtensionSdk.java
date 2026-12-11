@@ -70,6 +70,10 @@ public final class VectorExtensionSdk {
                     "world_info_read", "Разрешает читать время суток, измерение и состояние погоды мира."),
             "selected_hotbar_slot", new TriggerDescriptor("selected_hotbar_slot",
                     "Срабатывает, когда выбран указанный слот хотбара (0..8).", 0, 8, "номер слота хотбара",
+                    "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара."),
+            "selected_hotbar_item_count_below", new TriggerDescriptor("selected_hotbar_item_count_below",
+                    "Срабатывает, когда количество предметов в выбранном слоте меньше порога (1..99).",
+                    1, 99, "количество предметов в выбранном слоте",
                     "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.")
     );
     private static final Map<String, ActionDescriptor> ACTIONS = Map.of(
@@ -142,6 +146,7 @@ public final class VectorExtensionSdk {
                 + "weather_raining: порог 1 (включено), пока идёт дождь или снег; требуется world_info_read.\n"
                 + "weather_thundering: порог 1 (включено), пока идёт гроза; требуется world_info_read.\n"
                 + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\n"
+                + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"
                 + "Действие notify: HUD-уведомление до " + MAX_NOTIFICATION_LENGTH
                 + " символов, требует отдельного разрешения hud_notify.\n"
                 + "Действие chat_send: обычное сообщение в игровой чат до " + MAX_CHAT_MESSAGE_LENGTH
