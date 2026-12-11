@@ -621,6 +621,40 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void onEnterFireModeIsExplicitAndDefaultsToRepeat() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Zone entry reminder",
+                  "cooldownSeconds": 90,
+                  "matchMode": "all",
+                  "fireMode": "on_enter",
+                  "triggers": [
+                    {"type": "player_x_above", "threshold": -101},
+                    {"type": "player_x_below", "threshold": 201}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Entered zone"}}
+                  ]
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.matchAllTriggers);
+        assertTrue(rule.fireOnEnter);
+
+        String legacyProposal = """
+                {
+                  "displayName": "Repeat reminder",
+                  "cooldownSeconds": 90,
+                  "triggers": [{"type": "player_x_above", "threshold": 0}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Inside"}}]
+                }
+                """;
+        String legacyId = VectorAutomationModuleStore.createPendingModule(legacyProposal);
+        assertFalse(VectorAutomationModuleStore.loadRule(legacyId).fireOnEnter);
+    }
+
+    @Test
     void worldDimensionTriggerAutomaticallyRequestsWorldReadPermission() throws Exception {
         String proposal = """
                 {
