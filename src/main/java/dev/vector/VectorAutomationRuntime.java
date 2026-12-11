@@ -42,7 +42,7 @@ public final class VectorAutomationRuntime {
         if (snapshot == null || client.player == null) {
             // A disconnect/player replacement breaks continuity: the next matching
             // tick in a world must count as a fresh entry.
-            PREVIOUS_MATCH.clear();
+            clearAllOnEnterState(PREVIOUS_MATCH);
             return;
         }
         for (String id : VectorPermissionStore.getExtensionIds()) {
@@ -117,6 +117,11 @@ public final class VectorAutomationRuntime {
     /** Removes one module's edge state, for example after its read permission is revoked. */
     static void clearOnEnterState(Map<String, Boolean> previousMatches, String id) {
         previousMatches.remove(id);
+    }
+
+    /** Clears all edge state when there is no active player/world continuity. */
+    static void clearAllOnEnterState(Map<String, Boolean> previousMatches) {
+        previousMatches.clear();
     }
 
     /** Tracks edge-trigger state and returns true only on a false-to-true transition. */
