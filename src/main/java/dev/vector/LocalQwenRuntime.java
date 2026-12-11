@@ -27,6 +27,8 @@ import java.util.function.Consumer;
 public final class LocalQwenRuntime {
     private static final String HOST = "127.0.0.1";
     private static final int PORT = 9931;
+    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_STREAM_CHARS = 1_048_576;
     private static final String BASE_URL = "http://" + HOST + ":" + PORT;
     private static final Object LOCK = new Object();
     private static final ScheduledExecutorService IDLE_MONITOR =
@@ -146,18 +148,25 @@ public final class LocalQwenRuntime {
 
             boolean streaming = request.has("stream") && request.get("stream").getAsBoolean();
             if (!streaming) {
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                try (InputStream input = connection.getInputStream()) { input.transferTo(bytes); }
-                String raw = bytes.toString(StandardCharsets.UTF_8);
+                byte[] responseBytes;
+                try (InputStream input = connection.getInputStream()) {
+                    responseBytes = readBounded(input, MAX_RESPONSE_BYTES);
+                }
+                String raw = new String(responseBytes, StandardCharsets.UTF_8);
                 return JsonParser.parseString(raw).getAsJsonObject();
             }
 
             StringBuilder generated = new StringBuilder();
             String finishReason = "stop";
+            long streamedCharacters = 0L;
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    streamedCharacters += line.length() + 1L;
+                    if (streamedCharacters > MAX_STREAM_CHARS) {
+                        throw new IOException("Потоковый ответ Qwen превысил допустимый размер 4 МиБ.");
+                    }
                     if (!line.startsWith("data:")) continue;
                     String payload = line.substring(5).trim();
                     if (payload.isEmpty()) continue;
@@ -203,6 +212,23 @@ public final class LocalQwenRuntime {
                 if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова";
             }
         }
+    }
+
+    /** Reads a local inference response without allowing unbounded heap growth. */
+    static byte[] readBounded(InputStream input, int maximumBytes) throws IOException {
+        if (input == null || maximumBytes < 1) throw new IllegalArgumentException("Invalid bounded-read arguments.");
+        ByteArrayOutputStream output = new ByteArrayOutputStream(Math.min(maximumBytes, 8192));
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (count > maximumBytes - total) {
+                throw new IOException("Ответ локальной Qwen превышает допустимый размер 4 МиБ.");
+            }
+            output.write(buffer, 0, count);
+            total += count;
+        }
+        return output.toByteArray();
     }
 
     private static void ensureStarted() throws Exception {
