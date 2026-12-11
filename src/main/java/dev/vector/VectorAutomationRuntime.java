@@ -39,7 +39,12 @@ public final class VectorAutomationRuntime {
     /** Must be called on END_CLIENT_TICK. */
     public static synchronized void tick(MinecraftClient client) {
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
-        if (snapshot == null || client.player == null) return;
+        if (snapshot == null || client.player == null) {
+            // A disconnect/player replacement breaks continuity: the next matching
+            // tick in a world must count as a fresh entry.
+            PREVIOUS_MATCH.clear();
+            return;
+        }
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
@@ -54,7 +59,14 @@ public final class VectorAutomationRuntime {
             if (!verifyPackageBeforeExecution(id, client)) continue;
 
             Path specFile = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
-            if (!Files.isRegularFile(specFile)) continue; // Trusted Java extensions are handled by VectorExtensionManager.
+            if (!Files.isRegularFile(specFile)) {
+                // This ID is no longer a declarative module. Do not retain stale
+                // edge/cooldown state if its package has changed type.
+                RULES.remove(id);
+                LAST_NOTIFICATION.remove(id);
+                PREVIOUS_MATCH.remove(id);
+                continue; // Trusted Java extensions are handled by VectorExtensionManager.
+            }
 
             VectorAutomationModuleStore.Rule rule = RULES.get(id);
             if (rule == null) {
@@ -78,7 +90,7 @@ public final class VectorAutomationRuntime {
             boolean readPermissionsGranted = rule.requiredReadPermissions.stream()
                     .allMatch(permission -> VectorPermissionStore.isExtensionPermissionEnabled(id, permission));
             if (!readPermissionsGranted) {
-                if (rule.fireOnEnter) PREVIOUS_MATCH.remove(id);
+                if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
                 continue;
             }
             boolean matches = rule.matches(snapshot);
@@ -102,6 +114,11 @@ public final class VectorAutomationRuntime {
             }
         }
     }
+    /** Removes one module's edge state, for example after its read permission is revoked. */
+    static void clearOnEnterState(Map<String, Boolean> previousMatches, String id) {
+        previousMatches.remove(id);
+    }
+
     /** Tracks edge-trigger state and returns true only on a false-to-true transition. */
     static boolean shouldFireOnEnter(Map<String, Boolean> previousMatches, String id, boolean matches) {
         boolean wasMatching = previousMatches.getOrDefault(id, false);
