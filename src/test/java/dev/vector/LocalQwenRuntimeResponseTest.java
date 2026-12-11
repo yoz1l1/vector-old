@@ -27,7 +27,7 @@ class LocalQwenRuntimeResponseTest {
 
     @Test
     void readsStreamLinesWithinBound() throws Exception {
-        try (BufferedReader reader = new BufferedReader(new StringReader("data: hello\\nnext\\n"))) {
+        try (BufferedReader reader = new BufferedReader(new StringReader("data: hello\nnext\n"))) {
             assertEquals("data: hello", LocalQwenRuntime.readBoundedLine(reader, 16));
             assertEquals("next", LocalQwenRuntime.readBoundedLine(reader, 16));
             assertNull(LocalQwenRuntime.readBoundedLine(reader, 16));
@@ -36,7 +36,7 @@ class LocalQwenRuntimeResponseTest {
 
     @Test
     void acceptsExactLimitAndFinalLineWithoutNewline() throws Exception {
-        try (BufferedReader reader = new BufferedReader(new StringReader("1234\\r\\nlast"))) {
+        try (BufferedReader reader = new BufferedReader(new StringReader("1234\r\nlast"))) {
             assertEquals("1234", LocalQwenRuntime.readBoundedLine(reader, 4));
             assertEquals("last", LocalQwenRuntime.readBoundedLine(reader, 4));
             assertNull(LocalQwenRuntime.readBoundedLine(reader, 4));
