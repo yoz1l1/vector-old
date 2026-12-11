@@ -80,6 +80,30 @@ class VectorPermissionStoreTest {
         }
     }
     @Test
+    void unknownOrFractionalSchemaVersionsAreQuarantinedAndFailClosed() throws IOException {
+        for (String schema : new String[]{"2", "1.5"}) {
+            Path isolatedGameDir = gameDirectory.resolve("schema-" + schema.replace('.', '-'));
+            Path permissions = isolatedGameDir.resolve("vector-data/permissions/permissions.json");
+            Files.createDirectories(permissions.getParent());
+            Files.writeString(permissions, """
+                    {
+                      "schemaVersion": %s,
+                      "builtin": {"inventory": true, "drop": true},
+                      "extensions": {}
+                    }
+                    """.formatted(schema));
+
+            VectorPermissionStore.initialize(isolatedGameDir);
+
+            assertFalse(VectorPermissionStore.isBuiltInEnabled("inventory"));
+            assertFalse(VectorPermissionStore.isBuiltInEnabled("drop"));
+            try (var files = Files.list(permissions.getParent())) {
+                assertTrue(files.anyMatch(file -> file.getFileName().toString().startsWith("permissions.corrupt-")));
+            }
+        }
+    }
+
+    @Test
     void malformedPermissionValuesAreDeniedWithoutCrashingInitialization() throws IOException {
         Path permissions = gameDirectory.resolve("vector-data/permissions/permissions.json");
         Files.createDirectories(permissions.getParent());
