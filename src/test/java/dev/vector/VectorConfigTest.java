@@ -59,7 +59,7 @@ class VectorConfigTest {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
         Files.writeString(configDir.resolve("config.json"),
-                "{\\\"aiProvider\\\":\\\"groq\\\",\\\"aiApiKey\\\":\\\"legacy-recovery-key\\\"}",
+                "{\"aiProvider\":\"groq\",\"aiApiKey\":\"legacy-recovery-key\"}",
                 StandardCharsets.UTF_8);
         Files.writeString(configDir.resolve("secrets.json"), "{not-json", StandardCharsets.UTF_8);
 
