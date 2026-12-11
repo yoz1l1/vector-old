@@ -273,6 +273,12 @@ class VectorExtensionSnapshotTest {
         assertFalse(high.matchesTrigger("player_y_below", 128));
         assertFalse(unavailable.matchesTrigger("player_y_below", 64));
         assertFalse(low.matchesTrigger("player_y_below", 2049));
+        assertTrue(low.matchesTrigger("player_y_above", -33));
+        assertFalse(low.matchesTrigger("player_y_above", -32));
+        assertTrue(high.matchesTrigger("player_y_above", 127));
+        assertFalse(high.matchesTrigger("player_y_above", 128));
+        assertFalse(unavailable.matchesTrigger("player_y_above", 64));
+        assertFalse(low.matchesTrigger("player_y_above", -2049));
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
                 20, 20.0f, -1, 0, 300, 6000, false, false, 4, 0, true, false,
                 false, false, false, false, false, false, false, 0, 0, 0, 0, 2049));
