@@ -71,7 +71,9 @@ public final class VectorAutomationRuntime {
                 }
             }
 
-            if (!snapshot.matchesTrigger(rule.trigger, rule.threshold)) continue;
+            if (rule.requiresPlayerStatusPermission
+                    && !VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read")) continue;
+            if (!rule.matches(snapshot)) continue;
 
             long now = System.currentTimeMillis();
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);

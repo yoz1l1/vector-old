@@ -25,6 +25,9 @@ public final class VectorAutomationModuleStore {
 
     public static synchronized String createPendingModule(String modelResponse) throws IOException {
         JsonObject model = parseObject(modelResponse);
+        if (model.has("triggers")) {
+            return createPendingMultiTriggerModule(model);
+        }
         if (model.has("error") && model.has("reason")
                 && model.get("error").isJsonPrimitive() && model.get("reason").isJsonPrimitive()) {
             throw new IOException("Запрос не поддерживается текущим конструктором: "
@@ -176,6 +179,105 @@ public final class VectorAutomationModuleStore {
         return id;
     }
 
+    private static String createPendingMultiTriggerModule(JsonObject model) throws IOException {
+        requireKeys(model, Set.of("displayName", "triggers", "cooldownSeconds", "operations"), "корневого объекта");
+        String displayName = sanitizeMessage(requiredString(model, "displayName", 48));
+        if (displayName.isBlank()) throw new IOException("Название модуля пустое после очистки.");
+        int cooldown = requiredInt(model, "cooldownSeconds");
+        if (cooldown < VectorExtensionSdk.MIN_COOLDOWN_SECONDS
+                || cooldown > VectorExtensionSdk.MAX_COOLDOWN_SECONDS) {
+            throw new IOException("Пауза уведомлений должна быть от "
+                    + VectorExtensionSdk.MIN_COOLDOWN_SECONDS + " до "
+                    + VectorExtensionSdk.MAX_COOLDOWN_SECONDS + " секунд.");
+        }
+        if (!model.get("triggers").isJsonArray()) throw new IOException("Поле triggers должно быть массивом условий.");
+        var sourceTriggers = model.getAsJsonArray("triggers");
+        if (sourceTriggers.isEmpty() || sourceTriggers.size() > 8) {
+            throw new IOException("Модуль должен содержать от 1 до 8 условий.");
+        }
+        java.util.List<TriggerCondition> triggers = new java.util.ArrayList<>();
+        for (var element : sourceTriggers) {
+            if (!element.isJsonObject()) throw new IOException("Каждое условие должно быть объектом.");
+            JsonObject trigger = element.getAsJsonObject();
+            requireKeys(trigger, Set.of("type", "threshold"), "условия");
+            String type = requiredString(trigger, "type", 32);
+            VectorExtensionSdk.TriggerDescriptor descriptor = VectorExtensionSdk.getTrigger(type);
+            if (descriptor == null) throw new IOException("Неизвестное событие SDK: " + type + ".");
+            int threshold = requiredInt(trigger, "threshold");
+            if (threshold < descriptor.minimumThreshold() || threshold > descriptor.maximumThreshold()) {
+                throw new IOException("Порог события " + type + " должен быть от "
+                        + descriptor.minimumThreshold() + " до " + descriptor.maximumThreshold()
+                        + " " + descriptor.thresholdUnit() + ".");
+            }
+            triggers.add(new TriggerCondition(type, threshold));
+        }
+        java.util.List<VectorOperationRegistry.OperationCall> operationCalls =
+                VectorOperationRegistry.parseOperations(model.getAsJsonArray("operations"));
+
+        // Permissions are inferred from the requested triggers and operations.
+        // They are still default-off and must be explicitly enabled by the player.
+        Map<String, String> permissions = new LinkedHashMap<>();
+        permissions.put("player_status_read", VectorExtensionSdk.getPermissionCatalog().get("player_status_read"));
+        for (VectorOperationRegistry.OperationCall call : operationCalls) {
+            String permissionId = VectorOperationRegistry.getRequiredPermission(call.id());
+            String description = VectorExtensionSdk.getPermissionCatalog().get(permissionId);
+            if (permissionId == null || description == null) {
+                throw new IOException("Для операции " + call.id() + " не найдено разрешение.");
+            }
+            permissions.put(permissionId, description);
+        }
+
+        String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        JsonObject spec = new JsonObject();
+        spec.addProperty("schemaVersion", 3);
+        spec.addProperty("id", id);
+        spec.addProperty("cooldownSeconds", cooldown);
+        com.google.gson.JsonArray storedTriggers = new com.google.gson.JsonArray();
+        for (TriggerCondition condition : triggers) {
+            JsonObject stored = new JsonObject();
+            stored.addProperty("type", condition.type());
+            stored.addProperty("threshold", condition.threshold());
+            storedTriggers.add(stored);
+        }
+        spec.add("triggers", storedTriggers);
+        com.google.gson.JsonArray storedOperations = new com.google.gson.JsonArray();
+        for (VectorOperationRegistry.OperationCall call : operationCalls) {
+            JsonObject stored = new JsonObject();
+            stored.addProperty("id", call.id());
+            JsonObject arguments = new JsonObject();
+            arguments.addProperty("message", call.message());
+            stored.add("arguments", arguments);
+            storedOperations.add(stored);
+        }
+        spec.add("operations", storedOperations);
+
+        if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
+            throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
+        }
+        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
+        Path specFile = extensionDirectory.resolve("automation.json").normalize();
+        try {
+            Files.createDirectories(extensionDirectory);
+            Path realExtensionDirectory = extensionDirectory.toRealPath();
+            Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+            if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
+                throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
+            }
+            writeAtomic(realExtensionDirectory.resolve("automation.json"), spec.toString());
+            if (!VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json")) {
+                throw new IOException("Не удалось записать SHA-256 контрольную сумму automation.json.");
+            }
+        } catch (IOException | RuntimeException exception) {
+            VectorPermissionStore.setExtensionEnabled(id, false);
+            VectorExtensionStore.setStatus(id, "failed");
+            try { Files.deleteIfExists(specFile); } catch (IOException ignored) {}
+            throw new IOException("Модуль зарегистрирован, но не удалось записать его спецификацию: "
+                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
+                    exception);
+        }
+        return id;
+    }
+
     public static synchronized Rule loadRule(String id) throws IOException {
         if (!VectorExtensionStore.isRegistered(id)) throw new IOException("Расширение не зарегистрировано.");
         if (!VectorExtensionStore.verifyPackageIntegrity(id)) {
@@ -196,13 +298,16 @@ public final class VectorAutomationModuleStore {
             requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "action", "message"), "automation");
         } else if (schemaVersion == 2) {
             requireKeys(spec, Set.of("schemaVersion", "id", "trigger", "threshold", "cooldownSeconds", "operations"), "automation");
+        } else if (schemaVersion == 3) {
+            requireKeys(spec, Set.of("schemaVersion", "id", "cooldownSeconds", "triggers", "operations"), "automation");
         } else {
             throw new IOException("Неподдерживаемая версия автоматизации.");
         }
         if (!id.equals(requiredString(spec, "id", 64))) throw new IOException("ID автоматизации не совпадает с реестром.");
-        String trigger = requiredString(spec, "trigger", 32);
-        VectorExtensionSdk.TriggerDescriptor triggerDescriptor = VectorExtensionSdk.getTrigger(trigger);
-        if (triggerDescriptor == null) {
+        String trigger = schemaVersion <= 2 ? requiredString(spec, "trigger", 32) : null;
+        VectorExtensionSdk.TriggerDescriptor triggerDescriptor = schemaVersion <= 2
+                ? VectorExtensionSdk.getTrigger(trigger) : null;
+        if (schemaVersion <= 2 && triggerDescriptor == null) {
             throw new IOException("Файл содержит неподдерживаемое событие SDK.");
         }
         java.util.List<VectorOperationRegistry.OperationCall> operationCalls;
@@ -216,13 +321,36 @@ public final class VectorAutomationModuleStore {
         } else {
             operationCalls = VectorOperationRegistry.parseOperations(spec.getAsJsonArray("operations"));
         }
-        int threshold = requiredInt(spec, "threshold");
         int cooldown = requiredInt(spec, "cooldownSeconds");
-        if (threshold < triggerDescriptor.minimumThreshold()
-                || threshold > triggerDescriptor.maximumThreshold()
-                || cooldown < VectorExtensionSdk.MIN_COOLDOWN_SECONDS
+        if (cooldown < VectorExtensionSdk.MIN_COOLDOWN_SECONDS
                 || cooldown > VectorExtensionSdk.MAX_COOLDOWN_SECONDS) {
             throw new IOException("Параметры автоматизации вне допустимого диапазона SDK.");
+        }
+        if (schemaVersion == 3) {
+            if (!spec.get("triggers").isJsonArray() || spec.getAsJsonArray("triggers").isEmpty()
+                    || spec.getAsJsonArray("triggers").size() > 8) {
+                throw new IOException("Недопустимый список условий автоматизации.");
+            }
+            java.util.List<TriggerCondition> triggers = new java.util.ArrayList<>();
+            for (var element : spec.getAsJsonArray("triggers")) {
+                if (!element.isJsonObject()) throw new IOException("Условие автоматизации должно быть объектом.");
+                JsonObject condition = element.getAsJsonObject();
+                requireKeys(condition, Set.of("type", "threshold"), "условия автоматизации");
+                String type = requiredString(condition, "type", 32);
+                VectorExtensionSdk.TriggerDescriptor descriptor = VectorExtensionSdk.getTrigger(type);
+                int value = requiredInt(condition, "threshold");
+                if (descriptor == null || value < descriptor.minimumThreshold()
+                        || value > descriptor.maximumThreshold()) {
+                    throw new IOException("Недопустимое условие автоматизации: " + type + ".");
+                }
+                triggers.add(new TriggerCondition(type, value));
+            }
+            return new Rule(triggers, operationCalls, cooldown, true);
+        }
+        int threshold = requiredInt(spec, "threshold");
+        if (threshold < triggerDescriptor.minimumThreshold()
+                || threshold > triggerDescriptor.maximumThreshold()) {
+            throw new IOException("Порог автоматизации вне допустимого диапазона SDK.");
         }
         return new Rule(trigger, operationCalls, threshold, cooldown);
     }
@@ -292,8 +420,22 @@ public final class VectorAutomationModuleStore {
         }
     }
 
+    public record TriggerCondition(String type, int threshold) {
+        public boolean matches(VectorExtensionSnapshot snapshot) {
+            return snapshot != null && snapshot.matchesTrigger(type, threshold);
+        }
+    }
+
     public static final class Rule {
         public final String trigger;
+        public final java.util.List<TriggerCondition> triggers;
+        public final boolean requiresPlayerStatusPermission;
+
+        public boolean matches(VectorExtensionSnapshot snapshot) {
+            if (snapshot == null) return false;
+            if (!triggers.isEmpty()) return triggers.stream().anyMatch(condition -> condition.matches(snapshot));
+            return snapshot.matchesTrigger(trigger, threshold);
+        }
         public final java.util.List<VectorOperationRegistry.OperationCall> operations;
         /** Compatibility view for callers that inspect legacy one-action modules. */
         public final String action;
@@ -305,12 +447,27 @@ public final class VectorAutomationModuleStore {
         private Rule(String trigger, java.util.List<VectorOperationRegistry.OperationCall> operations,
                      int threshold, int cooldownSeconds) {
             this.trigger = trigger;
+            this.triggers = java.util.List.of(new TriggerCondition(trigger, threshold));
+            this.requiresPlayerStatusPermission = false;
             this.operations = java.util.List.copyOf(operations);
             this.action = operations.size() == 1
                     ? ("hud.notify".equals(operations.get(0).id()) ? "notify"
                     : "chat.send".equals(operations.get(0).id()) ? "chat_send" : null) : null;
             this.message = operations.size() == 1 ? operations.get(0).message() : null;
             this.threshold = threshold;
+            this.cooldownSeconds = cooldownSeconds;
+        }
+
+        private Rule(java.util.List<TriggerCondition> triggers,
+                     java.util.List<VectorOperationRegistry.OperationCall> operations,
+                     int cooldownSeconds, boolean requiresPlayerStatusPermission) {
+            this.trigger = null;
+            this.triggers = java.util.List.copyOf(triggers);
+            this.requiresPlayerStatusPermission = requiresPlayerStatusPermission;
+            this.operations = java.util.List.copyOf(operations);
+            this.action = null;
+            this.message = null;
+            this.threshold = 0;
             this.cooldownSeconds = cooldownSeconds;
         }
     }
