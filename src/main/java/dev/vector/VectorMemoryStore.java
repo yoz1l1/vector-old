@@ -131,7 +131,8 @@ public final class VectorMemoryStore {
         String[] terms = query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
         // Keep only the best N results while scanning. This bounds temporary
         // memory usage even when the durable memory file grows large.
-        PriorityQueue<JsonObject> best = new PriorityQueue<>(limit, MEMORY_ORDER.reversed());
+        int boundedLimit = Math.min(limit, 100);
+        PriorityQueue<JsonObject> best = new PriorityQueue<>(boundedLimit, MEMORY_ORDER.reversed());
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -144,7 +145,7 @@ public final class VectorMemoryStore {
                     }
                     if (score > 0) {
                         entry.addProperty("_matchScore", score);
-                        retainBestMatch(best, entry, limit);
+                        retainBestMatch(best, entry, boundedLimit);
                     }
                 } catch (Exception ignored) {}
             }
@@ -164,8 +165,9 @@ public final class VectorMemoryStore {
                     (JsonObject item) -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed());
 
     static void retainBestMatch(PriorityQueue<JsonObject> best, JsonObject candidate, int limit) {
-        if (limit <= 0) return;
-        if (best.size() < limit) {
+        int boundedLimit = Math.min(limit, 100);
+        if (boundedLimit <= 0) return;
+        if (best.size() < boundedLimit) {
             best.add(candidate);
         } else if (MEMORY_ORDER.compare(candidate, best.peek()) < 0) {
             best.poll();
