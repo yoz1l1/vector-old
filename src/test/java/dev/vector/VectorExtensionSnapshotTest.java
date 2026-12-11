@@ -67,6 +67,22 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void selectedHotbarItemCountTriggerUsesOnlySelectedStackCount() {
+        var selected = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300,
+                6000, false, false, 4, 3);
+        assertTrue(selected.matchesTrigger("selected_hotbar_item_count_below", 4));
+        assertFalse(selected.matchesTrigger("selected_hotbar_item_count_below", 3));
+        assertFalse(selected.matchesTrigger("selected_hotbar_item_count_below", 0));
+        var emptySlot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300,
+                6000, false, false, 4, 0);
+        assertTrue(emptySlot.matchesTrigger("selected_hotbar_item_count_below", 1));
+        var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1, 0);
+        assertFalse(unavailable.matchesTrigger("selected_hotbar_item_count_below", 1));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 4, 100));
+    }
+
+    @Test
     void missingDurabilityDataDoesNotTrigger() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f,
                 VectorExtensionSnapshot.NO_DURABILITY_DATA);
@@ -91,6 +107,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(9, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(10, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
