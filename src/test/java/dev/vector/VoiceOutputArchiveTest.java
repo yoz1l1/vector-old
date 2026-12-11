@@ -103,6 +103,38 @@ class VoiceOutputArchiveTest {
         assertFalse(VoiceOutput.isValidVoiceConfig(config));
     }
 
+    @Test
+    void rejectsMalformedExistingConfigInsteadOfTreatingFilePresenceAsValid() throws Exception {
+        Path config = tempDir.resolve("existing-voice.json");
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050}}");
+
+        assertFalse(VoiceOutput.isVoiceConfigUsable(config, "ru_RU-irina-medium"));
+    }
+
+    @Test
+    void requiresLegacyPiperVersionForDmitriConfig() throws Exception {
+        Path config = tempDir.resolve("dmitri.json");
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
+                + "\"phoneme_id_map\":{\"a\":[1]}}");
+        assertFalse(VoiceOutput.isVoiceConfigUsable(config, "ru_RU-dmitri-medium"));
+
+        Files.writeString(config, "{\"audio\":{\"sample_rate\":22050},"
+                + "\"phoneme_id_map\":{\"a\":[1]},\"piper_version\":\"1.0.0\"}");
+        assertTrue(VoiceOutput.isVoiceConfigUsable(config, "ru_RU-dmitri-medium"));
+    }
+
+    @Test
+    void rejectsMissingOrSuspiciouslySmallPiperExecutable() throws Exception {
+        Path executable = tempDir.resolve("piper.exe");
+        assertFalse(VoiceOutput.isUsableExecutable(executable));
+
+        Files.write(executable, new byte[99_999]);
+        assertFalse(VoiceOutput.isUsableExecutable(executable));
+
+        Files.write(executable, new byte[100_000]);
+        assertTrue(VoiceOutput.isUsableExecutable(executable));
+    }
+
     private Path createArchive(String name, byte[] bytes) throws Exception {
         Path archive = tempDir.resolve("test-" + System.nanoTime() + ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
