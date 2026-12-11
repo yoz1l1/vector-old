@@ -114,6 +114,22 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void recentMemoriesReturnsNewestFirstAndHonorsBoundedLimit() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        for (int i = 0; i < 105; i++) {
+            assertTrue(VectorMemoryStore.addMemory("test", "fact-" + i, 2, false));
+            Thread.sleep(2L);
+        }
+
+        List<JsonObject> recent = VectorMemoryStore.recentMemories(100);
+
+        assertEquals(100, recent.size());
+        assertEquals("fact-104", recent.get(0).get("content").getAsString());
+        assertEquals("fact-5", recent.get(99).get("content").getAsString());
+        assertEquals(0, VectorMemoryStore.recentMemories(0).size());
+    }
+
+    @Test
     void oversizedCorruptLineIsSkippedWithoutConsumingTheNextRecord() throws IOException {
         String input = "x".repeat(70_000) + "\n{\"content\":\"valid\"}\n";
         try (BufferedReader reader = new BufferedReader(new StringReader(input))) {
