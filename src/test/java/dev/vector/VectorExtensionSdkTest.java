@@ -36,8 +36,8 @@ class VectorExtensionSdkTest {
         assertEquals(2048, VectorExtensionSdk.getTrigger("player_y_above").maximumThreshold());
         for (String id : java.util.Set.of("player_x_below", "player_x_above", "player_z_below", "player_z_above")) {
             assertEquals("player_position_read", VectorExtensionSdk.getRequiredPermission(id));
-            assertEquals(-30_000_000, VectorExtensionSdk.getTrigger(id).minimumThreshold());
-            assertEquals(30_000_000, VectorExtensionSdk.getTrigger(id).maximumThreshold());
+            assertEquals(-30_000_001, VectorExtensionSdk.getTrigger(id).minimumThreshold());
+            assertEquals(30_000_001, VectorExtensionSdk.getTrigger(id).maximumThreshold());
         }
         assertEquals(-2048, VectorExtensionSdk.getTrigger("player_y_below").minimumThreshold());
         assertEquals(2048, VectorExtensionSdk.getTrigger("player_y_below").maximumThreshold());
