@@ -49,7 +49,8 @@ public final class VectorPermissionStore {
                 try {
                     JsonObject parsed = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
                     if (parsed == null || !parsed.has("builtin") || !parsed.get("builtin").isJsonObject()
-                            || !parsed.has("extensions") || !parsed.get("extensions").isJsonObject()) {
+                            || !parsed.has("extensions") || !parsed.get("extensions").isJsonObject()
+                            || (parsed.has("schemaVersion") && !isSupportedSchemaVersion(parsed))) {
                         throw new IOException("Некорректная структура permissions.json");
                     }
                     data = parsed;
@@ -325,6 +326,21 @@ public final class VectorPermissionStore {
         initial.add("builtin", builtins);
         initial.add("extensions", new JsonObject());
         return initial;
+    }
+
+    /**
+     * Refuse to rewrite a file from a newer or malformed schema. Older files
+     * without a version remain readable for compatibility and are upgraded.
+     */
+    private static boolean isSupportedSchemaVersion(JsonObject object) {
+        try {
+            return object.get("schemaVersion").isJsonPrimitive()
+                    && object.getAsJsonPrimitive("schemaVersion").isNumber()
+                    && object.getAsJsonPrimitive("schemaVersion").getAsBigDecimal()
+                    .intValueExact() == SCHEMA_VERSION;
+        } catch (ArithmeticException | NumberFormatException exception) {
+            return false;
+        }
     }
 
     /** Malformed permission values are always interpreted as denied. */
