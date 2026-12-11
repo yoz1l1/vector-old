@@ -390,13 +390,9 @@ public final class VoiceOutput {
             Path selectedConfig = configPath(voice);
             boolean modelValid = Files.isRegularFile(selectedModel)
                     && (VERIFIED_VOICES.contains(voice) || modelHash(voice).equalsIgnoreCase(sha256(selectedModel)));
-            boolean configValid = Files.isRegularFile(selectedConfig) && isValidVoiceConfig(selectedConfig);
-            if (configValid && DMITRI.equals(voice)) {
-                String configText = Files.readString(selectedConfig, StandardCharsets.UTF_8);
-                configValid = configText.contains("piper_version") && configText.contains("1.0.0")
-                        && !configText.contains("vowel_clusters");
-            }
-            if (Files.isRegularFile(exe) && modelValid && configValid) {
+            boolean configValid = isVoiceConfigUsable(selectedConfig, voice);
+            boolean executableValid = isUsableExecutable(exe);
+            if (executableValid && modelValid && configValid) {
                 VERIFIED_VOICES.add(voice);
                 return;
             }
@@ -408,7 +404,7 @@ public final class VoiceOutput {
             }
 
             Files.createDirectories(baseDir());
-            if (!Files.isRegularFile(exe)) {
+            if (!executableValid) {
                 lastError = "Загружаю движок Piper...";
                 Path archive = baseDir().resolve("piper-windows.zip.part");
                 try {
@@ -442,7 +438,7 @@ public final class VoiceOutput {
                 }
                 Files.move(temp, model, StandardCopyOption.REPLACE_EXISTING);
             }
-            if (!Files.isRegularFile(config) || (DMITRI.equals(voice) && !configCompatibleWithLegacyPiper(config))) {
+            if (!isVoiceConfigUsable(config, voice)) {
                 lastError = "Загружаю конфигурацию " + getVoiceLabel(voice) + "...";
                 Path temp = config.resolveSibling(configName + ".part");
                 download(voiceBase(voice) + configName, temp, 1024L * 1024L);
@@ -456,6 +452,19 @@ public final class VoiceOutput {
             VERIFIED_VOICES.add(voice);
             lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
         }
+    }
+
+    static boolean isUsableExecutable(Path executable) {
+        try {
+            return Files.isRegularFile(executable) && Files.size(executable) >= 100_000L;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static boolean isVoiceConfigUsable(Path config, String voice) {
+        if (!Files.isRegularFile(config) || !isValidVoiceConfig(config)) return false;
+        return !DMITRI.equals(selectedVoice(voice)) || configCompatibleWithLegacyPiper(config);
     }
 
     static boolean isValidVoiceConfig(Path config) {
@@ -508,6 +517,9 @@ public final class VoiceOutput {
         connection.setRequestProperty("User-Agent", "VECTOR-Minecraft-Mod/0.1");
         try {
             int status = connection.getResponseCode();
+            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
+                throw new IllegalStateException("Загрузка компонентов Piper разрешена только по HTTPS.");
+            }
             if (status < 200 || status >= 300) throw new IllegalStateException("HTTP " + status + " при загрузке компонентов Piper.");
             long declared = connection.getContentLengthLong();
             if (declared > maxBytes) throw new IllegalStateException("Файл Piper превышает допустимый размер.");
@@ -662,7 +674,8 @@ public final class VoiceOutput {
                 if (Files.isDirectory(source)) {
                     Files.createDirectories(target);
                 } else if (Files.isRegularFile(source)
-                        && (!Files.isRegularFile(target) || Files.size(source) != Files.size(target))) {
+                        && (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)
+                        || !sha256(source).equals(sha256(target)))) {
                     Files.createDirectories(target.getParent());
                     Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 }
@@ -714,9 +727,14 @@ public final class VoiceOutput {
         if (!Files.isRegularFile(source)) {
             throw new IllegalStateException("Не найден файл голоса Piper: " + source.getFileName());
         }
-        if (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)) {
+        if (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)
+                || !sha256(source).equals(sha256(target))) {
             Files.createDirectories(target.getParent());
             Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            if (Files.size(source) != Files.size(target) || !sha256(source).equals(sha256(target))) {
+                Files.deleteIfExists(target);
+                throw new IllegalStateException("Не удалось проверить копию файла голоса Piper.");
+            }
         }
     }
 
