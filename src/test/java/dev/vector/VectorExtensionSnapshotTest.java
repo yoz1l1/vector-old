@@ -16,6 +16,8 @@ class VectorExtensionSnapshotTest {
         assertTrue(snapshot.matchesTrigger("durability_below", 20));
         assertFalse(snapshot.matchesTrigger("durability_below", 18));
         assertFalse(snapshot.matchesTrigger("run_command", 1));
+        assertTrue(snapshot.matchesTrigger("experience_level_below", 6));
+        assertFalse(snapshot.matchesTrigger("experience_level_below", 5));
         assertFalse(snapshot.matchesTrigger(null, 1));
     }
 
@@ -32,6 +34,7 @@ class VectorExtensionSnapshotTest {
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(21, 20.0f, 50));
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(10, Float.NaN, 50));
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(10, 20.0f, 101));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(10, 20.0f, -1, 21864));
     }
 
     @Test
@@ -41,6 +44,7 @@ class VectorExtensionSnapshotTest {
         assertEquals(12, snapshot.foodLevel());
         assertEquals(18.0f, snapshot.health());
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
-        assertEquals(3, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(0, snapshot.experienceLevel());
+        assertEquals(4, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
