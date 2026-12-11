@@ -630,4 +630,38 @@ class VectorAutomationModuleStoreTest {
     }
 
 
+    @Test
+    void multipleMovementTriggersInferPlayerStatusPermissionTogether() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Movement state watcher",
+                  "cooldownSeconds": 90,
+                  "triggers": [
+                    {"type": "player_sneaking", "threshold": 1},
+                    {"type": "player_swimming", "threshold": 1},
+                    {"type": "player_in_water", "threshold": 1},
+                    {"type": "player_climbing", "threshold": 1}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Movement state changed"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("player_status_read"), rule.requiredReadPermissions);
+        var active = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, false,
+                true, true, true, true);
+        assertTrue(rule.matches(active));
+        var inactive = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 3, true, false);
+        assertFalse(rule.matches(inactive));
+    }
+
+
 }
