@@ -63,6 +63,15 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "Сообщение actionbar показано.");
                     return true;
                 });
+        register(operations, new OperationDescriptor("hud.title",
+                "Показывает короткий заголовок по центру экрана игры.",
+                "hud_title", "Разрешает показывать заголовки на экране игры.", 128),
+                (client, id, message) -> {
+                    if (client.player == null || client.inGameHud == null) return false;
+                    client.inGameHud.setTitle(Text.literal(message));
+                    VectorExtensionManager.log(id, "Заголовок HUD показан.");
+                    return true;
+                });
         OPERATIONS = Map.copyOf(operations);
     }
 
