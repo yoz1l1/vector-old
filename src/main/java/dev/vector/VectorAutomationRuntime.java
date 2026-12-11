@@ -15,6 +15,7 @@ import java.util.Set;
 public final class VectorAutomationRuntime {
     private static final Map<String, VectorAutomationModuleStore.Rule> RULES = new HashMap<>();
     private static final Map<String, Long> LAST_NOTIFICATION = new HashMap<>();
+    private static final Map<String, Boolean> PREVIOUS_MATCH = new HashMap<>();
     private static final Set<String> FAILED = new HashSet<>();
 
     private VectorAutomationRuntime() {}
@@ -22,6 +23,7 @@ public final class VectorAutomationRuntime {
     public static synchronized void initialize() {
         RULES.clear();
         LAST_NOTIFICATION.clear();
+        PREVIOUS_MATCH.clear();
         FAILED.clear();
     }
 
@@ -30,6 +32,7 @@ public final class VectorAutomationRuntime {
         if (extensionId == null) return;
         RULES.remove(extensionId);
         LAST_NOTIFICATION.remove(extensionId);
+        PREVIOUS_MATCH.remove(extensionId);
         FAILED.remove(extensionId);
     }
 
@@ -43,6 +46,7 @@ public final class VectorAutomationRuntime {
                     || !VectorPermissionStore.isExtensionEnabled(id)) {
                 RULES.remove(id);
                 LAST_NOTIFICATION.remove(id);
+                PREVIOUS_MATCH.remove(id);
                 continue;
             }
             // Cached rules are not trusted indefinitely: verify the on-disk package
@@ -74,7 +78,14 @@ public final class VectorAutomationRuntime {
             boolean readPermissionsGranted = rule.requiredReadPermissions.stream()
                     .allMatch(permission -> VectorPermissionStore.isExtensionPermissionEnabled(id, permission));
             if (!readPermissionsGranted) continue;
-            if (!rule.matches(snapshot)) continue;
+            boolean matches = rule.matches(snapshot);
+            if (rule.fireOnEnter) {
+                boolean wasMatching = PREVIOUS_MATCH.getOrDefault(id, false);
+                PREVIOUS_MATCH.put(id, matches);
+                if (!matches || wasMatching) continue;
+            } else if (!matches) {
+                continue;
+            }
 
             long now = System.currentTimeMillis();
             long previous = LAST_NOTIFICATION.getOrDefault(id, 0L);
@@ -98,6 +109,7 @@ public final class VectorAutomationRuntime {
         if (VectorExtensionStore.verifyPackageIntegrity(id)) return true;
         RULES.remove(id);
         LAST_NOTIFICATION.remove(id);
+        PREVIOUS_MATCH.remove(id);
         if (FAILED.add(id)) {
             VectorPermissionStore.setExtensionEnabled(id, false);
             VectorExtensionStore.setStatus(id, "failed");
