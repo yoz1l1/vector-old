@@ -437,6 +437,32 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void weatherTriggersInferWorldReadPermissionForComposedModule() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Storm alert",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "weather_raining", "threshold": 1},
+                    {"type": "weather_thundering", "threshold": 1}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Storm detected"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(java.util.Set.of("world_info_read"), rule.requiredReadPermissions);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, false)));
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, false, true)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, false, false)));
+    }
+
+    @Test
     void rejectsMultiTriggerModulesWithUnknownConditionsOrTooManyConditions() {
         String unknown = """
                 {
