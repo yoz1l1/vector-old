@@ -51,6 +51,10 @@ class VectorExtensionSnapshotTest {
 
         var thunder = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, true, true);
         assertTrue(thunder.matchesTrigger("weather_thundering", 1));
+        var clear = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300, 6000, false, false);
+        assertTrue(clear.matchesTrigger("weather_clear", 1));
+        assertFalse(raining.matchesTrigger("weather_clear", 1));
+        assertFalse(thunder.matchesTrigger("weather_clear", 1));
     }
 
     @Test
@@ -76,6 +80,8 @@ class VectorExtensionSnapshotTest {
         var emptySlot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 300,
                 6000, false, false, 4, 0);
         assertTrue(emptySlot.matchesTrigger("selected_hotbar_item_count_below", 1));
+        assertTrue(emptySlot.matchesTrigger("selected_hotbar_item_empty", 1));
+        assertFalse(selected.matchesTrigger("selected_hotbar_item_empty", 1));
         var unavailable = new VectorExtensionSnapshot(20, 20.0f, -1, 0);
         assertFalse(unavailable.matchesTrigger("selected_hotbar_item_count_below", 1));
         assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
