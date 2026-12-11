@@ -118,8 +118,9 @@ public final class VectorExtensionBuilderScreen extends Screen {
 
         String prompt = "Создай декларативный модуль для VECTOR. Верни строго один JSON-объект без Markdown и пояснений. "
                 + VectorExtensionSdk.getModelContract() + " "
-                + "Выбери permissions из закрытого каталога: " + VectorExtensionSdk.getPermissionCatalog() + ". "
-                + "Включай только реально нужные разрешения; каждое появится отдельным переключателем во вкладке ДОСТУП и будет выключено по умолчанию. "
+                + "Не выводи поле permissions: Vector автоматически определит необходимые разрешения по выбранным триггерам и операциям. "
+                + "Они появятся отдельными переключателями во вкладке ДОСТУП и будут выключены по умолчанию. "
+                + "Каталог разрешений для понимания ограничений: " + VectorExtensionSdk.getPermissionCatalog() + ". "
                 + "Выбирай операции только из каталога: " + VectorOperationRegistry.getCatalog() + ". "
                 + "Формат строго такой: "
                 + "{\"displayName\":\"Название\",\"cooldownSeconds\":120,"

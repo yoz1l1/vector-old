@@ -354,4 +354,70 @@ class VectorAutomationModuleStoreTest {
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
+
+    @Test
+    void createsMultiTriggerModuleAndInfersDefaultOffReadPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Critical player status",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type": "hunger_below", "threshold": 9},
+                    {"type": "health_below", "threshold": 7}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Health or hunger is critical"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals(2, rule.triggers.size());
+        assertTrue(rule.requiresPlayerStatusPermission);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(8, 20.0f, -1)));
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 6.0f, -1)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(9, 7.0f, -1)));
+    }
+
+    @Test
+    void rejectsMultiTriggerModulesWithUnknownConditionsOrTooManyConditions() {
+        String unknown = """
+                {
+                  "displayName": "Unknown trigger",
+                  "cooldownSeconds": 120,
+                  "triggers": [{"type": "execute_anything", "threshold": 1}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "No"} }]
+                }
+                """;
+        String tooMany = """
+                {
+                  "displayName": "Too many triggers",
+                  "cooldownSeconds": 120,
+                  "triggers": [
+                    {"type":"hunger_below","threshold":1},
+                    {"type":"hunger_below","threshold":2},
+                    {"type":"hunger_below","threshold":3},
+                    {"type":"hunger_below","threshold":4},
+                    {"type":"hunger_below","threshold":5},
+                    {"type":"hunger_below","threshold":6},
+                    {"type":"hunger_below","threshold":7},
+                    {"type":"hunger_below","threshold":8},
+                    {"type":"hunger_below","threshold":9}
+                  ],
+                  "operations": [{"id":"hud.notify","arguments":{"message":"No"}}]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unknown));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(tooMany));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+
 }
