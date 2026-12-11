@@ -214,47 +214,53 @@ public final class LocalQwenInstaller {
     private static void download(String source, Path target, long maxBytes, long baseline,
                                  Path dataDir, String label, String expectedSha) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(source).openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
-        connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("User-Agent", "VECTOR-Minecraft-Mod");
-        connection.setRequestProperty("Accept-Encoding", "identity");
-        int code = connection.getResponseCode();
-        if (code < 200 || code >= 300) throw new IOException("HTTP " + code + " при загрузке");
-        long contentLength = connection.getContentLengthLong();
-        if (contentLength > maxBytes) throw new IOException("Файл превышает допустимый размер");
-        if (contentLength > 0 && baseline + contentLength > storageLimitBytes()) {
-            throw new IOException("Недостаточно места в лимите VECTOR 5 ГБ");
-        }
+        try {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "VECTOR-Minecraft-Mod");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("HTTP " + code + " при загрузке");
+            long contentLength = connection.getContentLengthLong();
+            if (contentLength > maxBytes) throw new IOException("Файл превышает допустимый размер");
+            if (contentLength > 0 && baseline + contentLength > storageLimitBytes()) {
+                throw new IOException("Недостаточно места в лимите VECTOR 5 ГБ");
+            }
 
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long total = 0;
-        long lastUpdate = 0;
-        try (InputStream input = connection.getInputStream();
-             OutputStream output = Files.newOutputStream(target)) {
-            byte[] buffer = new byte[1024 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                total += read;
-                if (total > maxBytes || baseline + total > storageLimitBytes()) {
-                    throw new IOException("Превышен лимит размера или хранилища");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long total = 0;
+            long lastUpdate = 0;
+            try (InputStream input = connection.getInputStream();
+                 OutputStream output = Files.newOutputStream(target)) {
+                byte[] buffer = new byte[1024 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    total += read;
+                    if (total > maxBytes || baseline + total > storageLimitBytes()) {
+                        throw new IOException("Превышен лимит размера или хранилища");
+                    }
+                    output.write(buffer, 0, read);
+                    digest.update(buffer, 0, read);
+                    if (total - lastUpdate >= 8L * 1024L * 1024L) {
+                        lastUpdate = total;
+                        String progress = contentLength > 0
+                                ? Math.min(99, (int)(total * 100L / contentLength)) + "%"
+                                : formatMb(total) + " МБ";
+                        status = label + ": " + progress;
+                    }
                 }
-                output.write(buffer, 0, read);
-                digest.update(buffer, 0, read);
-                if (total - lastUpdate >= 8L * 1024L * 1024L) {
-                    lastUpdate = total;
-                    String progress = contentLength > 0
-                            ? Math.min(99, (int)(total * 100L / contentLength)) + "%"
-                            : formatMb(total) + " МБ";
-                    status = label + ": " + progress;
-                }
+            }
+            if (contentLength > 0 && total != contentLength) {
+                throw new IOException("Загрузка оборвалась: размер не совпал");
+            }
+            String actual = toHex(digest.digest());
+            if (!actual.equalsIgnoreCase(expectedSha)) {
+                throw new IOException("SHA-256 не совпал; файл удалён");
             }
         } finally {
             connection.disconnect();
         }
-        if (contentLength > 0 && total != contentLength) throw new IOException("Загрузка оборвалась: размер не совпал");
-        String actual = toHex(digest.digest());
-        if (!actual.equalsIgnoreCase(expectedSha)) throw new IOException("SHA-256 не совпал; файл удалён");
     }
 
     private static long extractZipSafely(Path archive, Path target, long baseline, Path dataDir) throws IOException {
