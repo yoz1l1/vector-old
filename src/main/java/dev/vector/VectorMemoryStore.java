@@ -230,11 +230,11 @@ public final class VectorMemoryStore {
             long length = access.length();
             if (length == 0) return true;
             access.seek(length - 1);
-            if (access.read() == '\\n') return true;
+            if (access.read() == '\n') return true;
             long position = length - 1;
             while (position >= 0) {
                 access.seek(position);
-                if (access.read() == '\\n') {
+                if (access.read() == '\n') {
                     access.setLength(position + 1);
                     return true;
                 }
