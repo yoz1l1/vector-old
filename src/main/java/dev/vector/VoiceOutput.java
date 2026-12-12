@@ -881,12 +881,17 @@ public final class VoiceOutput {
     }
 
     static List<String> splitText(String text, int maxChars) {
+        if (maxChars < 1) throw new IllegalArgumentException("maxChars must be positive.");
         List<String> parts = new ArrayList<>();
         String remaining = text.trim();
         while (remaining.length() > maxChars) {
-            int split = Math.max(remaining.lastIndexOf(". ", maxChars),
-                    Math.max(remaining.lastIndexOf("! ", maxChars),
-                            Math.max(remaining.lastIndexOf("? ", maxChars), remaining.lastIndexOf(' ', maxChars))));
+            // Search only inside the allowed chunk; including a delimiter at
+            // index maxChars would otherwise produce a chunk of maxChars + 1.
+            int lastAllowedIndex = maxChars - 1;
+            int split = Math.max(remaining.lastIndexOf(". ", lastAllowedIndex),
+                    Math.max(remaining.lastIndexOf("! ", lastAllowedIndex),
+                            Math.max(remaining.lastIndexOf("? ", lastAllowedIndex),
+                                    remaining.lastIndexOf(' ', lastAllowedIndex))));
             if (split < maxChars / 2) split = maxChars;
             else split++;
             String part = remaining.substring(0, split).trim();
