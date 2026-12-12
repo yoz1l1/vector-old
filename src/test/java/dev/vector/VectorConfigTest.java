@@ -127,6 +127,34 @@ class VectorConfigTest {
                 .contains("legacy-recovery-key"));
     }
 
+
+    @Test
+    void invalidConfigValueTypesUseSafeDefaults() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), """
+                {
+                  "showHud": "false",
+                  "assistantName": 42,
+                  "pushToTalkKey": 87.5,
+                  "uiScale": "NaN",
+                  "soundVolume": "loud",
+                  "localContextTokens": {},
+                  "localStorageLimitBytes": 123.5
+                }
+                """, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertTrue(VectorConfig.showHud);
+        assertEquals("V.E.C.T.O.R.", VectorConfig.assistantName);
+        assertEquals(86, VectorConfig.pushToTalkKey);
+        assertEquals(0.67f, VectorConfig.uiScale);
+        assertEquals(0.65f, VectorConfig.soundVolume);
+        assertEquals(4096, VectorConfig.localContextTokens);
+        assertEquals(5L * 1024L * 1024L * 1024L, VectorConfig.localStorageLimitBytes);
+    }
+
     @Test
     void cloudConversationContextSharingDefaultsOffAndPersistsExplicitChoice() throws Exception {
         Path configDir = tempDir.resolve("vector");
