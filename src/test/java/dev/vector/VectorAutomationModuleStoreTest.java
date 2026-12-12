@@ -34,6 +34,50 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void acceptsValidModuleJsonInsideMarkdownFenceAndPreamble() throws Exception {
+        String response = """
+                Вот готовый модуль:
+                ```json
+                {
+                  "displayName": "Health warning",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Health is low: } \\"check\\""}}]
+                }
+                ```
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(response);
+        assertTrue(VectorExtensionStore.isRegistered(id));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 9.0f, -1, 0,
+                300, 6000, false, false, 4)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 10.0f, -1, 0,
+                300, 6000, false, false, 4)));
+    }
+
+    @Test
+    void extractsOnlyFirstJsonObjectAndStillRejectsUnknownRootFields() {
+        String response = """
+                Result:
+                ```json
+                {
+                  "displayName": "Invalid module",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Hello"}}],
+                  "permissions": ["hud_notify"]
+                }
+                ```
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(response));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
     void validDurabilityAutomationIsStoredAsPendingAndLoadsValidatedRule() throws Exception {
         String proposal = """
                 {
