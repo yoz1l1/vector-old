@@ -24,6 +24,8 @@ public final class VectorConfig {
     private static Path secretsFile;
     /** Prevents later UI saves from replacing a config file that failed to load. */
     private static boolean configLoadFailed;
+    /** Blocks secret writes if a corrupt secrets file could not be preserved safely. */
+    private static boolean secretsWriteBlocked;
 
     public static boolean voiceEnabled = true;
     public static boolean showHud = true;
@@ -136,6 +138,7 @@ public final class VectorConfig {
         file = configDir.resolve("vector").resolve("config.json");
         secretsFile = file.getParent().resolve("secrets.json");
         configLoadFailed = false;
+        secretsWriteBlocked = false;
         resetDefaults();
         if (!Files.exists(file)) {
             loadSecrets();
@@ -271,7 +274,7 @@ public final class VectorConfig {
         json.addProperty("saveVoiceAudio", saveVoiceAudio);
         try {
             Files.createDirectories(file.getParent());
-            writePrivateFile(secretsFile, GSON.toJson(secrets));
+            if (!secretsWriteBlocked) writePrivateFile(secretsFile, GSON.toJson(secrets));
             writeAtomicFile(file, GSON.toJson(json));
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить config.json: " + exception.getMessage());
@@ -292,6 +295,28 @@ public final class VectorConfig {
         } catch (Exception exception) {
             System.err.println("[VECTOR] Не удалось прочитать защищённый файл ключей: "
                     + exception.getMessage());
+            try {
+                preserveCorruptSecretsFile();
+            } catch (IOException preserveFailure) {
+                secretsWriteBlocked = true;
+                System.err.println("[VECTOR] Повреждённый secrets.json не удалось сохранить отдельно; "
+                        + "запись ключей заблокирована: " + preserveFailure.getMessage());
+            }
+        }
+    }
+
+    /** Moves an unreadable secrets file aside before a replacement can be written. */
+    private static void preserveCorruptSecretsFile() throws IOException {
+        if (secretsFile == null || !Files.exists(secretsFile)) return;
+        Path backup = secretsFile.resolveSibling(secretsFile.getFileName() + ".corrupt");
+        int suffix = 1;
+        while (Files.exists(backup)) {
+            backup = secretsFile.resolveSibling(secretsFile.getFileName() + ".corrupt." + suffix++);
+        }
+        try {
+            Files.move(secretsFile, backup, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(secretsFile, backup);
         }
     }
 
