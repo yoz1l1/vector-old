@@ -880,7 +880,7 @@ public final class VoiceOutput {
         }
     }
 
-    private static List<String> splitText(String text, int maxChars) {
+    static List<String> splitText(String text, int maxChars) {
         List<String> parts = new ArrayList<>();
         String remaining = text.trim();
         while (remaining.length() > maxChars) {
