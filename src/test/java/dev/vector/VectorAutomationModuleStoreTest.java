@@ -22,6 +22,18 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void moduleGenerationContractIsCompactAndDescribesExactV3Schema() {
+        String contract = VectorExtensionSdk.getModuleGenerationContract();
+        assertTrue(contract.length() < 8000, "Generation contract must fit comfortably inside provider prompt limits");
+        assertTrue(contract.contains("triggers (array 1..8)"));
+        assertTrue(contract.contains("operations (array 1..8)"));
+        assertTrue(contract.contains("health_below"));
+        assertTrue(contract.contains("hud.notify"));
+        assertTrue(contract.contains("Do not output permissions"));
+        assertFalse(contract.contains("nearby_players_read"));
+    }
+
+    @Test
     void validDurabilityAutomationIsStoredAsPendingAndLoadsValidatedRule() throws Exception {
         String proposal = """
                 {
