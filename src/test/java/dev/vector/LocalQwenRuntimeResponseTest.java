@@ -160,6 +160,23 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void validatesNonStreamingChatCompletionResponseShape() {
+        assertTrue(LocalQwenRuntime.hasValidChatCompletionShape(
+                com.google.gson.JsonParser.parseString(
+                        "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}")
+                        .getAsJsonObject()));
+        assertFalse(LocalQwenRuntime.hasValidChatCompletionShape(
+                com.google.gson.JsonParser.parseString("{\"error\":\"bad request\"}")
+                        .getAsJsonObject()));
+        assertFalse(LocalQwenRuntime.hasValidChatCompletionShape(
+                com.google.gson.JsonParser.parseString("{\"choices\":[]}")
+                        .getAsJsonObject()));
+        assertFalse(LocalQwenRuntime.hasValidChatCompletionShape(
+                com.google.gson.JsonParser.parseString("{\"choices\":[{\"text\":\"legacy\"}]}")
+                        .getAsJsonObject()));
+    }
+
+    @Test
     void failedRequestsDoNotReportTheServerAsReady() {
         assertEquals("Qwen готова", LocalQwenRuntime.requestCompletionStatus(true));
         assertEquals("Ошибка запроса Qwen; сервер доступен",
