@@ -105,4 +105,15 @@ class LocalQwenRuntimeResponseTest {
         assertFalse(LocalQwenRuntime.isExpectedModelResponse("{\"data\":[{\"id\":\"vector-session\"}]}", ""));
     }
 
+    @Test
+    void findsExpectedAliasAmongMultipleModelEntriesWithoutAcceptingNonStringIds() {
+        String response = "{\"data\":[null,{\"id\":17},{\"id\":\"other-model\"},"
+                + "{\"id\":\"vector-target\"}]}";
+
+        assertTrue(LocalQwenRuntime.isExpectedModelResponse(response, "vector-target"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse(response, "vector-target-extra"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse(
+                "{\"data\":[{\"id\":17}]}", "17"));
+    }
+
 }
