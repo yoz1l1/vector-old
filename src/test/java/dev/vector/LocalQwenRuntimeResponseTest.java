@@ -160,6 +160,13 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void failedRequestsDoNotReportTheServerAsReady() {
+        assertEquals("Qwen готова", LocalQwenRuntime.requestCompletionStatus(true));
+        assertEquals("Ошибка запроса Qwen; сервер доступен",
+                LocalQwenRuntime.requestCompletionStatus(false));
+    }
+
+    @Test
     void acceptsOnlyTheExpectedLocalModelAlias() {
         String response = "{\"data\":[{\"id\":\"vector-expected-session\"}]}";
 
