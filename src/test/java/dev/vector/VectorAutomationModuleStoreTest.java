@@ -78,6 +78,20 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void unsupportedModelResponseIsReportedWithoutCreatingAnExtension() {
+        String response = """
+                ```json
+                {"error":"unsupported","reason":"Нельзя выполнить произвольную команду."}
+                ```
+                """;
+        IOException error = assertThrows(IOException.class,
+                () -> VectorAutomationModuleStore.createPendingModule(response));
+        assertTrue(error.getMessage().contains("Запрос не поддерживается"));
+        assertTrue(error.getMessage().contains("произвольную команду"));
+        assertTrue(VectorExtensionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
     void validDurabilityAutomationIsStoredAsPendingAndLoadsValidatedRule() throws Exception {
         String proposal = """
                 {
