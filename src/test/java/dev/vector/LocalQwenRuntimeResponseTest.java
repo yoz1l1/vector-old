@@ -49,6 +49,37 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void readsSseEventsWithCommentsMetadataAndMultipleDataLines() throws Exception {
+        String source = ": keepalive\\r\\nevent: message\\r\\ndata: {\\"choices\\":[\\r\\ndata: {\\"delta\\":{\\"content\\":\\"ok\\"}}]}\\r\\n\\r\\ndata: [DONE]\\r\\n\\r\\n";
+        try (BufferedReader reader = new BufferedReader(new StringReader(source))) {
+            long[] consumed = {0L};
+            assertEquals("{\\"choices\\":[\\n{\\"delta\\":{\\"content\\":\\"ok\\"}}]}",
+                    LocalQwenRuntime.readSseEvent(reader, 1024, consumed));
+            assertEquals("[DONE]", LocalQwenRuntime.readSseEvent(reader, 1024, consumed));
+            assertEquals( null, LocalQwenRuntime.readSseEvent(reader, 1024, consumed));
+            assertTrue(consumed[0] > 0);
+        }
+    }
+
+    @Test
+    void readsCarriageReturnOnlySseLineEndings() throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader("data: first\\r\\rdata: second\\r\\r"))) {
+            long[] consumed = {0L};
+            assertEquals("first", LocalQwenRuntime.readSseEvent(reader, 128, consumed));
+            assertEquals("second", LocalQwenRuntime.readSseEvent(reader, 128, consumed));
+            assertNull(LocalQwenRuntime.readSseEvent(reader, 128, consumed));
+        }
+    }
+
+    @Test
+    void boundsSseCommentsAndMetadataNotOnlyPayload() throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader(": " + "x".repeat(40) + "\\n\\n"))) {
+            assertThrows(IOException.class,
+                    () -> LocalQwenRuntime.readSseEvent(reader, 32, new long[]{0L}));
+        }
+    }
+
+    @Test
     void rejectsOversizedSingleStreamLine() throws Exception {
         try (BufferedReader reader = new BufferedReader(new StringReader("x".repeat(33)))) {
             assertThrows(IOException.class, () -> LocalQwenRuntime.readBoundedLine(reader, 32));
