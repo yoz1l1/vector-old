@@ -147,6 +147,7 @@ public final class LocalQwenRuntime {
             status = "Qwen генерирует ответ";
         }
         HttpURLConnection connection = null;
+        boolean requestSucceeded = false;
         try {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
             connection = (HttpURLConnection) new URL(baseUrl() + "/v1/chat/completions").openConnection();
@@ -183,7 +184,9 @@ public final class LocalQwenRuntime {
                     responseBytes = readBounded(input, MAX_RESPONSE_BYTES);
                 }
                 String raw = new String(responseBytes, StandardCharsets.UTF_8);
-                return JsonParser.parseString(raw).getAsJsonObject();
+                JsonObject parsed = JsonParser.parseString(raw).getAsJsonObject();
+                requestSucceeded = true;
+                return parsed;
             }
 
             StringBuilder generated = new StringBuilder();
@@ -254,6 +257,7 @@ public final class LocalQwenRuntime {
             choices.add(choice);
             JsonObject normalized = new JsonObject();
             normalized.add("choices", choices);
+            requestSucceeded = true;
             return normalized;
         } finally {
             if (connection != null) {
@@ -276,10 +280,14 @@ public final class LocalQwenRuntime {
                         status = "llama.cpp завершился с кодом " + exitCode;
                     }
                 } else if (activeRequests == 0) {
-                    status = "Qwen готова";
+                    status = requestCompletionStatus(requestSucceeded);
                 }
             }
         }
+    }
+
+    static String requestCompletionStatus(boolean requestSucceeded) {
+        return requestSucceeded ? "Qwen готова" : "Ошибка запроса Qwen; сервер доступен";
     }
 
     static boolean shouldStopUnhealthyServer(int activeRequestCount) {
