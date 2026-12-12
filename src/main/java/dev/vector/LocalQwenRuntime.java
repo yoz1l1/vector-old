@@ -264,6 +264,10 @@ public final class LocalQwenRuntime {
         }
     }
 
+    static boolean shouldStopUnhealthyServer(int activeRequestCount) {
+        return activeRequestCount <= 0;
+    }
+
     static boolean isIncompleteFinishReason(String finishReason) {
         return "length".equalsIgnoreCase(finishReason) || "max_tokens".equalsIgnoreCase(finishReason);
     }
@@ -347,7 +351,7 @@ public final class LocalQwenRuntime {
                 }
                 // A transient health-probe failure must not kill a server that
                 // is still serving an in-flight completion request.
-                if (activeRequests > 0) {
+                if (!shouldStopUnhealthyServer(activeRequests)) {
                     status = "Qwen временно не отвечает; активный запрос не прерывается";
                     throw new IOException("Локальная Qwen временно не прошла проверку готовности; "
                             + "повторный запуск отложен до завершения активного запроса.");
