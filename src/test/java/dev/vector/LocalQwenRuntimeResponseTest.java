@@ -93,6 +93,14 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void doesNotReplaceAnUnhealthyServerWhileRequestsAreActive() {
+        assertFalse(LocalQwenRuntime.shouldStopUnhealthyServer(1));
+        assertFalse(LocalQwenRuntime.shouldStopUnhealthyServer(2));
+        assertTrue(LocalQwenRuntime.shouldStopUnhealthyServer(0));
+        assertTrue(LocalQwenRuntime.shouldStopUnhealthyServer(-1));
+    }
+
+    @Test
     void identifiesTokenLimitFinishReasonsAsIncomplete() {
         assertTrue(LocalQwenRuntime.isIncompleteFinishReason("length"));
         assertTrue(LocalQwenRuntime.isIncompleteFinishReason("MAX_TOKENS"));
