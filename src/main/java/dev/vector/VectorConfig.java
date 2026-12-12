@@ -289,7 +289,15 @@ public final class VectorConfig {
             }
             JsonObject secrets = GSON.fromJson(
                     Files.readString(secretsFile, StandardCharsets.UTF_8), JsonObject.class);
-            if (secrets == null) return;
+            if (secrets == null) throw new IOException("secrets.json не содержит JSON-объект");
+            if (!isStringFieldOrAbsent(secrets, "groqApiKey")
+                    || !isStringFieldOrAbsent(secrets, "geminiApiKey")
+                    || (secrets.has("groqApiKey") && getString(secrets, "groqApiKey", "", 4096).isEmpty()
+                        && !secrets.get("groqApiKey").getAsString().isEmpty())
+                    || (secrets.has("geminiApiKey") && getString(secrets, "geminiApiKey", "", 4096).isEmpty()
+                        && !secrets.get("geminiApiKey").getAsString().isEmpty())) {
+                throw new IOException("secrets.json содержит ключи неверного типа или недопустимой длины");
+            }
             groqApiKey = getString(secrets, "groqApiKey", groqApiKey, 4096);
             geminiApiKey = getString(secrets, "geminiApiKey", geminiApiKey, 4096);
         } catch (Exception exception) {
@@ -444,6 +452,11 @@ public final class VectorConfig {
                 || !json.get(key).getAsJsonPrimitive().isString()) return fallback;
         String value = json.get(key).getAsString();
         return value.length() <= maxLength ? value : fallback;
+    }
+
+    private static boolean isStringFieldOrAbsent(JsonObject json, String key) {
+        return !json.has(key) || (json.get(key).isJsonPrimitive()
+                && json.get(key).getAsJsonPrimitive().isString());
     }
 
     private static String normalizeChoice(String value, String fallback, String... allowed) {
