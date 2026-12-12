@@ -318,7 +318,8 @@ public final class LocalQwenRuntime {
         boolean hasData = false;
         String line;
         while ((line = readBoundedLine(reader, maximumCharacters)) != null) {
-            consumedCharacters[0] += line.length() + 1L;
+            // Count two terminator characters conservatively so CRLF cannot exceed the wire budget.
+            consumedCharacters[0] += line.length() + 2L;
             if (consumedCharacters[0] > maximumCharacters) {
                 throw new IOException("Потоковый ответ Qwen превысил допустимый размер 1 МиБ.");
             }
