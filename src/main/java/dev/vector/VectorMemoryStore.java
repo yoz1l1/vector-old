@@ -7,6 +7,8 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,6 +126,7 @@ public final class VectorMemoryStore {
             return false;
         }
         try {
+            forceFile(temporary);
             try {
                 Files.move(temporary, memoriesFile, StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
@@ -295,11 +298,14 @@ public final class VectorMemoryStore {
         try {
             Files.createDirectories(file.getParent());
             if (!repairTrailingPartialLine(file)) return false;
-            try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+                 BufferedWriter writer = new BufferedWriter(Channels.newWriter(
+                         channel, StandardCharsets.UTF_8.newEncoder(), -1))) {
                 writer.write(serialized);
                 writer.newLine();
                 writer.flush();
+                channel.force(true);
             }
             return true;
         } catch (IOException exception) {
@@ -385,6 +391,7 @@ public final class VectorMemoryStore {
             return;
         }
         try {
+            forceFile(temporary);
             try {
                 Files.move(temporary, historyFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException ignored) {
@@ -392,6 +399,13 @@ public final class VectorMemoryStore {
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось обновить историю после сжатия: " + exception.getMessage());
+        }
+    }
+
+    /** Flushes completed replacement-file contents before swapping it into place. */
+    private static void forceFile(Path file) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
+            channel.force(true);
         }
     }
 
