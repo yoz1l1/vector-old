@@ -108,9 +108,11 @@ public final class AIService {
                 if (apiKey(primary).isBlank() && !apiKey(secondary).isBlank()) primary = secondary;
                 String answer;
                 String used = primary;
+                boolean firstFailureWasQuota = false;
                 try {
                     answer = request(primary, contextualPrompt);
                 } catch (Exception first) {
+                    firstFailureWasQuota = first instanceof ApiException apiFailure && apiFailure.isQuotaFailure();
                     secondary = "groq".equals(primary) ? "gemini" : "groq";
                     String secondaryKey = apiKey(secondary);
                     if (VectorConfig.aiAutoFallback && shouldFallbackForFailure(first) && !secondaryKey.isBlank()) {
@@ -121,7 +123,9 @@ public final class AIService {
                     }
                 }
                 if (answer == null || answer.isBlank()) throw new IllegalStateException("ИИ вернул пустой ответ.");
-                if (!used.equals(primary)) VectorHud.setProviderNotice("Лимит " + primary.toUpperCase() + " исчерпан — переключено на " + used.toUpperCase());
+                if (!used.equals(primary)) {
+                    VectorHud.setProviderNotice(fallbackNotice(primary, used, firstFailureWasQuota));
+                }
                 onSuccess.accept(answer.trim());
             } catch (Exception e) {
                 onError.accept(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
@@ -154,9 +158,11 @@ public final class AIService {
                 if (apiKey(provider).isBlank() && !apiKey(alternate).isBlank()) provider = alternate;
                 String answer;
                 String used = provider;
+                boolean firstFailureWasQuota = false;
                 try {
                     answer = requestIsolated(provider, prompt, outputLimit, jsonOnly);
                 } catch (Exception first) {
+                    firstFailureWasQuota = first instanceof ApiException apiFailure && apiFailure.isQuotaFailure();
                     if (first instanceof ApiException apiFailure && jsonOnly && apiFailure.isJsonValidationFailure()) {
                         // Retry JSON-mode validation failures without provider-side enforcement;
                         // the module store still validates the returned object against its closed schema.
@@ -171,8 +177,9 @@ public final class AIService {
                     }
                 }
                 if (answer == null || answer.isBlank()) throw new IllegalStateException("Конструктор получил пустой ответ ИИ.");
-                if (!used.equals(provider)) VectorHud.setProviderNotice("Лимит " + provider.toUpperCase()
-                        + " исчерпан — конструктор переключён на " + used.toUpperCase());
+                if (!used.equals(provider)) {
+                    VectorHud.setProviderNotice(fallbackNotice(provider, used, firstFailureWasQuota));
+                }
                 onSuccess.accept(answer.trim());
             } catch (Exception exception) {
                 onError.accept(exception.getMessage() == null
@@ -656,6 +663,14 @@ public final class AIService {
     }
 
     /** Only transient transport failures and retryable HTTP statuses qualify for provider failover. */
+    static String fallbackNotice(String primary, String secondary, boolean quotaFailure) {
+        String from = primary == null ? "основного" : primary.toUpperCase(java.util.Locale.ROOT);
+        String to = secondary == null ? "резервного" : secondary.toUpperCase(java.util.Locale.ROOT);
+        return quotaFailure
+                ? "Лимит " + from + " исчерпан — переключено на " + to
+                : "Временный сбой " + from + " — переключено на " + to;
+    }
+
     static boolean shouldFallbackForHttpStatus(int status) {
         return status == 408 || status == 425 || status == 429 || status >= 500 && status <= 599;
     }

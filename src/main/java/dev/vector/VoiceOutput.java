@@ -868,17 +868,33 @@ public final class VoiceOutput {
 
     static void terminateSynthesisProcess(Process process) {
         if (process == null || !process.isAlive()) return;
-        try {
-            process.destroy();
-            if (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
-                process.waitFor(2, TimeUnit.SECONDS);
-            }
-        } catch (InterruptedException interrupted) {
+        process.destroy();
+        if (!waitForProcessExit(process, 500, TimeUnit.MILLISECONDS)) {
             process.destroyForcibly();
-            Thread.currentThread().interrupt();
+            waitForProcessExit(process, 2, TimeUnit.SECONDS);
         }
     }
+
+    private static boolean waitForProcessExit(Process process, long timeout, TimeUnit unit) {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        boolean interrupted = false;
+        try {
+            while (process.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    if (process.waitFor(remaining, TimeUnit.NANOSECONDS)) break;
+                } catch (InterruptedException exception) {
+                    interrupted = true;
+                }
+            }
+            return !process.isAlive();
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+
 
     static List<String> splitText(String text, int maxChars) {
         if (maxChars < 1) throw new IllegalArgumentException("maxChars must be positive.");

@@ -72,6 +72,14 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void fallbackNoticeDistinguishesQuotaExhaustionFromTemporaryOutages() {
+        assertEquals("Лимит GROQ исчерпан — переключено на GEMINI",
+                AIService.fallbackNotice("groq", "gemini", true));
+        assertEquals("Временный сбой GROQ — переключено на GEMINI",
+                AIService.fallbackNotice("groq", "gemini", false));
+    }
+
+    @Test
     void fallsBackForTransientTransportFailuresButNotMalformedResponses() {
         assertTrue(AIService.shouldFallbackForFailure(new AIService.ProviderTransportException(
                 "connection reset", new IOException("connection reset"))));

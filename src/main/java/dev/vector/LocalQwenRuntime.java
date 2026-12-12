@@ -558,25 +558,33 @@ public final class LocalQwenRuntime {
      */
     static void terminateServerProcess(Process current) {
         if (current == null || !current.isAlive()) return;
-        boolean interrupted = false;
         current.destroy();
-        try {
-            if (!current.waitFor(2, TimeUnit.SECONDS)) {
-                current.destroyForcibly();
-                current.waitFor(2, TimeUnit.SECONDS);
-            }
-        } catch (InterruptedException exception) {
-            interrupted = true;
+        if (!waitForProcessExit(current, 2, TimeUnit.SECONDS)) {
             current.destroyForcibly();
-            try {
-                current.waitFor(2, TimeUnit.SECONDS);
-            } catch (InterruptedException repeatedInterrupt) {
-                interrupted = true;
+            waitForProcessExit(current, 2, TimeUnit.SECONDS);
+        }
+    }
+
+    private static boolean waitForProcessExit(Process process, long timeout, TimeUnit unit) {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        boolean interrupted = false;
+        try {
+            while (process.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    if (process.waitFor(remaining, TimeUnit.NANOSECONDS)) break;
+                } catch (InterruptedException exception) {
+                    interrupted = true;
+                }
             }
+            return !process.isAlive();
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
         }
     }
+
+
 
     public static void shutdown() {
         // Do not wait for LOCK: startup may be waiting for llama.cpp readiness
