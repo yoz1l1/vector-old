@@ -198,6 +198,22 @@ class VoiceOutputArchiveTest {
         assertEquals(java.util.List.of("Короткий ответ."), VoiceOutput.splitText("Короткий ответ.", 64));
     }
 
+    @Test
+    void keepsChunksWithinLimitWhenSentenceDelimiterFallsAtBoundary() {
+        String source = "a".repeat(64) + ". " + "b".repeat(20);
+
+        var chunks = VoiceOutput.splitText(source, 64);
+
+        assertTrue(chunks.stream().allMatch(chunk -> chunk.length() <= 64));
+        assertEquals(source, String.join(" ", chunks));
+    }
+
+    @Test
+    void rejectsNonPositiveSpeechChunkLimit() {
+        assertThrows(IllegalArgumentException.class, () -> VoiceOutput.splitText("text", 0));
+        assertThrows(IllegalArgumentException.class, () -> VoiceOutput.splitText("text", -1));
+    }
+
     private Path createArchive(String name, byte[] bytes) throws Exception {
         Path archive = tempDir.resolve("test-" + System.nanoTime() + ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
