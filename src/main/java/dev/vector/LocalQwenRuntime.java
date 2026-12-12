@@ -345,6 +345,13 @@ public final class LocalQwenRuntime {
                     status = activeRequests > 0 ? "Qwen генерирует ответ" : "Qwen готова";
                     return;
                 }
+                // A transient health-probe failure must not kill a server that
+                // is still serving an in-flight completion request.
+                if (activeRequests > 0) {
+                    status = "Qwen временно не отвечает; активный запрос не прерывается";
+                    throw new IOException("Локальная Qwen временно не прошла проверку готовности; "
+                            + "повторный запуск отложен до завершения активного запроса.");
+                }
                 stopProcess();
             }
 
