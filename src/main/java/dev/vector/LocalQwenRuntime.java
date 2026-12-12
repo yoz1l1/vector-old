@@ -35,6 +35,7 @@ public final class LocalQwenRuntime {
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_STREAM_CHARS = 1_048_576;
     private static final Object LOCK = new Object();
+    private static final Object PROCESS_STATE_LOCK = new Object();
     private static final AtomicBoolean WARMUP_RUNNING = new AtomicBoolean();
     private static final Set<HttpURLConnection> ACTIVE_CONNECTIONS = ConcurrentHashMap.newKeySet();
     private static final ScheduledExecutorService IDLE_MONITOR =
@@ -277,9 +278,7 @@ public final class LocalQwenRuntime {
                     try { exitCode = process.exitValue(); }
                     catch (IllegalThreadStateException stillRunning) { exitCode = Integer.MIN_VALUE; }
                     if (exitCode != Integer.MIN_VALUE) {
-                        process = null;
-                        port = 0;
-                        expectedModelAlias = "";
+                        clearProcessIfSame(process);
                         status = "llama.cpp завершился с кодом " + exitCode;
                     }
                 } else if (activeRequests == 0) {
@@ -524,10 +523,10 @@ public final class LocalQwenRuntime {
                 throw new IOException("Не удалось запустить локальный движок llama.cpp: "
                         + launchFailure.getMessage(), launchFailure);
             }
-            process = started;
+            registerProcess(started);
             lastActivityMillis = System.currentTimeMillis();
             if (shutdownRequested) {
-                stopProcess();
+                stopProcess(started);
                 throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
             }
 
@@ -540,9 +539,7 @@ public final class LocalQwenRuntime {
                     }
                     if (!started.isAlive()) {
                         int exit = started.exitValue();
-                        if (process == started) process = null;
-                        port = 0;
-                        expectedModelAlias = "";
+                        clearProcessIfSame(started);
                         status = "llama.cpp завершился с кодом " + exit;
                         throw new IOException("llama.cpp завершился с кодом " + exit
                                 + ". Подробности: " + log);
@@ -554,12 +551,12 @@ public final class LocalQwenRuntime {
                     Thread.sleep(500L);
                 }
             } catch (InterruptedException interrupted) {
-                if (process == started) stopProcess();
+                stopProcess(started);
                 status = "Запуск Qwen прерван";
                 Thread.currentThread().interrupt();
                 throw interrupted;
             }
-            if (process == started) stopProcess();
+            stopProcess(started);
             status = "Тайм-аут запуска Qwen";
             throw new IOException("Qwen не запустилась за 120 секунд. Проверь лог: " + log);
         }
@@ -627,9 +624,7 @@ public final class LocalQwenRuntime {
                 int exitCode;
                 try { exitCode = process.exitValue(); }
                 catch (IllegalThreadStateException ignored) { return; }
-                process = null;
-                port = 0;
-                expectedModelAlias = "";
+                clearProcessIfSame(process);
                 status = "llama.cpp завершился с кодом " + exitCode;
                 return;
             }
@@ -649,12 +644,36 @@ public final class LocalQwenRuntime {
         }
     }
 
+    private static void registerProcess(Process started) {
+        synchronized (PROCESS_STATE_LOCK) {
+            process = started;
+        }
+    }
+
+    private static void clearProcessIfSame(Process expected) {
+        synchronized (PROCESS_STATE_LOCK) {
+            if (process != expected) return;
+            process = null;
+            port = 0;
+            expectedModelAlias = "";
+        }
+    }
+
     private static void stopProcess() {
-        Process current = process;
-        process = null;
-        port = 0;
-        expectedModelAlias = "";
+        Process current;
+        synchronized (PROCESS_STATE_LOCK) {
+            current = process;
+            process = null;
+            port = 0;
+            expectedModelAlias = "";
+        }
         terminateServerProcess(current);
+    }
+
+    private static void stopProcess(Process expected) {
+        if (expected == null) return;
+        clearProcessIfSame(expected);
+        terminateServerProcess(expected);
     }
 
     /**
