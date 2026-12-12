@@ -173,7 +173,7 @@ public final class LocalQwenRuntime {
             }
 
             StringBuilder generated = new StringBuilder();
-            String finishReason = "stop";
+            String finishReason = null;
             long streamedCharacters = 0L;
             boolean receivedDone = false;
             try (BufferedReader reader = new BufferedReader(
@@ -223,8 +223,14 @@ public final class LocalQwenRuntime {
             if (!receivedDone) {
                 throw new IOException("Потоковый ответ Qwen оборвался до маркера завершения.");
             }
+            if (finishReason == null || finishReason.isBlank()) {
+                throw new IOException("Qwen завершила SSE-поток без finish_reason; полнота ответа не подтверждена.");
+            }
             if (isIncompleteFinishReason(finishReason)) {
                 throw new IOException("Qwen остановила генерацию по лимиту токенов; получен неполный JSON-ответ.");
+            }
+            if (!isSuccessfulFinishReason(finishReason)) {
+                throw new IOException("Qwen завершила генерацию с неподдерживаемой причиной: " + finishReason);
             }
 
             JsonObject message = new JsonObject();
@@ -266,6 +272,10 @@ public final class LocalQwenRuntime {
 
     static boolean shouldStopUnhealthyServer(int activeRequestCount) {
         return activeRequestCount <= 0;
+    }
+
+    static boolean isSuccessfulFinishReason(String finishReason) {
+        return "stop".equalsIgnoreCase(finishReason);
     }
 
     static boolean isIncompleteFinishReason(String finishReason) {
