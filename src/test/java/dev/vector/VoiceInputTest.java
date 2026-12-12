@@ -27,4 +27,13 @@ class VoiceInputTest {
         assertEquals("", VoiceInput.extractText("{\"partial\":\"text\"}"));
         assertEquals("", VoiceInput.extractText(null));
     }
+    @Test
+    void closedVoiceInputCannotBeRestarted() {
+        VoiceInput input = new VoiceInput(java.nio.file.Path.of("missing-vosk-model"),
+                ignored -> fail("No transcript expected"), ignored -> {});
+        input.close();
+
+        assertFalse(input.start());
+    }
+
 }
