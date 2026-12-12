@@ -118,7 +118,7 @@ class VectorMemoryStoreTest {
 
         assertTrue(VectorMemoryStore.addMemory("test", longFact, 2, false));
         assertTrue(VectorMemoryStore.addMemory("test", samePersistedFact, 5, true));
-        assertEquals(1, VectorMemoryStore.searchMemories("aaaa", 10).size());
+        assertEquals(1, VectorMemoryStore.recentMemories(10).size());
     }
 
     @Test
