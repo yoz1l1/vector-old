@@ -185,6 +185,9 @@ public final class LocalQwenRuntime {
                 }
                 String raw = new String(responseBytes, StandardCharsets.UTF_8);
                 JsonObject parsed = JsonParser.parseString(raw).getAsJsonObject();
+                if (!hasValidChatCompletionShape(parsed)) {
+                    throw new IOException("Qwen вернула некорректный формат Chat Completions.");
+                }
                 requestSucceeded = true;
                 return parsed;
             }
@@ -284,6 +287,16 @@ public final class LocalQwenRuntime {
                 }
             }
         }
+    }
+
+    static boolean hasValidChatCompletionShape(JsonObject response) {
+        if (response == null || !response.has("choices") || !response.get("choices").isJsonArray()) {
+            return false;
+        }
+        JsonArray choices = response.getAsJsonArray("choices");
+        if (choices.isEmpty() || !choices.get(0).isJsonObject()) return false;
+        JsonObject firstChoice = choices.get(0).getAsJsonObject();
+        return firstChoice.has("message") && firstChoice.get("message").isJsonObject();
     }
 
     static String requestCompletionStatus(boolean requestSucceeded) {
