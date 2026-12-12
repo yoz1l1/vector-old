@@ -76,6 +76,28 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void interruptedMemoryTailDoesNotConsumeConfiguredStorageBudget() throws Exception {
+        long originalLimit = VectorConfig.memoryMaxBytes;
+        try {
+            VectorConfig.memoryMaxBytes = 1024 * 1024;
+            VectorMemoryStore.initialize(temporaryDirectory);
+            assertTrue(VectorMemoryStore.addMemory("test", "preserved fact", 2, false));
+            Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
+            Files.writeString(memories, Files.readString(memories) + "{\\"content\\":\\"" + "x".repeat(5_000));
+
+            VectorConfig.memoryMaxBytes = 1024;
+            assertTrue(VectorMemoryStore.addMemory("test", "new fact", 2, false));
+
+            List<JsonObject> records = VectorMemoryStore.recentMemories(10);
+            assertEquals(2, records.size());
+            assertEquals("new fact", records.get(0).get("content").getAsString());
+            assertEquals("preserved fact", records.get(1).get("content").getAsString());
+        } finally {
+            VectorConfig.memoryMaxBytes = originalLimit;
+        }
+    }
+
+    @Test
     void recentHistoryDoesNotScanBeyondConfiguredTail() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
