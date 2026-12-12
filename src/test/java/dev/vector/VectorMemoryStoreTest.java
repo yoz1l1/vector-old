@@ -154,7 +154,7 @@ class VectorMemoryStoreTest {
         VectorMemoryStore.initialize(temporaryDirectory);
         assertTrue(VectorMemoryStore.addMemory("test", "target fact", 2, false));
         Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
-        Files.writeString(memories, Files.readString(memories) + "{malformed record}\\n");
+        Files.writeString(memories, Files.readString(memories) + "{malformed record}\n");
         String original = Files.readString(memories);
 
         assertEquals(false, VectorMemoryStore.removeMemory("target fact"));
@@ -170,7 +170,7 @@ class VectorMemoryStoreTest {
             VectorConfig.historyMaxBytes = 1024 * 1024;
             VectorMemoryStore.initialize(temporaryDirectory);
             Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
-            Files.writeString(history, "{malformed record}\\n{\\\"user\\\":\\\"preserve me\\\"}\\n");
+            Files.writeString(history, "{\"user\":\"preserve me\"}\n{malformed record}\n");
             String beforeAppend = Files.readString(history);
             VectorConfig.historyMaxBytes = 1;
 
@@ -178,7 +178,7 @@ class VectorMemoryStoreTest {
 
             String afterAppend = Files.readString(history);
             assertTrue(afterAppend.startsWith(beforeAppend));
-            assertTrue(afterAppend.contains("\\\"user\\\":\\\"new turn\\\"}"));
+            assertTrue(afterAppend.contains("\"user\":\"new turn\""));
             assertEquals(false, Files.exists(history.resolveSibling("history.tmp")));
         } finally {
             VectorConfig.historyMaxBytes = originalLimit;
