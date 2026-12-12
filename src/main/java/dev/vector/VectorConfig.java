@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -318,8 +319,10 @@ public final class VectorConfig {
     }
 
     private static long getLong(JsonObject json, String key, long fallback) {
-        try { return json.has(key) ? json.get(key).getAsLong() : fallback; }
-        catch (Exception ignored) { return fallback; }
+        if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()
+                || !json.get(key).getAsJsonPrimitive().isNumber()) return fallback;
+        try { return json.get(key).getAsBigDecimal().longValueExact(); }
+        catch (RuntimeException ignored) { return fallback; }
     }
 
     private static String normalizeSound(String value, String fallback) {
@@ -330,22 +333,30 @@ public final class VectorConfig {
     }
 
     private static boolean getBoolean(JsonObject json, String key, boolean fallback) {
-        return json.has(key) && json.get(key).isJsonPrimitive()
+        return json != null && json.has(key) && json.get(key).isJsonPrimitive()
+                && json.get(key).getAsJsonPrimitive().isBoolean()
                 ? json.get(key).getAsBoolean() : fallback;
     }
 
     private static int getInt(JsonObject json, String key, int fallback) {
-        try { return json.has(key) ? json.get(key).getAsInt() : fallback; }
-        catch (Exception ignored) { return fallback; }
+        if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()
+                || !json.get(key).getAsJsonPrimitive().isNumber()) return fallback;
+        try { return json.get(key).getAsBigDecimal().intValueExact(); }
+        catch (RuntimeException ignored) { return fallback; }
     }
 
     private static float getFloat(JsonObject json, String key, float fallback) {
-        try { return json.has(key) ? json.get(key).getAsFloat() : fallback; }
-        catch (Exception ignored) { return fallback; }
+        if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()
+                || !json.get(key).getAsJsonPrimitive().isNumber()) return fallback;
+        try {
+            float value = json.get(key).getAsFloat();
+            return Float.isFinite(value) ? value : fallback;
+        } catch (RuntimeException ignored) { return fallback; }
     }
 
     private static String getString(JsonObject json, String key, String fallback) {
-        return json.has(key) && json.get(key).isJsonPrimitive()
+        return json != null && json.has(key) && json.get(key).isJsonPrimitive()
+                && json.get(key).getAsJsonPrimitive().isString()
                 ? json.get(key).getAsString() : fallback;
     }
 }
