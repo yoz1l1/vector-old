@@ -110,10 +110,10 @@ public final class AIService {
                 String used = primary;
                 try {
                     answer = request(primary, contextualPrompt);
-                } catch (ApiException first) {
+                } catch (Exception first) {
                     secondary = "groq".equals(primary) ? "gemini" : "groq";
                     String secondaryKey = apiKey(secondary);
-                    if (VectorConfig.aiAutoFallback && first.isRetryableFailure() && !secondaryKey.isBlank()) {
+                    if (VectorConfig.aiAutoFallback && shouldFallbackForFailure(first) && !secondaryKey.isBlank()) {
                         answer = request(secondary, contextualPrompt);
                         used = secondary;
                     } else {
@@ -156,16 +156,14 @@ public final class AIService {
                 String used = provider;
                 try {
                     answer = requestIsolated(provider, prompt, outputLimit, jsonOnly);
-                } catch (ApiException first) {
-                    if (jsonOnly && first.isJsonValidationFailure()) {
-                        // Some provider/model combinations reject their own JSON-mode
-                        // validation before returning a completion. Retry once without
-                        // provider-side JSON enforcement; the module store still parses
-                        // and validates the returned object against the closed SDK schema.
+                } catch (Exception first) {
+                    if (first instanceof ApiException apiFailure && jsonOnly && apiFailure.isJsonValidationFailure()) {
+                        // Retry JSON-mode validation failures without provider-side enforcement;
+                        // the module store still validates the returned object against its closed schema.
                         answer = requestIsolated(provider, prompt, outputLimit, false);
                     } else {
                         String secondary = "groq".equals(provider) ? "gemini" : "groq";
-                        if (!VectorConfig.aiAutoFallback || !first.isRetryableFailure() || apiKey(secondary).isBlank()) {
+                        if (!VectorConfig.aiAutoFallback || !shouldFallbackForFailure(first) || apiKey(secondary).isBlank()) {
                             throw first;
                         }
                         answer = requestIsolated(secondary, prompt, outputLimit, jsonOnly);
@@ -596,15 +594,28 @@ public final class AIService {
         int status;
         String raw;
         try {
-            try (OutputStream out = connection.getOutputStream()) { out.write(data); }
-            status = connection.getResponseCode();
-            InputStream stream = status >= 200 && status < 300
-                    ? connection.getInputStream() : connection.getErrorStream();
+            try {
+                try (OutputStream out = connection.getOutputStream()) { out.write(data); }
+                status = connection.getResponseCode();
+            } catch (java.io.IOException transportFailure) {
+                throw new ProviderTransportException("Не удалось связаться с AI-провайдером.", transportFailure);
+            }
+            InputStream stream;
+            try {
+                stream = status >= 200 && status < 300
+                        ? connection.getInputStream() : connection.getErrorStream();
+            } catch (java.io.IOException transportFailure) {
+                throw new ProviderTransportException("Соединение с AI-провайдером оборвалось при получении ответа.", transportFailure);
+            }
             if (stream == null) {
                 raw = "";
             } else {
                 try (InputStream in = stream) {
                     raw = new String(readBounded(in, 2 * 1024 * 1024), StandardCharsets.UTF_8);
+                } catch (ResponseTooLargeException oversized) {
+                    throw oversized;
+                } catch (java.io.IOException transportFailure) {
+                    throw new ProviderTransportException("Соединение с AI-провайдером оборвалось во время чтения ответа.", transportFailure);
                 }
             }
         } finally {
@@ -636,7 +647,7 @@ public final class AIService {
         int count;
         while ((count = input.read(buffer)) != -1) {
             if (count > maximumBytes - total) {
-                throw new java.io.IOException("Ответ AI API превышает допустимый размер 2 МиБ.");
+                throw new ResponseTooLargeException("Ответ AI API превышает допустимый размер 2 МиБ.");
             }
             output.write(buffer, 0, count);
             total += count;
@@ -644,9 +655,22 @@ public final class AIService {
         return output.toByteArray();
     }
 
-    /** Only availability/overload responses qualify; auth and request errors do not. */
+    /** Only transient transport failures and retryable HTTP statuses qualify for provider failover. */
     static boolean shouldFallbackForHttpStatus(int status) {
         return status == 408 || status == 425 || status == 429 || status >= 500 && status <= 599;
+    }
+
+    static boolean shouldFallbackForFailure(Exception failure) {
+        if (failure instanceof ApiException apiFailure) return apiFailure.isRetryableFailure();
+        return failure instanceof ProviderTransportException;
+    }
+
+    static final class ProviderTransportException extends Exception {
+        ProviderTransportException(String message, Throwable cause) { super(message, cause); }
+    }
+
+    private static final class ResponseTooLargeException extends java.io.IOException {
+        private ResponseTooLargeException(String message) { super(message); }
     }
 
     private static final class ApiException extends Exception {

@@ -72,6 +72,14 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void fallsBackForTransientTransportFailuresButNotMalformedResponses() {
+        assertTrue(AIService.shouldFallbackForFailure(new AIService.ProviderTransportException(
+                "connection reset", new IOException("connection reset"))));
+        assertFalse(AIService.shouldFallbackForFailure(new IllegalStateException("invalid JSON")));
+        assertFalse(AIService.shouldFallbackForFailure(new IllegalArgumentException("bad request")));
+    }
+
+    @Test
     void rejectsInvalidBoundedReadArguments() {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
