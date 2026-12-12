@@ -242,7 +242,21 @@ public final class LocalQwenRuntime {
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
                 lastActivityMillis = System.currentTimeMillis();
-                if (process != null && process.isAlive() && activeRequests == 0) status = "Qwen готова";
+                if (process == null) {
+                    status = "Qwen остановлена";
+                } else if (!process.isAlive()) {
+                    int exitCode;
+                    try { exitCode = process.exitValue(); }
+                    catch (IllegalThreadStateException stillRunning) { exitCode = Integer.MIN_VALUE; }
+                    if (exitCode != Integer.MIN_VALUE) {
+                        process = null;
+                        port = 0;
+                        expectedModelAlias = "";
+                        status = "llama.cpp завершился с кодом " + exitCode;
+                    }
+                } else if (activeRequests == 0) {
+                    status = "Qwen готова";
+                }
             }
         }
     }
@@ -395,7 +409,16 @@ public final class LocalQwenRuntime {
                 throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
             }
             status = "Запуск Qwen...";
-            Process started = builder.start();
+            Process started;
+            try {
+                started = builder.start();
+            } catch (IOException launchFailure) {
+                port = 0;
+                expectedModelAlias = "";
+                status = "Не удалось запустить llama.cpp";
+                throw new IOException("Не удалось запустить локальный движок llama.cpp: "
+                        + launchFailure.getMessage(), launchFailure);
+            }
             process = started;
             lastActivityMillis = System.currentTimeMillis();
             if (shutdownRequested) {
@@ -469,10 +492,16 @@ public final class LocalQwenRuntime {
             JsonObject root = JsonParser.parseString(response).getAsJsonObject();
             if (!root.has("data") || !root.get("data").isJsonArray()) return false;
             JsonArray models = root.getAsJsonArray("data");
-            if (models.isEmpty() || !models.get(0).isJsonObject()) return false;
-            JsonObject model = models.get(0).getAsJsonObject();
-            return model.has("id") && model.get("id").isJsonPrimitive()
-                    && expectedAlias.equals(model.get("id").getAsString());
+            for (int i = 0; i < models.size(); i++) {
+                if (!models.get(i).isJsonObject()) continue;
+                JsonObject model = models.get(i).getAsJsonObject();
+                if (model.has("id") && model.get("id").isJsonPrimitive()
+                        && model.getAsJsonPrimitive("id").isString()
+                        && expectedAlias.equals(model.get("id").getAsString())) {
+                    return true;
+                }
+            }
+            return false;
         } catch (RuntimeException malformed) {
             return false;
         }
