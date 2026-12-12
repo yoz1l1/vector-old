@@ -22,6 +22,8 @@ public final class VectorConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Path file;
     private static Path secretsFile;
+    /** Prevents later UI saves from replacing a config file that failed to load. */
+    private static boolean configLoadFailed;
 
     public static boolean voiceEnabled = true;
     public static boolean showHud = true;
@@ -83,15 +85,17 @@ public final class VectorConfig {
     public static void load(Path configDir) {
         file = configDir.resolve("vector").resolve("config.json");
         secretsFile = file.getParent().resolve("secrets.json");
+        configLoadFailed = false;
         if (!Files.exists(file)) {
             loadSecrets();
             aiApiKey = "";
             save();
             return;
         }
+        configLoadFailed = true;
         try {
             JsonObject json = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
-            if (json == null) return;
+            if (json == null) throw new IOException("config.json не содержит JSON-объект");
             voiceEnabled = getBoolean(json, "voiceEnabled", true);
             showHud = getBoolean(json, "showHud", true);
             notifications = getBoolean(json, "notifications", true);
@@ -145,6 +149,8 @@ public final class VectorConfig {
             // The dedicated secrets file takes precedence over legacy config keys.
             loadSecrets();
             aiApiKey = "";
+            // A successful parse makes subsequent settings writes safe.
+            configLoadFailed = false;
             // Migrate legacy API keys out of config.json on the first successful load.
             save();
         } catch (Exception exception) {
@@ -157,6 +163,10 @@ public final class VectorConfig {
 
     public static void save() {
         if (file == null) return;
+        if (configLoadFailed) {
+            System.err.println("[VECTOR] Сохранение настроек пропущено: config.json не удалось безопасно загрузить.");
+            return;
+        }
         JsonObject json = new JsonObject();
         json.addProperty("voiceEnabled", voiceEnabled);
         json.addProperty("showHud", showHud);
