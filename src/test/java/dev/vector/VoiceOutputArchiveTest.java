@@ -180,6 +180,24 @@ class VoiceOutputArchiveTest {
         assertTrue(VoiceOutput.isUsableExecutable(executable));
     }
 
+    @Test
+    void splitsLongSpeechIntoBoundedChunksWithoutLosingText() {
+        String source = ("Первая фраза. Вторая фраза! Третья фраза? ").repeat(40);
+
+        var chunks = VoiceOutput.splitText(source, 64);
+
+        assertFalse(chunks.isEmpty());
+        assertTrue(chunks.stream().allMatch(chunk -> chunk.length() <= 64));
+        assertEquals(source.trim().replaceAll("\\s+", " "),
+                String.join(" ", chunks).replaceAll("\\s+", " "));
+    }
+
+    @Test
+    void handlesEmptyAndShortSpeechWithoutCreatingEmptyChunks() {
+        assertTrue(VoiceOutput.splitText("   ", 64).isEmpty());
+        assertEquals(java.util.List.of("Короткий ответ."), VoiceOutput.splitText("Короткий ответ.", 64));
+    }
+
     private Path createArchive(String name, byte[] bytes) throws Exception {
         Path archive = tempDir.resolve("test-" + System.nanoTime() + ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
