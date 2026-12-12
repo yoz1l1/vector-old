@@ -405,10 +405,13 @@ public final class VectorAutomationModuleStore {
 
     private static JsonObject parseObject(String response) throws IOException {
         if (response == null || response.isBlank()) throw new IOException("ИИ вернул пустой ответ.");
-        String json = response.trim();
-        if (json.length() > MAX_SPEC_BYTES || !json.startsWith("{") || !json.endsWith("}")) {
-            throw new IOException("Ответ конструктора должен быть одним JSON-объектом размером не более "
-                    + MAX_SPEC_BYTES + " символов, без Markdown и дополнительного текста.");
+        if (response.length() > MAX_SPEC_BYTES * 2) {
+            throw new IOException("Ответ конструктора слишком большой.");
+        }
+        String json = extractFirstJsonObject(response);
+        if (json == null || json.length() > MAX_SPEC_BYTES) {
+            throw new IOException("В ответе ИИ не найден один JSON-объект размером не более "
+                    + MAX_SPEC_BYTES + " символов.");
         }
         try {
             var parsed = JsonParser.parseString(json);
@@ -419,6 +422,42 @@ public final class VectorAutomationModuleStore {
         } catch (RuntimeException exception) {
             throw new IOException("Некорректный JSON: " + exception.getMessage(), exception);
         }
+    }
+
+    /**
+     * Models sometimes wrap valid JSON in Markdown fences or a short preamble.
+     * Extract only the first balanced object; the closed schema validator still
+     * rejects every unsupported key and value after extraction.
+     */
+    private static String extractFirstJsonObject(String response) {
+        int start = response.indexOf('{');
+        if (start < 0) return null;
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = start; i < response.length(); i++) {
+            char current = response.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (current == '\\\\') {
+                    escaped = true;
+                } else if (current == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (current == '"') {
+                inString = true;
+            } else if (current == '{') {
+                depth++;
+            } else if (current == '}') {
+                depth--;
+                if (depth == 0) return response.substring(start, i + 1).trim();
+                if (depth < 0) return null;
+            }
+        }
+        return null;
     }
 
     private static JsonObject requiredObject(JsonObject source, String key) throws IOException {
