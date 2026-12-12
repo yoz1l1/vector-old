@@ -17,7 +17,8 @@ public final class VectorExtensionBuilderScreen extends Screen {
     private ButtonWidget createButton;
     private ButtonWidget moduleButton;
     private boolean generating;
-    private String lastModuleValidationError = "";\n    private String lastInvalidModuleJson = "";
+    private String lastModuleValidationError = "";
+    private String lastInvalidModuleJson = "";
 
     public VectorExtensionBuilderScreen(Screen parent) {
         super(Text.literal("Конструктор расширений VECTOR"));
