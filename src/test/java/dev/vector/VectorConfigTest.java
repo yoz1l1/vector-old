@@ -83,7 +83,7 @@ class VectorConfigTest {
         Path secrets = configDir.resolve("secrets.json");
         String malformed = "{ this is not valid JSON";
         Files.writeString(config, malformed, StandardCharsets.UTF_8);
-        Files.writeString(secrets, "{\\"groqApiKey\\":\\"preserve-secret\\"}", StandardCharsets.UTF_8);
+        Files.writeString(secrets, "{\"groqApiKey\":\"preserve-secret\"}", StandardCharsets.UTF_8);
 
         VectorConfig.load(tempDir);
         VectorConfig.assistantName = "Changed after failed load";
