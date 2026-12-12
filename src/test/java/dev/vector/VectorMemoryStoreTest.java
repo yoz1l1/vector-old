@@ -196,6 +196,25 @@ class VectorMemoryStoreTest {
         }
     }
 
+
+    @Test
+    void malformedMemoryFieldsDoNotBreakSearchOrRecentListing() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
+        Files.writeString(memories,
+                "{\\"content\\":{\\"nested\\":true},\\"timestamp\\":{}}\\n"
+                + "{\\"content\\":\\"bad importance\\",\\"importance\\":\\"high\\",\\"timestamp\\":\\"yesterday\\"}\\n"
+                + "{\\"content\\":\\"valid fact\\",\\"importance\\":3,\\"timestamp\\":123}\\n");
+
+        List<JsonObject> recent = VectorMemoryStore.recentMemories(10);
+        List<JsonObject> matches = VectorMemoryStore.searchMemories("valid fact", 10);
+
+        assertEquals(2, recent.size());
+        assertEquals("valid fact", recent.get(0).get("content").getAsString());
+        assertEquals(1, matches.size());
+        assertEquals("valid fact", matches.get(0).get("content").getAsString());
+    }
+
     @Test
     void recentMemoriesReturnsNewestFirstAndHonorsBoundedLimit() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
