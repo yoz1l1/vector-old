@@ -113,7 +113,7 @@ public final class AIService {
                 } catch (ApiException first) {
                     secondary = "groq".equals(primary) ? "gemini" : "groq";
                     String secondaryKey = apiKey(secondary);
-                    if (VectorConfig.aiAutoFallback && first.isQuotaFailure() && !secondaryKey.isBlank()) {
+                    if (VectorConfig.aiAutoFallback && first.isRetryableFailure() && !secondaryKey.isBlank()) {
                         answer = request(secondary, contextualPrompt);
                         used = secondary;
                     } else {
@@ -165,7 +165,7 @@ public final class AIService {
                         answer = requestIsolated(provider, prompt, outputLimit, false);
                     } else {
                         String secondary = "groq".equals(provider) ? "gemini" : "groq";
-                        if (!VectorConfig.aiAutoFallback || !first.isQuotaFailure() || apiKey(secondary).isBlank()) {
+                        if (!VectorConfig.aiAutoFallback || !first.isRetryableFailure() || apiKey(secondary).isBlank()) {
                             throw first;
                         }
                         answer = requestIsolated(secondary, prompt, outputLimit, jsonOnly);
@@ -644,6 +644,11 @@ public final class AIService {
         return output.toByteArray();
     }
 
+    /** Only availability/overload responses qualify; auth and request errors do not. */
+    static boolean shouldFallbackForHttpStatus(int status) {
+        return status == 408 || status == 425 || status == 429 || status >= 500 && status <= 599;
+    }
+
     private static final class ApiException extends Exception {
         private final int status;
         private final String detail;
@@ -656,6 +661,9 @@ public final class AIService {
             return status == 429 || detail.contains("resource_exhausted") || detail.contains("quota")
                     || detail.contains("rate limit") || detail.contains("rate_limit")
                     || detail.contains("too many requests");
+        }
+        private boolean isRetryableFailure() {
+            return isQuotaFailure() || shouldFallbackForHttpStatus(status);
         }
         private boolean isJsonValidationFailure() {
             return status == 400 && (detail.contains("failed to validate json")
