@@ -508,26 +508,34 @@ public final class LocalQwenRuntime {
             }
 
             long deadline = System.currentTimeMillis() + 120000L;
-            while (System.currentTimeMillis() < deadline) {
-                if (shutdownRequested) {
-                    stopProcess();
-                    throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
+            try {
+                while (System.currentTimeMillis() < deadline) {
+                    if (shutdownRequested) {
+                        stopProcess();
+                        throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
+                    }
+                    if (!started.isAlive()) {
+                        int exit = started.exitValue();
+                        if (process == started) process = null;
+                        port = 0;
+                        expectedModelAlias = "";
+                        status = "llama.cpp завершился с кодом " + exit;
+                        throw new IOException("llama.cpp завершился с кодом " + exit
+                                + ". Подробности: " + log);
+                    }
+                    if (isHealthy() && !shutdownRequested && process == started) {
+                        status = "Qwen готова";
+                        return;
+                    }
+                    Thread.sleep(500L);
                 }
-                if (!started.isAlive()) {
-                    int exit = started.exitValue();
-                    if (process == started) process = null;
-                    port = 0;
-                    status = "llama.cpp завершился с кодом " + exit;
-                    throw new IOException("llama.cpp завершился с кодом " + exit
-                            + ". Подробности: " + log);
-                }
-                if (isHealthy() && !shutdownRequested && process == started) {
-                    status = "Qwen готова";
-                    return;
-                }
-                Thread.sleep(500L);
+            } catch (InterruptedException interrupted) {
+                if (process == started) stopProcess();
+                status = "Запуск Qwen прерван";
+                Thread.currentThread().interrupt();
+                throw interrupted;
             }
-            stopProcess();
+            if (process == started) stopProcess();
             status = "Тайм-аут запуска Qwen";
             throw new IOException("Qwen не запустилась за 120 секунд. Проверь лог: " + log);
         }
