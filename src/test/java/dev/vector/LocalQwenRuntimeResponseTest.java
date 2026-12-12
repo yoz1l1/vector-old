@@ -88,4 +88,21 @@ class LocalQwenRuntimeResponseTest {
         }
     }
 
+    @Test
+    void acceptsOnlyTheExpectedLocalModelAlias() {
+        String response = "{\"data\":[{\"id\":\"vector-expected-session\"}]}";
+
+        assertTrue(LocalQwenRuntime.isExpectedModelResponse(response, "vector-expected-session"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse(response, "vector-another-session"));
+    }
+
+    @Test
+    void rejectsMalformedOrEmptyModelListsDuringReadinessCheck() {
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse("{broken", "vector-session"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse("{\"data\":[]}", "vector-session"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse("{\"data\":[{}]}", "vector-session"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse(null, "vector-session"));
+        assertFalse(LocalQwenRuntime.isExpectedModelResponse("{\"data\":[{\"id\":\"vector-session\"}]}", ""));
+    }
+
 }
