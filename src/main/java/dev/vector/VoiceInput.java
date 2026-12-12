@@ -11,6 +11,7 @@ import javax.sound.sampled.DataLine;
 import javax.sound.sampled.TargetDataLine;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -19,10 +20,12 @@ import java.util.function.Consumer;
  */
 public final class VoiceInput implements AutoCloseable {
     private static final float SAMPLE_RATE = 16_000.0f;
+    private static final AtomicBoolean MICROPHONE_IN_USE = new AtomicBoolean(false);
     private final Path modelPath;
     private final Consumer<String> onText;
     private final Consumer<String> onError;
     private volatile boolean recording;
+    private volatile boolean closed;
     private volatile TargetDataLine line;
     private Thread worker;
     private Model model;
@@ -34,16 +37,39 @@ public final class VoiceInput implements AutoCloseable {
     }
 
     public synchronized boolean start() {
+        if (closed) {
+            onError.accept("Голосовой ввод уже закрыт.");
+            return false;
+        }
         if (recording) return true;
         if (worker != null && worker.isAlive()) {
             onError.accept("Предыдущая запись ещё завершается. Отпусти клавишу и попробуй снова.");
             return false;
         }
+        if (!tryAcquireMicrophone()) {
+            onError.accept("Микрофон уже используется другим голосовым вводом VECTOR.");
+            return false;
+        }
         recording = true;
         worker = new Thread(this::capture, "VECTOR-VoiceInput");
         worker.setDaemon(true);
-        worker.start();
-        return true;
+        try {
+            worker.start();
+            return true;
+        } catch (RuntimeException startFailure) {
+            recording = false;
+            worker = null;
+            releaseMicrophone();
+            throw startFailure;
+        }
+    }
+
+    static boolean tryAcquireMicrophone() {
+        return MICROPHONE_IN_USE.compareAndSet(false, true);
+    }
+
+    static void releaseMicrophone() {
+        MICROPHONE_IN_USE.set(false);
     }
 
     public synchronized void stop() {
@@ -105,6 +131,7 @@ public final class VoiceInput implements AutoCloseable {
         } finally {
             recording = false;
             line = null;
+            releaseMicrophone();
         }
     }
 
@@ -156,6 +183,7 @@ public final class VoiceInput implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        closed = true;
         stop();
         Thread activeWorker = worker;
         if (activeWorker != null && activeWorker != Thread.currentThread()) {
