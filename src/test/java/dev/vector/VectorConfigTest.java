@@ -155,6 +155,64 @@ class VectorConfigTest {
         assertEquals(5L * 1024L * 1024L * 1024L, VectorConfig.localStorageLimitBytes);
     }
 
+
+    @Test
+    void reloadStartsFromDefaultsInsteadOfLeakingPreviousStaticValues() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        Files.writeString(config, "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        VectorConfig.assistantName = "stale name";
+        VectorConfig.aiProvider = "local";
+        VectorConfig.localAiEnabled = true;
+        VectorConfig.groqApiKey = "stale-key";
+
+        VectorConfig.load(tempDir);
+
+        assertEquals("V.E.C.T.O.R.", VectorConfig.assistantName);
+        assertEquals("groq", VectorConfig.aiProvider);
+        assertFalse(VectorConfig.localAiEnabled);
+        assertEquals("", VectorConfig.groqApiKey);
+    }
+
+    @Test
+    void oversizedConfigIsPreservedAndCannotBeOverwrittenBySave() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        String oversized = "{\"customPrompt\":\"" + "x".repeat(1024 * 1024) + "\"}";
+        Files.writeString(config, oversized, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        VectorConfig.assistantName = "should-not-overwrite";
+        VectorConfig.save();
+
+        assertEquals(oversized, Files.readString(config, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void invalidChoiceAndOverlongStringValuesFallBackSafely() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), """
+                {
+                  "aiProvider": "unknown-provider",
+                  "voiceGender": "robot",
+                  "assistantName": "%s",
+                  "groqModel": "%s"
+                }
+                """.formatted("x".repeat(65), "m".repeat(257)), StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals("groq", VectorConfig.aiProvider);
+        assertEquals("male", VectorConfig.voiceGender);
+        assertEquals("V.E.C.T.O.R.", VectorConfig.assistantName);
+        assertEquals("openai/gpt-oss-120b", VectorConfig.groqModel);
+    }
+
     @Test
     void cloudConversationContextSharingDefaultsOffAndPersistsExplicitChoice() throws Exception {
         Path configDir = tempDir.resolve("vector");
