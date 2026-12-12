@@ -42,6 +42,7 @@ public final class LocalQwenRuntime {
     private static volatile int port;
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
+    private static volatile boolean shutdownRequested;
     private static volatile String status = "Qwen не загружена";
 
     static {
@@ -101,6 +102,7 @@ public final class LocalQwenRuntime {
                     lastActivityMillis = System.currentTimeMillis();
                 }
             } catch (Exception exception) {
+                if (shutdownRequested) return;
                 status = "Не удалось заранее загрузить Qwen: "
                         + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
             }
@@ -294,6 +296,9 @@ public final class LocalQwenRuntime {
 
     private static void ensureStarted() throws Exception {
         synchronized (LOCK) {
+            if (shutdownRequested) {
+                throw new IOException("Локальная Qwen не запускается: клиент Minecraft завершает работу.");
+            }
             if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vector")) {
                 throw new IOException("VECTOR не загружен; локальный ИИ запускать нельзя");
             }
@@ -369,20 +374,34 @@ public final class LocalQwenRuntime {
             builder.directory(dataDir.toFile());
             builder.redirectErrorStream(true);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
+            if (shutdownRequested) {
+                port = 0;
+                throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
+            }
             status = "Запуск Qwen...";
-            process = builder.start();
+            Process started = builder.start();
+            process = started;
             lastActivityMillis = System.currentTimeMillis();
+            if (shutdownRequested) {
+                stopProcess();
+                throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
+            }
 
             long deadline = System.currentTimeMillis() + 120000L;
             while (System.currentTimeMillis() < deadline) {
-                if (!process.isAlive()) {
-                    int exit = process.exitValue();
-                    process = null;
+                if (shutdownRequested) {
+                    stopProcess();
+                    throw new IOException("Запуск Qwen отменён: клиент Minecraft завершает работу.");
+                }
+                if (!started.isAlive()) {
+                    int exit = started.exitValue();
+                    if (process == started) process = null;
+                    port = 0;
                     status = "llama.cpp завершился с кодом " + exit;
                     throw new IOException("llama.cpp завершился с кодом " + exit
                             + ". Подробности: " + log);
                 }
-                if (isHealthy()) {
+                if (isHealthy() && !shutdownRequested && process == started) {
                     status = "Qwen готова";
                     return;
                 }
@@ -466,9 +485,11 @@ public final class LocalQwenRuntime {
     }
 
     public static void shutdown() {
-        synchronized (LOCK) {
-            stopProcess();
-            status = "Qwen остановлена";
-        }
+        // Do not wait for LOCK: startup may be waiting for llama.cpp readiness
+        // for up to 120 seconds while holding it. Signal cancellation first,
+        // then terminate the child process immediately.
+        shutdownRequested = true;
+        stopProcess();
+        status = "Qwen остановлена";
     }
 }
