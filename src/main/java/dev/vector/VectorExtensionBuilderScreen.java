@@ -118,7 +118,9 @@ public final class VectorExtensionBuilderScreen extends Screen {
         moduleButton.setMessage(Text.literal("ГЕНЕРИРУЮ..."));
         showNotice("Создаю модуль на основе доступных действий SDK. Он не содержит Java-кода и потребует одобрения.");
 
-        lastModuleValidationError = "";\n        lastInvalidModuleJson = "";\n        String prompt = "Создай декларативный модуль для VECTOR. Верни строго один JSON-объект без Markdown и пояснений. "
+        lastModuleValidationError = "";
+        lastInvalidModuleJson = "";
+        String prompt = "Создай декларативный модуль для VECTOR. Верни строго один JSON-объект без Markdown и пояснений. "
                 + VectorExtensionSdk.getModelContract() + " "
                 + "КРИТИЧЕСКИ ВАЖНО: НЕ добавляй поле permissions вообще. VECTOR сам вычисляет разрешения. "
                 + "Они появятся отдельными переключателями во вкладке ДОСТУП и будут выключены по умолчанию. "
