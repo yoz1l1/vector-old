@@ -124,8 +124,6 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 + VectorExtensionSdk.getModuleGenerationContract() + " "
                 + "КРИТИЧЕСКИ ВАЖНО: НЕ добавляй поле permissions вообще. VECTOR сам вычисляет разрешения. "
                 + "Они появятся отдельными переключателями во вкладке ДОСТУП и будут выключены по умолчанию. "
-                + "Каталог разрешений для понимания ограничений: " + VectorExtensionSdk.getPermissionCatalog() + ". "
-                + "Выбирай операции только из каталога: " + VectorOperationRegistry.getCatalog() + ". "
                 + "В корне разрешены ТОЛЬКО displayName, cooldownSeconds, triggers, operations и необязательные matchMode/fireMode. " + "Не добавляй description, permissions, id, schemaVersion или любые другие поля. " + "Внутри trigger разрешены только type и threshold. Внутри operation только id и arguments; внутри arguments только message. " + "Формат строго такой: "
                 + "{\"displayName\":\"Название\",\"cooldownSeconds\":120,"
                 + "\"triggers\":[{\"type\":\"hunger_below\",\"threshold\":9},"
@@ -181,7 +179,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                             + "Открой МОДУЛИ, одобри модуль, затем включай разрешения операций отдельно во вкладке ДОСТУП.");
                 } catch (IOException exception) {
                     String reason = exception.getMessage() == null ? "Некорректная структура JSON." : exception.getMessage();
-                    if (repairAttempt < 2 && !reason.contains("зарегистрирован, но")
+                    if (repairAttempt < 2 && !reason.contains("Запрос не поддерживается") && !reason.contains("зарегистрирован, но")
                             && !reason.contains("не удалось записать") && !reason.contains("SHA-256")) {
                         lastModuleValidationError = reason;
                         lastInvalidModuleJson = answer.length() > 8000 ? answer.substring(0, 8000) : answer;
