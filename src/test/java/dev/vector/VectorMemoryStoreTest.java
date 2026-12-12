@@ -62,6 +62,20 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void memoryAppendRepairsInterruptedTrailingRecordBeforeWritingNewFact() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
+        Files.writeString(memories, "{\\\"content\\\":\\\"complete\\\"}\\n{\\\"content\\\":\\\"torn");
+
+        assertTrue(VectorMemoryStore.addMemory("test", "new fact", 2, false));
+
+        List<JsonObject> records = VectorMemoryStore.recentMemories(10);
+        assertEquals(2, records.size());
+        assertEquals("new fact", records.get(0).get("content").getAsString());
+        assertEquals("complete", records.get(1).get("content").getAsString());
+    }
+
+    @Test
     void recentHistoryDoesNotScanBeyondConfiguredTail() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
