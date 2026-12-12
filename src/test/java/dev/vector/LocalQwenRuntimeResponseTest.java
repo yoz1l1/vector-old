@@ -89,6 +89,14 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void identifiesTokenLimitFinishReasonsAsIncomplete() {
+        assertTrue(LocalQwenRuntime.isIncompleteFinishReason("length"));
+        assertTrue(LocalQwenRuntime.isIncompleteFinishReason("MAX_TOKENS"));
+        assertFalse(LocalQwenRuntime.isIncompleteFinishReason("stop"));
+        assertFalse(LocalQwenRuntime.isIncompleteFinishReason(null));
+    }
+
+    @Test
     void acceptsOnlyTheExpectedLocalModelAlias() {
         String response = "{\"data\":[{\"id\":\"vector-expected-session\"}]}";
 
