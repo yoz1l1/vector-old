@@ -210,14 +210,15 @@ public final class VectorMemoryStore {
         if (!isInitialized() || limit <= 0) return result;
         int boundedLimit = Math.min(limit, 100);
         Comparator<JsonObject> oldestFirst = Comparator.comparingLong(
-                item -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L);
+                item -> numericLongProperty(item, "timestamp", 0L));
         PriorityQueue<JsonObject> newest = new PriorityQueue<>(boundedLimit, oldestFirst);
         try (BufferedReader reader = Files.newBufferedReader(memoriesFile, StandardCharsets.UTF_8)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
                 try {
+                    if (line.isBlank() || "\\0".equals(line)) continue;
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
-                    if (!entry.has("content") || !entry.get("content").isJsonPrimitive()) continue;
+                    if (stringProperty(entry, "content") == null) continue;
                     if (newest.size() < boundedLimit) newest.add(entry);
                     else if (oldestFirst.compare(entry, newest.peek()) > 0) {
                         newest.poll();
@@ -246,8 +247,11 @@ public final class VectorMemoryStore {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
                 try {
+                    if (line.isBlank() || "\\0".equals(line)) continue;
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
-                    String content = entry.has("content") ? entry.get("content").getAsString().toLowerCase(Locale.ROOT) : "";
+                    String savedContent = stringProperty(entry, "content");
+                    if (savedContent == null) continue;
+                    String content = savedContent.toLowerCase(Locale.ROOT);
                     int score = 0;
                     for (String term : terms) {
                         if (term.length() >= 3 && content.contains(term)) score++;
@@ -267,11 +271,31 @@ public final class VectorMemoryStore {
     }
 
     private static final Comparator<JsonObject> MEMORY_ORDER = Comparator
-            .comparingInt((JsonObject item) -> item.has("_matchScore") ? item.get("_matchScore").getAsInt() : 0).reversed()
+            .comparingInt((JsonObject item) -> numericIntProperty(item, "_matchScore", 0)).reversed()
             .thenComparing(Comparator.comparingInt(
-                    (JsonObject item) -> item.has("importance") ? item.get("importance").getAsInt() : 1).reversed())
+                    (JsonObject item) -> numericIntProperty(item, "importance", 1)).reversed())
             .thenComparing(Comparator.comparingLong(
-                    (JsonObject item) -> item.has("timestamp") ? item.get("timestamp").getAsLong() : 0L).reversed());
+                    (JsonObject item) -> numericLongProperty(item, "timestamp", 0L)).reversed());
+
+    private static String stringProperty(JsonObject entry, String key) {
+        if (entry == null || !entry.has(key) || !entry.get(key).isJsonPrimitive()
+                || !entry.get(key).getAsJsonPrimitive().isString()) return null;
+        return entry.get(key).getAsString();
+    }
+
+    private static int numericIntProperty(JsonObject entry, String key, int fallback) {
+        if (entry == null || !entry.has(key) || !entry.get(key).isJsonPrimitive()
+                || !entry.get(key).getAsJsonPrimitive().isNumber()) return fallback;
+        try { return entry.get(key).getAsInt(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static long numericLongProperty(JsonObject entry, String key, long fallback) {
+        if (entry == null || !entry.has(key) || !entry.get(key).isJsonPrimitive()
+                || !entry.get(key).getAsJsonPrimitive().isNumber()) return fallback;
+        try { return entry.get(key).getAsLong(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
 
     static void retainBestMatch(PriorityQueue<JsonObject> best, JsonObject candidate, int limit) {
         int boundedLimit = Math.min(limit, 100);
@@ -292,9 +316,10 @@ public final class VectorMemoryStore {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
                 try {
+                    if (line.isBlank() || "\\0".equals(line)) continue;
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
-                    if (entry.has("content") && normalized.equals(
-                            normalizeMemoryContent(entry.get("content").getAsString()))) {
+                    String savedContent = stringProperty(entry, "content");
+                    if (savedContent != null && normalized.equals(normalizeMemoryContent(savedContent))) {
                         return true;
                     }
                 } catch (Exception ignored) {}
