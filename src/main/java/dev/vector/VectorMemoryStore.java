@@ -115,7 +115,8 @@ public final class VectorMemoryStore {
                 // Refuse to replace the source if any record cannot be preserved.
                 // Skipping a damaged line here would turn a user-requested deletion
                 // into permanent loss of unrelated memory data.
-                if (line.isEmpty() || !isValidJsonObject(line)) {
+                if (line.isEmpty()) continue;
+                if ("\\0".equals(line) || !isValidJsonObject(line)) {
                     throw new IOException("Файл памяти содержит повреждённую или слишком большую запись");
                 }
                 JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
@@ -361,7 +362,7 @@ public final class VectorMemoryStore {
             else oversized = true;
         }
         if (value == -1 && line.length() == 0 && !oversized) return null;
-        return oversized ? "" : line.toString();
+        return oversized ? "\\0" : line.toString();
     }
 
     private static String limitText(String value, int maxCodePoints) {
@@ -389,7 +390,8 @@ public final class VectorMemoryStore {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
                 // Compaction must not silently discard records it cannot parse.
-                if (line.isEmpty() || !isValidJsonObject(line)) {
+                if (line.isEmpty()) continue;
+                if ("\\0".equals(line) || !isValidJsonObject(line)) {
                     throw new IOException("История содержит повреждённую или слишком большую запись");
                 }
                 long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
