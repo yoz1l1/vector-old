@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -176,6 +177,22 @@ class LocalQwenRuntimeResponseTest {
         assertFalse(LocalQwenRuntime.isExpectedModelResponse(response, "vector-target-extra"));
         assertFalse(LocalQwenRuntime.isExpectedModelResponse(
                 "{\"data\":[{\"id\":17}]}", "17"));
+    }
+
+    @Test
+    void warmupGateAllowsOnlyOneConcurrentStartup() {
+        AtomicBoolean gate = new AtomicBoolean();
+
+        assertTrue(LocalQwenRuntime.tryAcquireWarmup(gate));
+        assertFalse(LocalQwenRuntime.tryAcquireWarmup(gate));
+
+        gate.set(false);
+        assertTrue(LocalQwenRuntime.tryAcquireWarmup(gate));
+    }
+
+    @Test
+    void warmupGateRejectsMissingGate() {
+        assertFalse(LocalQwenRuntime.tryAcquireWarmup(null));
     }
 
     @Test
