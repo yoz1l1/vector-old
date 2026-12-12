@@ -89,7 +89,7 @@ class AIServiceResponseTest {
 
     @Test
     void extractsPartialMessageAcrossEscapedJsonCharacters() {
-        assertEquals("строка \"тест\"\\\nвторая",
+        assertEquals("строка \"тест\"\nвторая",
                 AIService.extractPartialMessage("{\"message\":\"строка \\\"тест\\\"\\nвторая"));
         assertEquals("", AIService.extractPartialMessage("{\"message\":"));
         assertEquals("", AIService.extractPartialMessage("{\"message\": 17"));
