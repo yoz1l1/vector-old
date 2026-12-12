@@ -215,6 +215,44 @@ public final class VectorExtensionSdk {
         return Map.copyOf(result);
     }
 
+    /**
+     * Compact contract for module generation. The full model contract also documents
+     * worker capabilities and streaming details which are irrelevant to JSON module
+     * generation and can crowd the actual schema out of provider prompt limits.
+     */
+    public static String getModuleGenerationContract() {
+        StringBuilder contract = new StringBuilder(4096);
+        contract.append("VECTOR module schema v3. Root keys: displayName (string), cooldownSeconds (integer ")
+                .append(MIN_COOLDOWN_SECONDS).append("..").append(MAX_COOLDOWN_SECONDS)
+                .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
+                .append("No other root keys. Each trigger has exactly type (string) and threshold (integer). ")
+                .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
+                .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
+                .append("Conditions use strict comparison for *_below and *_above. matchMode defaults to any. ")
+                .append("Supported triggers and allowed threshold ranges:\\n");
+        for (TriggerDescriptor trigger : TRIGGERS.values()) {
+            contract.append("- ").append(trigger.id()).append(": ")
+                    .append(trigger.description()).append(" Threshold ")
+                    .append(trigger.minimumThreshold()).append("..")
+                    .append(trigger.maximumThreshold()).append(" ")
+                    .append(trigger.thresholdUnit()).append(".\\n");
+        }
+        contract.append("Supported operations:\\n");
+        for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet()) {
+            contract.append("- ").append(operation.getKey()).append(": ")
+                    .append(operation.getValue()).append("\\n");
+        }
+        contract.append("Operation message limits and special rules: hud.notify <= ")
+                .append(MAX_NOTIFICATION_LENGTH).append(" chars; chat.send <= ")
+                .append(MAX_CHAT_MESSAGE_LENGTH).append(" chars and must not start with '/'; ")
+                .append("hud.sound message must be exactly success, alert, or reminder. ")
+                .append("Each trigger automatically adds its required read permission; each operation adds its own permission. ")
+                .append("All permissions are off until the player explicitly enables them. ")
+                .append("No Java, scripts, commands, arbitrary game actions, camera/player movement, or reading other players. ")
+                .append("If unsupported, return only {\\\"error\\\":\\\"unsupported\\\",\\\"reason\\\":\\\"...\\\"}.");
+        return contract.toString();
+    }
+
     /** Contract text embedded into isolated model requests; generated output is still validated separately. */
     public static String getModelContract() {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
