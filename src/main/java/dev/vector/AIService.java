@@ -206,7 +206,7 @@ public final class AIService {
             messages.add(system);
             JsonObject user = new JsonObject();
             user.addProperty("role", "user");
-            user.addProperty("content", limitText(prompt, 5000));
+            user.addProperty("content", limitText(prompt, 14000));
             messages.add(user);
             body.add("messages", messages);
             if (jsonOnly) {
@@ -233,7 +233,7 @@ public final class AIService {
         content.addProperty("role", "user");
         JsonArray parts = new JsonArray();
         JsonObject text = new JsonObject();
-        text.addProperty("text", limitText(prompt, 5000));
+        text.addProperty("text", limitText(prompt, 14000));
         parts.add(text);
         content.add("parts", parts);
         contents.add(content);
@@ -264,7 +264,7 @@ public final class AIService {
         messages.add(system);
         JsonObject user = new JsonObject();
         user.addProperty("role", "user");
-        user.addProperty("content", limitText(prompt, 5000));
+        user.addProperty("content", limitText(prompt, 14000));
         messages.add(user);
         body.add("messages", messages);
         if (jsonOnly) {
