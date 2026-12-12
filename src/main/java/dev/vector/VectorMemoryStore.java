@@ -70,6 +70,13 @@ public final class VectorMemoryStore {
                                                   int importance, boolean pinned) {
         if (!isInitialized() || content == null || content.isBlank()) return false;
         String normalized = limitText(content.trim(), MAX_TEXT_CHARS);
+        try {
+            // Exclude an interrupted final JSONL fragment from the memory budget.
+            if (!repairTrailingPartialLine(memoriesFile)) return false;
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось проверить конец файла памяти: " + exception.getMessage());
+            return false;
+        }
         if (containsDuplicate(normalized)) return true;
 
         JsonObject entry = new JsonObject();
