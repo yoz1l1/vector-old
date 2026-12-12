@@ -74,6 +74,40 @@ class VectorConfigTest {
         assertEquals(malformed, Files.readString(config, StandardCharsets.UTF_8));
     }
 
+
+    @Test
+    void laterSaveDoesNotOverwriteConfigAfterLoadFailure() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        Path secrets = configDir.resolve("secrets.json");
+        String malformed = "{ this is not valid JSON";
+        Files.writeString(config, malformed, StandardCharsets.UTF_8);
+        Files.writeString(secrets, "{\\"groqApiKey\\":\\"preserve-secret\\"}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        VectorConfig.assistantName = "Changed after failed load";
+        VectorConfig.groqApiKey = "must-not-be-written";
+        VectorConfig.save();
+
+        assertEquals(malformed, Files.readString(config, StandardCharsets.UTF_8));
+        assertTrue(Files.readString(secrets, StandardCharsets.UTF_8).contains("preserve-secret"));
+        assertFalse(Files.readString(secrets, StandardCharsets.UTF_8).contains("must-not-be-written"));
+    }
+
+    @Test
+    void nullJsonRootIsTreatedAsLoadFailureAndPreserved() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        Files.writeString(config, "null", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        VectorConfig.save();
+
+        assertEquals("null", Files.readString(config, StandardCharsets.UTF_8));
+    }
+
     @Test
     void recoversLegacyKeysWhenDedicatedSecretsJsonIsMalformed() throws Exception {
         Path configDir = tempDir.resolve("vector");
