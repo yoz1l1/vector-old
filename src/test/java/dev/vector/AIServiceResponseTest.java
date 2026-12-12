@@ -59,6 +59,19 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void fallsBackOnlyForTemporaryProviderFailures() {
+        assertTrue(AIService.shouldFallbackForHttpStatus(408));
+        assertTrue(AIService.shouldFallbackForHttpStatus(425));
+        assertTrue(AIService.shouldFallbackForHttpStatus(429));
+        assertTrue(AIService.shouldFallbackForHttpStatus(500));
+        assertTrue(AIService.shouldFallbackForHttpStatus(503));
+        assertFalse(AIService.shouldFallbackForHttpStatus(400));
+        assertFalse(AIService.shouldFallbackForHttpStatus(401));
+        assertFalse(AIService.shouldFallbackForHttpStatus(403));
+        assertFalse(AIService.shouldFallbackForHttpStatus(404));
+    }
+
+    @Test
     void rejectsInvalidBoundedReadArguments() {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
