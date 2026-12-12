@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -40,6 +41,7 @@ public final class LocalQwenRuntime {
 
     private static volatile Process process;
     private static volatile int port;
+    private static volatile String expectedModelAlias = "";
     private static volatile long lastActivityMillis;
     private static volatile int activeRequests;
     private static volatile boolean shutdownRequested;
@@ -358,8 +360,11 @@ public final class LocalQwenRuntime {
             // Leave CPU capacity for Minecraft, audio, and the operating system.
             // Cap inference threads to avoid saturating high-core-count machines.
             int cpuThreads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 1));
+            String modelAlias = "vector-" + UUID.randomUUID();
+            expectedModelAlias = modelAlias;
             ProcessBuilder builder = new ProcessBuilder(
                     executable.toAbsolutePath().toString(),
+                    "--alias", modelAlias,
                     "--model", model.toAbsolutePath().toString(),
                     "--ctx-size", Integer.toString(Math.max(2048, Math.min(8192, VectorConfig.localContextTokens))),
                     "--host", HOST,
@@ -427,17 +432,38 @@ public final class LocalQwenRuntime {
     }
 
     private static boolean isHealthy() {
-        if (port < 1) return false;
+        if (port < 1 || expectedModelAlias.isBlank()) return false;
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(baseUrl() + "/health").openConnection();
-            connection.setConnectTimeout(500);
-            connection.setReadTimeout(500);
-            return connection.getResponseCode() == 200;
+            connection = (HttpURLConnection) new URL(baseUrl() + "/v1/models").openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(700);
+            connection.setReadTimeout(700);
+            if (connection.getResponseCode() != 200) return false;
+            String response;
+            try (InputStream input = connection.getInputStream()) {
+                response = new String(readBounded(input, 64 * 1024), StandardCharsets.UTF_8);
+            }
+            return isExpectedModelResponse(response, expectedModelAlias);
         } catch (Exception ignored) {
             return false;
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    static boolean isExpectedModelResponse(String response, String expectedAlias) {
+        if (response == null || expectedAlias == null || expectedAlias.isBlank()) return false;
+        try {
+            JsonObject root = JsonParser.parseString(response).getAsJsonObject();
+            if (!root.has("data") || !root.get("data").isJsonArray()) return false;
+            JsonArray models = root.getAsJsonArray("data");
+            if (models.isEmpty() || !models.get(0).isJsonObject()) return false;
+            JsonObject model = models.get(0).getAsJsonObject();
+            return model.has("id") && model.get("id").isJsonPrimitive()
+                    && expectedAlias.equals(model.get("id").getAsString());
+        } catch (RuntimeException malformed) {
+            return false;
         }
     }
 
@@ -473,6 +499,7 @@ public final class LocalQwenRuntime {
         Process current = process;
         process = null;
         port = 0;
+        expectedModelAlias = "";
         if (current != null && current.isAlive()) {
             current.destroy();
             try {
