@@ -223,6 +223,9 @@ public final class LocalQwenRuntime {
             if (!receivedDone) {
                 throw new IOException("Потоковый ответ Qwen оборвался до маркера завершения.");
             }
+            if (isIncompleteFinishReason(finishReason)) {
+                throw new IOException("Qwen остановила генерацию по лимиту токенов; получен неполный JSON-ответ.");
+            }
 
             JsonObject message = new JsonObject();
             message.addProperty("content", generated.toString());
@@ -259,6 +262,10 @@ public final class LocalQwenRuntime {
                 }
             }
         }
+    }
+
+    static boolean isIncompleteFinishReason(String finishReason) {
+        return "length".equalsIgnoreCase(finishReason) || "max_tokens".equalsIgnoreCase(finishReason);
     }
 
     /** Reads one SSE line without allowing BufferedReader.readLine() to allocate without a bound. */
