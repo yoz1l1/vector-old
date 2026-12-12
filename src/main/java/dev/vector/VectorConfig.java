@@ -82,10 +82,61 @@ public final class VectorConfig {
 
     private VectorConfig() {}
 
+    private static void resetDefaults() {
+        voiceEnabled = true;
+        showHud = true;
+        notifications = true;
+        language = "ru";
+        assistantName = "V.E.C.T.O.R.";
+        voiceGender = "male";
+        pushToTalkKey = 86;
+        menuKey = 74;
+        backgroundColor = 0x182535;
+        accentColor = 0x55D8FF;
+        outlineColor = 0x527A91;
+        backgroundOpacity = 82;
+        uiScale = 0.82f;
+        uiSounds = true;
+        voiceSounds = true;
+        soundVolume = 0.65f;
+        ttsEnabled = true;
+        ttsVoice = "ru_RU-irina-medium";
+        ttsVolume = 0.85f;
+        clickSound = "soft";
+        responseSound = "ping";
+        voiceStartSound = "ping";
+        aiEnabled = false;
+        aiProvider = "groq";
+        aiApiKey = "";
+        groqApiKey = "";
+        geminiApiKey = "";
+        groqModel = "openai/gpt-oss-120b";
+        geminiModel = "gemini-2.5-flash";
+        aiAutoFallback = true;
+        shareConversationContext = false;
+        aiModel = "openai/gpt-oss-120b";
+        customPrompt = "";
+        permissionInventory = true;
+        permissionDrop = false;
+        permissionSettings = true;
+        permissionMenuCommands = true;
+        permissionChatSend = false;
+        localAiEnabled = false;
+        localModelFile = "Qwen3-4B-Q4_K_M.gguf";
+        localContextTokens = 4096;
+        localIdleUnloadMinutes = 5;
+        localAdaptiveMemory = true;
+        localStorageLimitBytes = 5L * 1024L * 1024L * 1024L;
+        historyMaxBytes = 400L * 1024L * 1024L;
+        memoryMaxBytes = 300L * 1024L * 1024L;
+        saveVoiceAudio = false;
+    }
+
     public static void load(Path configDir) {
         file = configDir.resolve("vector").resolve("config.json");
         secretsFile = file.getParent().resolve("secrets.json");
         configLoadFailed = false;
+        resetDefaults();
         if (!Files.exists(file)) {
             loadSecrets();
             aiApiKey = "";
@@ -94,14 +145,17 @@ public final class VectorConfig {
         }
         configLoadFailed = true;
         try {
+            if (!Files.isRegularFile(file) || Files.size(file) > 1024L * 1024L) {
+                throw new IOException("config.json превышает допустимый размер 1 МиБ или не является обычным файлом");
+            }
             JsonObject json = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
             if (json == null) throw new IOException("config.json не содержит JSON-объект");
             voiceEnabled = getBoolean(json, "voiceEnabled", true);
             showHud = getBoolean(json, "showHud", true);
             notifications = getBoolean(json, "notifications", true);
-            language = getString(json, "language", "ru");
-            assistantName = getString(json, "assistantName", "V.E.C.T.O.R.");
-            voiceGender = getString(json, "voiceGender", "male");
+            language = getString(json, "language", "ru", 16);
+            assistantName = getString(json, "assistantName", "V.E.C.T.O.R.", 64);
+            voiceGender = normalizeChoice(getString(json, "voiceGender", "male", 16), "male", "male", "female");
             pushToTalkKey = getInt(json, "pushToTalkKey", 86);
             menuKey = getInt(json, "menuKey", 74);
             backgroundColor = getInt(json, "backgroundColor", 0x182535);
@@ -113,31 +167,31 @@ public final class VectorConfig {
             voiceSounds = getBoolean(json, "voiceSounds", true);
             soundVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "soundVolume", 0.65f)));
             ttsEnabled = getBoolean(json, "ttsEnabled", true);
-            ttsVoice = getString(json, "ttsVoice", "ru_RU-irina-medium");
+            ttsVoice = getString(json, "ttsVoice", "ru_RU-irina-medium", 128);
             ttsVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "ttsVolume", 0.85f)));
             clickSound = normalizeSound(getString(json, "clickSound", "soft"), "soft");
             responseSound = normalizeSound(getString(json, "responseSound", "ping"), "ping");
             voiceStartSound = normalizeSound(getString(json, "voiceStartSound", "ping"), "ping");
             aiEnabled = getBoolean(json, "aiEnabled", false);
-            aiProvider = getString(json, "aiProvider", "groq");
-            aiApiKey = getString(json, "aiApiKey", "");
-            groqApiKey = getString(json, "groqApiKey", "");
-            geminiApiKey = getString(json, "geminiApiKey", "");
+            aiProvider = normalizeChoice(getString(json, "aiProvider", "groq", 16), "groq", "groq", "gemini", "local");
+            aiApiKey = getString(json, "aiApiKey", "", 4096);
+            groqApiKey = getString(json, "groqApiKey", "", 4096);
+            geminiApiKey = getString(json, "geminiApiKey", "", 4096);
             if (groqApiKey.isBlank() && "groq".equalsIgnoreCase(aiProvider)) groqApiKey = aiApiKey;
             if (geminiApiKey.isBlank() && "gemini".equalsIgnoreCase(aiProvider)) geminiApiKey = aiApiKey;
-            groqModel = getString(json, "groqModel", "openai/gpt-oss-120b");
-            geminiModel = getString(json, "geminiModel", "gemini-2.5-flash");
+            groqModel = getString(json, "groqModel", "openai/gpt-oss-120b", 256);
+            geminiModel = getString(json, "geminiModel", "gemini-2.5-flash", 256);
             aiAutoFallback = getBoolean(json, "aiAutoFallback", true);
             shareConversationContext = getBoolean(json, "shareConversationContext", false);
-            aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
-            customPrompt = getString(json, "customPrompt", "");
+            aiModel = getString(json, "aiModel", "openai/gpt-oss-120b", 256);
+            customPrompt = getString(json, "customPrompt", "", 4000);
             permissionInventory = getBoolean(json, "permissionInventory", true);
             permissionDrop = getBoolean(json, "permissionDrop", false);
             permissionSettings = getBoolean(json, "permissionSettings", true);
             permissionMenuCommands = getBoolean(json, "permissionMenuCommands", true);
             permissionChatSend = getBoolean(json, "permissionChatSend", false);
             localAiEnabled = getBoolean(json, "localAiEnabled", false);
-            localModelFile = getString(json, "localModelFile", "Qwen3-4B-Q4_K_M.gguf");
+            localModelFile = getString(json, "localModelFile", "Qwen3-4B-Q4_K_M.gguf", 255);
             localContextTokens = clamp(getInt(json, "localContextTokens", 4096), 2048, 8192);
             localIdleUnloadMinutes = clamp(getInt(json, "localIdleUnloadMinutes", 5), 1, 60);
             localAdaptiveMemory = getBoolean(json, "localAdaptiveMemory", true);
@@ -227,11 +281,14 @@ public final class VectorConfig {
     private static void loadSecrets() {
         if (secretsFile == null || !Files.isRegularFile(secretsFile)) return;
         try {
+            if (!Files.isRegularFile(secretsFile) || Files.size(secretsFile) > 64L * 1024L) {
+                throw new IOException("secrets.json превышает допустимый размер 64 КиБ или не является обычным файлом");
+            }
             JsonObject secrets = GSON.fromJson(
                     Files.readString(secretsFile, StandardCharsets.UTF_8), JsonObject.class);
             if (secrets == null) return;
-            groqApiKey = getString(secrets, "groqApiKey", groqApiKey);
-            geminiApiKey = getString(secrets, "geminiApiKey", geminiApiKey);
+            groqApiKey = getString(secrets, "groqApiKey", groqApiKey, 4096);
+            geminiApiKey = getString(secrets, "geminiApiKey", geminiApiKey, 4096);
         } catch (Exception exception) {
             System.err.println("[VECTOR] Не удалось прочитать защищённый файл ключей: "
                     + exception.getMessage());
@@ -354,8 +411,20 @@ public final class VectorConfig {
     }
 
     private static String getString(JsonObject json, String key, String fallback) {
-        return json != null && json.has(key) && json.get(key).isJsonPrimitive()
-                && json.get(key).getAsJsonPrimitive().isString()
-                ? json.get(key).getAsString() : fallback;
+        return getString(json, key, fallback, 16_384);
+    }
+
+    private static String getString(JsonObject json, String key, String fallback, int maxLength) {
+        if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()
+                || !json.get(key).getAsJsonPrimitive().isString()) return fallback;
+        String value = json.get(key).getAsString();
+        return value.length() <= maxLength ? value : fallback;
+    }
+
+    private static String normalizeChoice(String value, String fallback, String... allowed) {
+        for (String candidate : allowed) {
+            if (candidate.equalsIgnoreCase(value)) return candidate;
+        }
+        return fallback;
     }
 }
