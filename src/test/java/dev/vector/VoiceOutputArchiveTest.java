@@ -5,6 +5,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -212,6 +217,45 @@ class VoiceOutputArchiveTest {
     void rejectsNonPositiveSpeechChunkLimit() {
         assertThrows(IllegalArgumentException.class, () -> VoiceOutput.splitText("text", 0));
         assertThrows(IllegalArgumentException.class, () -> VoiceOutput.splitText("text", -1));
+    }
+
+    @Test
+    void terminatesPiperProcessGracefullyWhenPossible() {
+        FakeProcess process = new FakeProcess(false);
+        VoiceOutput.terminateSynthesisProcess(process);
+        assertFalse(process.isAlive());
+        assertFalse(process.forceKilled);
+    }
+
+    @Test
+    void forceTerminatesPiperProcessWhenGracefulShutdownIsIgnored() {
+        FakeProcess process = new FakeProcess(true);
+        VoiceOutput.terminateSynthesisProcess(process);
+        assertFalse(process.isAlive());
+        assertTrue(process.forceKilled);
+    }
+
+    private static final class FakeProcess extends Process {
+        private boolean alive = true;
+        private final boolean ignoresGracefulDestroy;
+        private boolean forceKilled;
+
+        private FakeProcess(boolean ignoresGracefulDestroy) {
+            this.ignoresGracefulDestroy = ignoresGracefulDestroy;
+        }
+
+        @Override public OutputStream getOutputStream() { return new ByteArrayOutputStream(); }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(new byte[0]); }
+        @Override public InputStream getErrorStream() { return new ByteArrayInputStream(new byte[0]); }
+        @Override public int waitFor() { alive = false; return 0; }
+        @Override public boolean waitFor(long timeout, TimeUnit unit) { return !alive; }
+        @Override public int exitValue() {
+            if (alive) throw new IllegalThreadStateException("still running");
+            return 0;
+        }
+        @Override public void destroy() { if (!ignoresGracefulDestroy) alive = false; }
+        @Override public Process destroyForcibly() { forceKilled = true; alive = false; return this; }
+        @Override public boolean isAlive() { return alive; }
     }
 
     private Path createArchive(String name, byte[] bytes) throws Exception {

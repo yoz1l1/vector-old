@@ -7,6 +7,10 @@ import java.io.ByteArrayInputStream;
 import java.io.StringReader;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -122,6 +126,45 @@ class LocalQwenRuntimeResponseTest {
         assertFalse(LocalQwenRuntime.isExpectedModelResponse(response, "vector-target-extra"));
         assertFalse(LocalQwenRuntime.isExpectedModelResponse(
                 "{\"data\":[{\"id\":17}]}", "17"));
+    }
+
+    @Test
+    void terminatesQwenProcessGracefullyWhenPossible() {
+        FakeProcess process = new FakeProcess(false);
+        LocalQwenRuntime.terminateServerProcess(process);
+        assertFalse(process.isAlive());
+        assertFalse(process.forceKilled);
+    }
+
+    @Test
+    void forceTerminatesQwenProcessWhenGracefulShutdownIsIgnored() {
+        FakeProcess process = new FakeProcess(true);
+        LocalQwenRuntime.terminateServerProcess(process);
+        assertFalse(process.isAlive());
+        assertTrue(process.forceKilled);
+    }
+
+    private static final class FakeProcess extends Process {
+        private boolean alive = true;
+        private final boolean ignoresGracefulDestroy;
+        private boolean forceKilled;
+
+        private FakeProcess(boolean ignoresGracefulDestroy) {
+            this.ignoresGracefulDestroy = ignoresGracefulDestroy;
+        }
+
+        @Override public OutputStream getOutputStream() { return new ByteArrayOutputStream(); }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(new byte[0]); }
+        @Override public InputStream getErrorStream() { return new ByteArrayInputStream(new byte[0]); }
+        @Override public int waitFor() { alive = false; return 0; }
+        @Override public boolean waitFor(long timeout, TimeUnit unit) { return !alive; }
+        @Override public int exitValue() {
+            if (alive) throw new IllegalThreadStateException("still running");
+            return 0;
+        }
+        @Override public void destroy() { if (!ignoresGracefulDestroy) alive = false; }
+        @Override public Process destroyForcibly() { forceKilled = true; alive = false; return this; }
+        @Override public boolean isAlive() { return alive; }
     }
 
 }

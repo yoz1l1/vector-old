@@ -88,6 +88,14 @@ class AIServiceResponseTest {
     }
 
     @Test
+    void extractsPartialMessageAcrossEscapedJsonCharacters() {
+        assertEquals("строка \"тест\"\\\nвторая",
+                AIService.extractPartialMessage("{\\"message\\":\\"строка \\\\"тест\\\\"\\\\nвторая"));
+        assertEquals("", AIService.extractPartialMessage("{\\"message\\":"));
+        assertEquals("", AIService.extractPartialMessage("{\\"message\\": 17"));
+    }
+
+    @Test
     void rejectsInvalidBoundedReadArguments() {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
