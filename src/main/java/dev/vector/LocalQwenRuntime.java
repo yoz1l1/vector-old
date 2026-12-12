@@ -516,6 +516,7 @@ public final class LocalQwenRuntime {
                 catch (IllegalThreadStateException ignored) { return; }
                 process = null;
                 port = 0;
+                expectedModelAlias = "";
                 status = "llama.cpp завершился с кодом " + exitCode;
                 return;
             }
@@ -540,14 +541,33 @@ public final class LocalQwenRuntime {
         process = null;
         port = 0;
         expectedModelAlias = "";
-        if (current != null && current.isAlive()) {
-            current.destroy();
-            try {
-                if (!current.waitFor(2, TimeUnit.SECONDS)) current.destroyForcibly();
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+        terminateServerProcess(current);
+    }
+
+    /**
+     * Reap llama.cpp after requesting shutdown. Waiting after force-kill avoids
+     * starting a replacement while the previous native process still owns its
+     * model files or listening socket.
+     */
+    static void terminateServerProcess(Process current) {
+        if (current == null || !current.isAlive()) return;
+        boolean interrupted = false;
+        current.destroy();
+        try {
+            if (!current.waitFor(2, TimeUnit.SECONDS)) {
                 current.destroyForcibly();
+                current.waitFor(2, TimeUnit.SECONDS);
             }
+        } catch (InterruptedException exception) {
+            interrupted = true;
+            current.destroyForcibly();
+            try {
+                current.waitFor(2, TimeUnit.SECONDS);
+            } catch (InterruptedException repeatedInterrupt) {
+                interrupted = true;
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
