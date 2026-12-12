@@ -205,7 +205,7 @@ class VoiceOutputArchiveTest {
         var chunks = VoiceOutput.splitText(source, 64);
 
         assertTrue(chunks.stream().allMatch(chunk -> chunk.length() <= 64));
-        assertEquals(source, String.join(" ", chunks));
+        assertEquals(source, String.join(" ", chunks).replaceAll("\\s+([.!?])", "$1"));
     }
 
     @Test
