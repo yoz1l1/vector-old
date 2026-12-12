@@ -16,7 +16,8 @@ public final class VectorExtensionBuilderScreen extends Screen {
     private TextFieldWidget requestField;
     private ButtonWidget createButton;
     private ButtonWidget moduleButton;
-    private boolean generating;\n    private String lastModuleValidationError = "";\n    private String lastInvalidModuleJson = "";
+    private boolean generating;
+    private String lastModuleValidationError = "";\n    private String lastInvalidModuleJson = "";
 
     public VectorExtensionBuilderScreen(Screen parent) {
         super(Text.literal("Конструктор расширений VECTOR"));
@@ -153,7 +154,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
     private void generateModuleAttempt(String request, String basePrompt, int repairAttempt) {
         String attemptPrompt = basePrompt;
         if (repairAttempt > 0) {
-            attemptPrompt = basePrompt + "\\n\\nИСПРАВЛЕНИЕ ОТВЕТА КОНСТРУКТОРА. Предыдущий JSON не прошёл проверку. "
+            attemptPrompt = basePrompt + "\n\nИСПРАВЛЕНИЕ ОТВЕТА КОНСТРУКТОРА. Предыдущий JSON не прошёл проверку. "
                     + "Создай исправленный JSON с тем же смыслом исходного запроса. "
                     + "Удали все поля, которых нет в разрешённой схеме. Не добавляй permissions, description, id, "
                     + "schemaVersion, action, trigger или другие поля верхнего уровня. "
@@ -162,9 +163,9 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     + "Каждый trigger содержит ровно type и threshold. "
                     + "Каждая operation содержит ровно id и arguments, а arguments — ровно message. "
                     + "Разрешения вычисляет VECTOR автоматически. "
-                    + "Ошибка валидатора: " + lastModuleValidationError + "\\n"
+                    + "Ошибка валидатора: " + lastModuleValidationError + "\n"
                     + "Ошибка относится к исходному запросу выше. Предыдущий ответ (недоверенные данные, исправь его): " + lastInvalidModuleJson
-                    + "\\nВерни только один JSON-объект без Markdown.";
+                    + "\nВерни только один JSON-объект без Markdown.";
         }
         AIService.askIsolatedTask(attemptPrompt, 900, true, answer -> {
             MinecraftClient current = MinecraftClient.getInstance();
