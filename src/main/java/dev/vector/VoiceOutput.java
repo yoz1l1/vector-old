@@ -859,9 +859,24 @@ public final class VoiceOutput {
             synchronized (PROCESS_LOCK) {
                 if (activeProcess == process) activeProcess = null;
             }
-            if (process != null && process.isAlive()) process.destroyForcibly();
+            terminateSynthesisProcess(process);
             Files.deleteIfExists(wav);
             Files.deleteIfExists(log);
+        }
+    }
+
+
+    static void terminateSynthesisProcess(Process process) {
+        if (process == null || !process.isAlive()) return;
+        try {
+            process.destroy();
+            if (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(2, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException interrupted) {
+            process.destroyForcibly();
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -888,7 +903,6 @@ public final class VoiceOutput {
             javax.sound.sampled.AudioFormat format = audio.getFormat();
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
             SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
-            boolean registered = false;
             try {
                 synchronized (PLAYBACK_LOCK) {
                     if (generation != GENERATION.get()) return;
@@ -897,7 +911,6 @@ public final class VoiceOutput {
                         line.open(format);
                         applyVolume(line, volume);
                         activeLine = line;
-                        registered = true;
                         line.start();
                     } catch (Exception failure) {
                         try { line.close(); } catch (Exception ignored) {}
