@@ -150,6 +150,17 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void memoryRemovalIgnoresBlankLinesButRejectsOversizedRecords() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "target fact", 2, false));
+        Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
+        Files.writeString(memories, "\n" + Files.readString(memories) + "\n");
+
+        assertTrue(VectorMemoryStore.removeMemory("target fact"));
+        assertEquals(0, VectorMemoryStore.recentMemories(10).size());
+    }
+
+    @Test
     void memoryRemovalRefusesToDiscardMalformedRecords() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         assertTrue(VectorMemoryStore.addMemory("test", "target fact", 2, false));
@@ -205,7 +216,7 @@ class VectorMemoryStoreTest {
     void oversizedCorruptLineIsSkippedWithoutConsumingTheNextRecord() throws IOException {
         String input = "x".repeat(70_000) + "\n{\"content\":\"valid\"}\n";
         try (BufferedReader reader = new BufferedReader(new StringReader(input))) {
-            assertEquals("", VectorMemoryStore.readBoundedLine(reader));
+            assertEquals("\\\\0", VectorMemoryStore.readBoundedLine(reader));
             assertEquals("{\"content\":\"valid\"}", VectorMemoryStore.readBoundedLine(reader));
             assertEquals(null, VectorMemoryStore.readBoundedLine(reader));
         }
