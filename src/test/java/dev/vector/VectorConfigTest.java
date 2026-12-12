@@ -252,6 +252,22 @@ class VectorConfigTest {
         assertFalse(Files.readString(secrets, StandardCharsets.UTF_8).contains("broken-secret-data"));
     }
 
+
+    @Test
+    void nullOrWrongTypedSecretsArePreservedBeforeReplacement() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+        Path secrets = configDir.resolve("secrets.json");
+        Files.writeString(secrets, "null", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals("null", Files.readString(configDir.resolve("secrets.json.corrupt"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(secrets));
+        assertTrue(Files.readString(secrets, StandardCharsets.UTF_8).contains("\"groqApiKey\""));
+    }
+
     @Test
     void preservesSecretsWhenGeneralConfigDoesNotExist() throws Exception {
         Path configDir = tempDir.resolve("vector");
