@@ -12,6 +12,7 @@ import javax.sound.sampled.TargetDataLine;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -28,7 +29,7 @@ public final class VoiceInput implements AutoCloseable {
     private volatile boolean closed;
     private volatile TargetDataLine line;
     private Thread worker;
-    private Model model;
+    private final AtomicReference<Model> model = new AtomicReference<>();
 
     public VoiceInput(Path modelPath, Consumer<String> onText, Consumer<String> onError) {
         this.modelPath = modelPath;
@@ -85,7 +86,14 @@ public final class VoiceInput implements AutoCloseable {
                 throw new IllegalStateException("Не найдена модель Vosk: " + modelPath
                         + ". Распакуйте русскую модель в эту папку.");
             }
-            if (model == null) model = new Model(modelPath.toAbsolutePath().toString());
+            Model activeModel = model.get();
+            if (activeModel == null) {
+                Model loadedModel = new Model(modelPath.toAbsolutePath().toString());
+                if (!model.compareAndSet(null, loadedModel)) {
+                    loadedModel.close();
+                }
+                activeModel = model.get();
+            }
             if (!recording) return;
 
             AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
@@ -100,7 +108,7 @@ public final class VoiceInput implements AutoCloseable {
             }
             microphone.start();
 
-            try (Recognizer recognizer = new Recognizer(model, SAMPLE_RATE)) {
+            try (Recognizer recognizer = new Recognizer(activeModel, SAMPLE_RATE)) {
                 byte[] buffer = new byte[4096];
                 StringBuilder transcript = new StringBuilder();
                 while (recording) {
@@ -132,6 +140,7 @@ public final class VoiceInput implements AutoCloseable {
             recording = false;
             line = null;
             releaseMicrophone();
+            if (closed) closeModel();
         }
     }
 
@@ -192,9 +201,11 @@ public final class VoiceInput implements AutoCloseable {
         }
         // Do not race native Vosk calls. If the worker did not exit in time,
         // leave cleanup to process shutdown rather than closing its model in use.
-        if ((activeWorker == null || !activeWorker.isAlive()) && model != null) {
-            model.close();
-            model = null;
-        }
+        if (activeWorker == null || !activeWorker.isAlive()) closeModel();
+    }
+
+    private void closeModel() {
+        Model loaded = model.getAndSet(null);
+        if (loaded != null) loaded.close();
     }
 }
