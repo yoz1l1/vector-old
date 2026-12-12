@@ -351,7 +351,10 @@ public final class LocalQwenRuntime {
                 throw new IOException("SSE-событие Qwen превышает допустимый размер.");
             }
         }
-        return hasData ? data.toString() : null;
+        if (hasData) {
+            throw new IOException("SSE-событие Qwen оборвалось до разделителя завершения.");
+        }
+        return null;
     }
 
     /** Reads a local inference response without allowing unbounded heap growth. */
