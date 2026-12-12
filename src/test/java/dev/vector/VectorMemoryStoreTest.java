@@ -83,7 +83,7 @@ class VectorMemoryStoreTest {
             VectorMemoryStore.initialize(temporaryDirectory);
             assertTrue(VectorMemoryStore.addMemory("test", "preserved fact", 2, false));
             Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
-            Files.writeString(memories, Files.readString(memories) + "{\\"content\\":\\"" + "x".repeat(5_000));
+            Files.writeString(memories, Files.readString(memories) + "{\"content\":\"" + "x".repeat(5_000));
 
             VectorConfig.memoryMaxBytes = 1024;
             assertTrue(VectorMemoryStore.addMemory("test", "new fact", 2, false));
