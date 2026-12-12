@@ -201,10 +201,11 @@ class VectorMemoryStoreTest {
     void malformedMemoryFieldsDoNotBreakSearchOrRecentListing() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
-        Files.writeString(memories,
-                "{\\"content\\":{\\"nested\\":true},\\"timestamp\\":{}}\\n"
-                + "{\\"content\\":\\"bad importance\\",\\"importance\\":\\"high\\",\\"timestamp\\":\\"yesterday\\"}\\n"
-                + "{\\"content\\":\\"valid fact\\",\\"importance\\":3,\\"timestamp\\":123}\\n");
+        Files.writeString(memories, """
+                {"content":{"nested":true},"timestamp":{}}
+                {"content":"bad importance","importance":"high","timestamp":"yesterday"}
+                {"content":"valid fact","importance":3,"timestamp":123}
+                """);
 
         List<JsonObject> recent = VectorMemoryStore.recentMemories(10);
         List<JsonObject> matches = VectorMemoryStore.searchMemories("valid fact", 10);
