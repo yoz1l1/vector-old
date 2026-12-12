@@ -216,7 +216,7 @@ class VectorMemoryStoreTest {
     void oversizedCorruptLineIsSkippedWithoutConsumingTheNextRecord() throws IOException {
         String input = "x".repeat(70_000) + "\n{\"content\":\"valid\"}\n";
         try (BufferedReader reader = new BufferedReader(new StringReader(input))) {
-            assertEquals("\\\\0", VectorMemoryStore.readBoundedLine(reader));
+            assertEquals("\\0", VectorMemoryStore.readBoundedLine(reader));
             assertEquals("{\"content\":\"valid\"}", VectorMemoryStore.readBoundedLine(reader));
             assertEquals(null, VectorMemoryStore.readBoundedLine(reader));
         }
