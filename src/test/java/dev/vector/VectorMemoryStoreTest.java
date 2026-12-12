@@ -216,6 +216,38 @@ class VectorMemoryStoreTest {
         assertEquals("valid fact", matches.get(0).get("content").getAsString());
     }
 
+
+    @Test
+    void memorySearchUsesWholeTokensInsteadOfSubstrings() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "catalog contains useful entries", 5, false));
+        assertTrue(VectorMemoryStore.addMemory("test", "a cat is an animal", 3, false));
+
+        List<JsonObject> results = VectorMemoryStore.searchMemories("cat", 10);
+
+        assertEquals(1, results.size());
+        assertEquals("a cat is an animal", results.get(0).get("content").getAsString());
+    }
+
+    @Test
+    void repeatedQueryTermsDoNotInflateMemoryMatchScore() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "alpha beta gamma", 2, false));
+
+        List<JsonObject> results = VectorMemoryStore.searchMemories("alpha alpha alpha beta", 10);
+
+        assertEquals(1, results.size());
+        assertEquals(2, results.get(0).get("_matchScore").getAsInt());
+    }
+
+    @Test
+    void memorySearchIgnoresQueriesWithoutMeaningfulTokens() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "ordinary saved fact", 2, false));
+
+        assertEquals(0, VectorMemoryStore.searchMemories("a b c", 10).size());
+    }
+
     @Test
     void recentMemoriesReturnsNewestFirstAndHonorsBoundedLimit() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
