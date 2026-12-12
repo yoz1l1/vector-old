@@ -115,7 +115,8 @@ class VectorConfigTest {
         Files.writeString(configDir.resolve("config.json"),
                 "{\"aiProvider\":\"groq\",\"aiApiKey\":\"legacy-recovery-key\"}",
                 StandardCharsets.UTF_8);
-        Files.writeString(configDir.resolve("secrets.json"), "{not-json", StandardCharsets.UTF_8);
+        Path brokenSecrets = configDir.resolve("secrets.json");
+        Files.writeString(brokenSecrets, "{not-json", StandardCharsets.UTF_8);
 
         VectorConfig.load(tempDir);
 
@@ -123,6 +124,7 @@ class VectorConfigTest {
         assertEquals("", VectorConfig.aiApiKey);
         String repairedSecrets = Files.readString(configDir.resolve("secrets.json"), StandardCharsets.UTF_8);
         assertTrue(repairedSecrets.contains("legacy-recovery-key"));
+        assertEquals("{not-json", Files.readString(configDir.resolve("secrets.json.corrupt"), StandardCharsets.UTF_8));
         assertFalse(Files.readString(configDir.resolve("config.json"), StandardCharsets.UTF_8)
                 .contains("legacy-recovery-key"));
     }
@@ -231,6 +233,23 @@ class VectorConfigTest {
         assertTrue(VectorConfig.shareConversationContext);
         assertTrue(Files.readString(configDir.resolve("config.json"), StandardCharsets.UTF_8)
                 .contains("\"shareConversationContext\": true"));
+    }
+
+
+    @Test
+    void malformedSecretsArePreservedBeforeFreshSecretFileIsCreated() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+        Path secrets = configDir.resolve("secrets.json");
+        String malformed = "{broken-secret-data";
+        Files.writeString(secrets, malformed, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals(malformed, Files.readString(configDir.resolve("secrets.json.corrupt"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(secrets));
+        assertFalse(Files.readString(secrets, StandardCharsets.UTF_8).contains("broken-secret-data"));
     }
 
     @Test
