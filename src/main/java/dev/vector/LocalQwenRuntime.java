@@ -20,6 +20,8 @@ import java.nio.file.Path;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -32,6 +34,7 @@ public final class LocalQwenRuntime {
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_STREAM_CHARS = 1_048_576;
     private static final Object LOCK = new Object();
+    private static final Set<HttpURLConnection> ACTIVE_CONNECTIONS = ConcurrentHashMap.newKeySet();
     private static final ScheduledExecutorService IDLE_MONITOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread thread = new Thread(r, "VECTOR-Qwen-IdleMonitor");
@@ -133,6 +136,11 @@ public final class LocalQwenRuntime {
         try {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
             connection = (HttpURLConnection) new URL(baseUrl() + "/v1/chat/completions").openConnection();
+            ACTIVE_CONNECTIONS.add(connection);
+            if (shutdownRequested) {
+                connection.disconnect();
+                throw new IOException("Запрос Qwen отменён: клиент Minecraft завершает работу.");
+            }
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(600000);
@@ -227,7 +235,10 @@ public final class LocalQwenRuntime {
             normalized.add("choices", choices);
             return normalized;
         } finally {
-            if (connection != null) connection.disconnect();
+            if (connection != null) {
+                ACTIVE_CONNECTIONS.remove(connection);
+                connection.disconnect();
+            }
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
                 lastActivityMillis = System.currentTimeMillis();
@@ -516,6 +527,9 @@ public final class LocalQwenRuntime {
         // for up to 120 seconds while holding it. Signal cancellation first,
         // then terminate the child process immediately.
         shutdownRequested = true;
+        for (HttpURLConnection connection : ACTIVE_CONNECTIONS) {
+            try { connection.disconnect(); } catch (Exception ignored) {}
+        }
         stopProcess();
         status = "Qwen остановлена";
     }
