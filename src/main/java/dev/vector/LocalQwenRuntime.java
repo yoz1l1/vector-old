@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
@@ -34,6 +35,7 @@ public final class LocalQwenRuntime {
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_STREAM_CHARS = 1_048_576;
     private static final Object LOCK = new Object();
+    private static final AtomicBoolean WARMUP_RUNNING = new AtomicBoolean();
     private static final Set<HttpURLConnection> ACTIVE_CONNECTIONS = ConcurrentHashMap.newKeySet();
     private static final ScheduledExecutorService IDLE_MONITOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -99,21 +101,33 @@ public final class LocalQwenRuntime {
      */
     public static void warmupAsync() {
         if (!VectorConfig.aiEnabled || !VectorConfig.localAiEnabled
-                || !"local".equalsIgnoreCase(VectorConfig.aiProvider)) return;
-        Thread warmup = new Thread(() -> {
-            try {
-                synchronized (LOCK) {
-                    ensureStarted();
-                    lastActivityMillis = System.currentTimeMillis();
+                || !"local".equalsIgnoreCase(VectorConfig.aiProvider)
+                || !tryAcquireWarmup(WARMUP_RUNNING)) return;
+        try {
+            Thread warmup = new Thread(() -> {
+                try {
+                    synchronized (LOCK) {
+                        ensureStarted();
+                        lastActivityMillis = System.currentTimeMillis();
+                    }
+                } catch (Exception exception) {
+                    if (shutdownRequested) return;
+                    status = "Не удалось заранее загрузить Qwen: "
+                            + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
+                } finally {
+                    WARMUP_RUNNING.set(false);
                 }
-            } catch (Exception exception) {
-                if (shutdownRequested) return;
-                status = "Не удалось заранее загрузить Qwen: "
-                        + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
-            }
-        }, "VECTOR-Qwen-Warmup");
-        warmup.setDaemon(true);
-        warmup.start();
+            }, "VECTOR-Qwen-Warmup");
+            warmup.setDaemon(true);
+            warmup.start();
+        } catch (RuntimeException | Error startFailure) {
+            WARMUP_RUNNING.set(false);
+            throw startFailure;
+        }
+    }
+
+    static boolean tryAcquireWarmup(AtomicBoolean warmupGate) {
+        return warmupGate != null && warmupGate.compareAndSet(false, true);
     }
 
     public static JsonObject chatCompletion(JsonObject request) throws Exception {
