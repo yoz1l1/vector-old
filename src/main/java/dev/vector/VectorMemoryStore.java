@@ -112,9 +112,15 @@ public final class VectorMemoryStore {
                      StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
-                if (line.isEmpty() || !isValidJsonObject(line)) continue;
+                // Refuse to replace the source if any record cannot be preserved.
+                // Skipping a damaged line here would turn a user-requested deletion
+                // into permanent loss of unrelated memory data.
+                if (line.isEmpty() || !isValidJsonObject(line)) {
+                    throw new IOException("Файл памяти содержит повреждённую или слишком большую запись");
+                }
                 JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
                 String saved = entry.has("content") && entry.get("content").isJsonPrimitive()
+                        && entry.get("content").getAsJsonPrimitive().isString()
                         ? entry.get("content").getAsString() : "";
                 if (!removed && target.equals(normalizeMemoryContent(saved))) {
                     removed = true;
@@ -382,7 +388,10 @@ public final class VectorMemoryStore {
                      StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             String line;
             while ((line = readBoundedLine(reader)) != null) {
-                if (line.isEmpty() || !isValidJsonObject(line)) continue;
+                // Compaction must not silently discard records it cannot parse.
+                if (line.isEmpty() || !isValidJsonObject(line)) {
+                    throw new IOException("История содержит повреждённую или слишком большую запись");
+                }
                 long lineBytes = (line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
                 if (!writing && skipped < bytesToSkip) {
                     skipped += lineBytes;
@@ -406,6 +415,7 @@ public final class VectorMemoryStore {
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось обновить историю после сжатия: " + exception.getMessage());
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
         }
     }
 
