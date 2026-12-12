@@ -101,6 +101,17 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void acceptsOnlyAnExplicitSuccessfulStopReason() {
+        assertTrue(LocalQwenRuntime.isSuccessfulFinishReason("stop"));
+        assertTrue(LocalQwenRuntime.isSuccessfulFinishReason("STOP"));
+        assertFalse(LocalQwenRuntime.isSuccessfulFinishReason(null));
+        assertFalse(LocalQwenRuntime.isSuccessfulFinishReason(""));
+        assertFalse(LocalQwenRuntime.isSuccessfulFinishReason("tool_calls"));
+        assertFalse(LocalQwenRuntime.isSuccessfulFinishReason("content_filter"));
+        assertFalse(LocalQwenRuntime.isSuccessfulFinishReason("length"));
+    }
+
+    @Test
     void identifiesTokenLimitFinishReasonsAsIncomplete() {
         assertTrue(LocalQwenRuntime.isIncompleteFinishReason("length"));
         assertTrue(LocalQwenRuntime.isIncompleteFinishReason("MAX_TOKENS"));
