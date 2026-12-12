@@ -174,18 +174,12 @@ public final class LocalQwenRuntime {
 
             StringBuilder generated = new StringBuilder();
             String finishReason = null;
-            long streamedCharacters = 0L;
+            long[] streamedCharacters = {0L};
             boolean receivedDone = false;
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = readBoundedLine(reader, MAX_STREAM_CHARS)) != null) {
-                    streamedCharacters += line.length() + 1L;
-                    if (streamedCharacters > MAX_STREAM_CHARS) {
-                        throw new IOException("Потоковый ответ Qwen превысил допустимый размер 1 МиБ.");
-                    }
-                    if (!line.startsWith("data:")) continue;
-                    String payload = line.substring(5).trim();
+                String payload;
+                while ((payload = readSseEvent(reader, MAX_STREAM_CHARS, streamedCharacters)) != null) {
                     if (payload.isEmpty()) continue;
                     if ("[DONE]".equals(payload)) {
                         receivedDone = true;
@@ -216,6 +210,10 @@ public final class LocalQwenRuntime {
                     }
                     if (streamedChoice.has("finish_reason")
                             && !streamedChoice.get("finish_reason").isJsonNull()) {
+                        if (!streamedChoice.get("finish_reason").isJsonPrimitive()
+                                || !streamedChoice.getAsJsonPrimitive("finish_reason").isString()) {
+                            throw new IOException("Qwen прислала некорректный finish_reason.");
+                        }
                         finishReason = streamedChoice.get("finish_reason").getAsString();
                     }
                 }
@@ -282,7 +280,7 @@ public final class LocalQwenRuntime {
         return "length".equalsIgnoreCase(finishReason) || "max_tokens".equalsIgnoreCase(finishReason);
     }
 
-    /** Reads one SSE line without allowing BufferedReader.readLine() to allocate without a bound. */
+    /** Reads one SSE line, accepting LF, CRLF and CR without unbounded allocation. */
     static String readBoundedLine(BufferedReader reader, int maximumCharacters) throws IOException {
         if (reader == null || maximumCharacters < 1) {
             throw new IllegalArgumentException("Invalid bounded-line arguments.");
@@ -291,14 +289,54 @@ public final class LocalQwenRuntime {
         int value;
         while ((value = reader.read()) != -1) {
             if (value == '\n') return line.toString();
-            if (value != '\r') {
-                if (line.length() >= maximumCharacters) {
-                    throw new IOException("Строка потокового ответа Qwen превышает допустимый размер.");
-                }
-                line.append((char) value);
+            if (value == '\r') {
+                reader.mark(1);
+                int next = reader.read();
+                if (next != '\n' && next != -1) reader.reset();
+                return line.toString();
             }
+            if (line.length() >= maximumCharacters) {
+                throw new IOException("Строка потокового ответа Qwen превышает допустимый размер.");
+            }
+            line.append((char) value);
         }
         return line.length() == 0 ? null : line.toString();
+    }
+
+    /**
+     * Reads one complete Server-Sent Event. Multiple data fields are joined as
+     * required by SSE; comments and non-data fields are ignored. All wire text,
+     * including comments and metadata, remains subject to the total size limit.
+     */
+    static String readSseEvent(BufferedReader reader, int maximumCharacters,
+                               long[] consumedCharacters) throws IOException {
+        if (reader == null || maximumCharacters < 1 || consumedCharacters == null
+                || consumedCharacters.length == 0) {
+            throw new IllegalArgumentException("Invalid SSE event arguments.");
+        }
+        StringBuilder data = new StringBuilder();
+        boolean hasData = false;
+        String line;
+        while ((line = readBoundedLine(reader, maximumCharacters)) != null) {
+            consumedCharacters[0] += line.length() + 1L;
+            if (consumedCharacters[0] > maximumCharacters) {
+                throw new IOException("Потоковый ответ Qwen превысил допустимый размер 1 МиБ.");
+            }
+            if (line.isEmpty()) return hasData ? data.toString() : "";
+            if (line.startsWith(":")) continue;
+            int separator = line.indexOf(':');
+            String field = separator < 0 ? line : line.substring(0, separator);
+            if (!"data".equals(field)) continue;
+            String value = separator < 0 ? "" : line.substring(separator + 1);
+            if (value.startsWith(" ")) value = value.substring(1);
+            if (hasData) data.append('\n');
+            data.append(value);
+            hasData = true;
+            if (data.length() > maximumCharacters) {
+                throw new IOException("SSE-событие Qwen превышает допустимый размер.");
+            }
+        }
+        return hasData ? data.toString() : null;
     }
 
     /** Reads a local inference response without allowing unbounded heap growth. */
