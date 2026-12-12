@@ -65,7 +65,7 @@ class VectorMemoryStoreTest {
     void memoryAppendRepairsInterruptedTrailingRecordBeforeWritingNewFact() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
-        Files.writeString(memories, "{\\\"content\\\":\\\"complete\\\"}\\n{\\\"content\\\":\\\"torn");
+        Files.writeString(memories, "{\"content\":\"complete\"}\n{\"content\":\"torn");
 
         assertTrue(VectorMemoryStore.addMemory("test", "new fact", 2, false));
 
