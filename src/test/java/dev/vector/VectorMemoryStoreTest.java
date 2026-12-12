@@ -150,6 +150,42 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void memoryRemovalRefusesToDiscardMalformedRecords() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        assertTrue(VectorMemoryStore.addMemory("test", "target fact", 2, false));
+        Path memories = VectorMemoryStore.getRoot().resolve("memories.jsonl");
+        Files.writeString(memories, Files.readString(memories) + "{malformed record}\\n");
+        String original = Files.readString(memories);
+
+        assertEquals(false, VectorMemoryStore.removeMemory("target fact"));
+
+        assertEquals(original, Files.readString(memories));
+        assertEquals(false, Files.exists(memories.resolveSibling("memories.tmp")));
+    }
+
+    @Test
+    void historyCompactionLeavesOriginalUntouchedWhenARecordIsMalformed() throws Exception {
+        long originalLimit = VectorConfig.historyMaxBytes;
+        try {
+            VectorConfig.historyMaxBytes = 1024 * 1024;
+            VectorMemoryStore.initialize(temporaryDirectory);
+            Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
+            Files.writeString(history, "{malformed record}\\n{\\\"user\\\":\\\"preserve me\\\"}\\n");
+            String beforeAppend = Files.readString(history);
+            VectorConfig.historyMaxBytes = 1;
+
+            VectorMemoryStore.recordTurn("new turn", "reply");
+
+            String afterAppend = Files.readString(history);
+            assertTrue(afterAppend.startsWith(beforeAppend));
+            assertTrue(afterAppend.contains("\\\"user\\\":\\\"new turn\\\"}"));
+            assertEquals(false, Files.exists(history.resolveSibling("history.tmp")));
+        } finally {
+            VectorConfig.historyMaxBytes = originalLimit;
+        }
+    }
+
+    @Test
     void recentMemoriesReturnsNewestFirstAndHonorsBoundedLimit() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         for (int i = 0; i < 105; i++) {
