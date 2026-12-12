@@ -73,6 +73,14 @@ class LocalQwenRuntimeResponseTest {
     }
 
     @Test
+    void rejectsSseEventTruncatedBeforeBlankLineTerminator() throws Exception {
+        try (BufferedReader reader = new BufferedReader(new StringReader("data: [DONE]\\n"))) {
+            assertThrows(IOException.class,
+                    () -> LocalQwenRuntime.readSseEvent(reader, 128, new long[]{0L}));
+        }
+    }
+
+    @Test
     void boundsSseCommentsAndMetadataNotOnlyPayload() throws Exception {
         try (BufferedReader reader = new BufferedReader(new StringReader(": " + "x".repeat(40) + "\n\n"))) {
             assertThrows(IOException.class,
