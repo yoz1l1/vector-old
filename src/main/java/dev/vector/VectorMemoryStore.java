@@ -238,7 +238,16 @@ public final class VectorMemoryStore {
     public static synchronized List<JsonObject> searchMemories(String query, int limit) {
         List<JsonObject> matches = new ArrayList<>();
         if (!isInitialized() || query == null || query.isBlank() || limit <= 0) return matches;
-        String[] terms = limitText(query, 4096).toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_]+");
+        // Distinct terms prevent repeated query words from inflating relevance.
+        // Exact token matching also avoids substring false positives (for example,
+        // "cat" matching "catalog"). Limit term count to bound per-record work.
+        java.util.Set<String> terms = new java.util.LinkedHashSet<>();
+        for (String term : limitText(query, 4096).toLowerCase(Locale.ROOT)
+                .split("[^\\p{L}\\p{N}_]+")) {
+            if (term.codePointCount(0, term.length()) >= 3 && terms.size() < 32) terms.add(term);
+        }
+        if (terms.isEmpty()) return matches;
+
         // Keep only the best N results while scanning. This bounds temporary
         // memory usage even when the durable memory file grows large.
         int boundedLimit = Math.min(limit, 100);
@@ -251,10 +260,14 @@ public final class VectorMemoryStore {
                     JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
                     String savedContent = stringProperty(entry, "content");
                     if (savedContent == null) continue;
-                    String content = savedContent.toLowerCase(Locale.ROOT);
+                    java.util.Set<String> contentTerms = new java.util.HashSet<>();
+                    for (String token : savedContent.toLowerCase(Locale.ROOT)
+                            .split("[^\\p{L}\\p{N}_]+")) {
+                        if (!token.isEmpty()) contentTerms.add(token);
+                    }
                     int score = 0;
                     for (String term : terms) {
-                        if (term.length() >= 3 && content.contains(term)) score++;
+                        if (contentTerms.contains(term)) score++;
                     }
                     if (score > 0) {
                         entry.addProperty("_matchScore", score);
