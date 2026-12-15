@@ -88,7 +88,7 @@ class VectorAutomationModuleStoreTest {
                 () -> VectorAutomationModuleStore.createPendingModule(response));
         assertTrue(error.getMessage().contains("Запрос не поддерживается"));
         assertTrue(error.getMessage().contains("произвольную команду"));
-        assertTrue(VectorExtensionStore.getExtensionIds().isEmpty());
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
     @Test
