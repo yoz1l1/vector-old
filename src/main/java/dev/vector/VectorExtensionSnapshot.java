@@ -430,6 +430,7 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         return switch (triggerId) {
             case "hunger_below" -> threshold >= 1 && threshold <= 19 && foodLevel < threshold;
             case "health_below" -> threshold >= 1 && threshold <= 19 && health < threshold;
+            case "health_at_most" -> threshold >= 0 && threshold <= 20 && health <= threshold;
             case "durability_below" -> threshold >= 1 && threshold <= 99
                     && lowestEquippedDurabilityPercent != NO_DURABILITY_DATA
                     && lowestEquippedDurabilityPercent < threshold;
