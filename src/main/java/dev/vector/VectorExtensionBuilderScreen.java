@@ -127,7 +127,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 + "В корне разрешены ТОЛЬКО displayName, cooldownSeconds, triggers, operations и необязательные matchMode/fireMode. " + "Не добавляй description, permissions, id, schemaVersion или любые другие поля. " + "Внутри trigger разрешены только type и threshold. Внутри operation только id и arguments; внутри arguments только message. " + "Формат строго такой: "
                 + "{\"displayName\":\"Название\",\"cooldownSeconds\":120,"
                 + "\"triggers\":[{\"type\":\"hunger_below\",\"threshold\":9},"
-                + "{\"type\":\"health_below\",\"threshold\":7}],"
+                + "{\"type\":\"health_below\",\"threshold\":10}],"
                 + "\"operations\":[{\"id\":\"hud.notify\",\"arguments\":{\"message\":\"Проверь здоровье или голод.\"}}]}. "
                 + "Массив triggers содержит 1..8 независимых условий: модуль срабатывает, если ЛЮБОЕ из них выполнено. "
                 + "hunger_below сравнивает шкалу еды 0..20: для 4 или менее иконок еды используй threshold=9 "
