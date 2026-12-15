@@ -106,7 +106,7 @@ class VectorAutomationModuleStoreTest {
                 {"displayName":"ЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯ","cooldownSeconds":30,
                  "triggers":[{"type":"health_below","threshold":10}],
                  "operations":[{"id":"hud.notify","arguments":{"message":"%s"}}]}
-                """.formatted("Я".repeat(3000));
+                """.formatted("Я".repeat(5000));
         IOException error = assertThrows(IOException.class,
                 () -> VectorAutomationModuleStore.createPendingModule(response));
         assertTrue(error.getMessage().contains("байт в UTF-8"));
