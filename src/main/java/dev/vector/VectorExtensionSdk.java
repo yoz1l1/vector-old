@@ -228,7 +228,16 @@ public final class VectorExtensionSdk {
                 .append("No other root keys. Each trigger has exactly type (string) and threshold (integer). ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
-                .append("Conditions use strict comparison for *_below and *_above. matchMode defaults to any. ")
+                .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
+                .append("Russian natural-language mapping examples: \\\n")
+                .append("- «здоровье ниже 10 HP» => health_below threshold 10 (do not subtract one). Health is measured in HP; 2 HP = 1 heart. \\\n")
+                .append("- «здоровье ниже 5 сердец» => health_below threshold 10. Convert hearts to HP by multiplying by 2. \\\n")
+                .append("- «еда ниже 5» => hunger_below threshold 5; foodLevel is 0..20. \\\n")
+                .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \\\n")
+                .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \\\n")
+                .append("- «здоровье ниже 10 HP И я в Незере» => matchMode all with health_below threshold 10 and world_dimension threshold 1. For «ИЛИ» use matchMode any. \\\n")
+                .append("- «один раз при входе в условие» => fireMode on_enter; otherwise use repeat. \\\n")
+                .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \\\n")
                 .append("Supported triggers and allowed threshold ranges:\\n");
         for (TriggerDescriptor trigger : TRIGGERS.values()) {
             contract.append("- ").append(trigger.id()).append(": ")
