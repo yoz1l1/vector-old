@@ -195,6 +195,12 @@ public final class VectorAutomationModuleStore {
                 Set.of("displayName", "triggers", "cooldownSeconds", "operations"));
         if (model.has("matchMode")) allowedKeys.add("matchMode");
         if (model.has("fireMode")) allowedKeys.add("fireMode");
+        // These are harmless model metadata. In particular, never trust the model's
+        // permissions list: the host derives required grants from the trigger and
+        // operation registries and keeps every grant disabled until player approval.
+        for (String ignoredMetadata : Set.of("permissions", "id", "schemaVersion", "description")) {
+            if (model.has(ignoredMetadata)) allowedKeys.add(ignoredMetadata);
+        }
         requireKeys(model, allowedKeys, "корневого объекта");
         String matchMode = model.has("matchMode") ? requiredString(model, "matchMode", 8) : "any";
         if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
