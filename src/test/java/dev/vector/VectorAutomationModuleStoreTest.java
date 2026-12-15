@@ -31,6 +31,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("hud.notify"));
         assertTrue(contract.contains("Do not output permissions"));
         assertTrue(contract.contains("health_below threshold 10"));
+        assertTrue(contract.contains("health_at_most"));
         assertTrue(contract.contains("Convert hearts to HP"));
         assertTrue(contract.contains("4 или меньше иконок еды"));
         assertTrue(contract.contains("durability_below threshold 20"));
@@ -111,6 +112,27 @@ class VectorAutomationModuleStoreTest {
                 () -> VectorAutomationModuleStore.createPendingModule(response));
         assertTrue(error.getMessage().contains("байт в UTF-8"));
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
+    void inclusiveHealthTriggerInfersPlayerStatusPermissionAndHonorsBoundary() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Three hearts or less",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_at_most", "threshold": 6}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Health is critical"}}]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 6.0f, -1)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 6.5f, -1)));
     }
 
     @Test
