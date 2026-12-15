@@ -239,20 +239,20 @@ public final class VectorExtensionSdk {
                 .append("- «когда здоровье падает ниже 10 HP» / «при переходе ниже порога» => fireMode on_enter (one attempt on false-to-true transition). «Пока здоровье ниже 10 HP» => fireMode repeat with cooldownSeconds. \n")
                 .append("- «один раз при входе в условие» => fireMode on_enter; otherwise use repeat. \n")
                 .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")
-                .append("Supported triggers and allowed threshold ranges:\\n");
+                .append("Supported triggers and allowed threshold ranges:\n");
         for (TriggerDescriptor trigger : TRIGGERS.values().stream()
                 .sorted(java.util.Comparator.comparing(TriggerDescriptor::id)).toList()) {
             contract.append("- ").append(trigger.id()).append(": ")
                     .append(trigger.description()).append(" Threshold ")
                     .append(trigger.minimumThreshold()).append("..")
                     .append(trigger.maximumThreshold()).append(" ")
-                    .append(trigger.thresholdUnit()).append(".\\n");
+                    .append(trigger.thresholdUnit()).append(".\n");
         }
-        contract.append("Supported operations:\\n");
+        contract.append("Supported operations:\n");
         for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey()).toList()) {
             contract.append("- ").append(operation.getKey()).append(": ")
-                    .append(operation.getValue()).append("\\n");
+                    .append(operation.getValue()).append("\n");
         }
         contract.append("Operation message limits and special rules: hud.notify <= ")
                 .append(MAX_NOTIFICATION_LENGTH).append(" chars; chat.send <= ")
