@@ -136,6 +136,23 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void rejectsNonArrayOperationsWithoutLeakingRuntimeParsingErrors() {
+        String proposal = """
+                {
+                  "displayName": "Malformed operations",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10}],
+                  "operations": {"id": "hud.notify", "arguments": {"message": "Hello"}}
+                }
+                """;
+
+        IOException error = assertThrows(IOException.class,
+                () -> VectorAutomationModuleStore.createPendingModule(proposal));
+        assertTrue(error.getMessage().contains("operations"));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
     void validDurabilityAutomationIsStoredAsPendingAndLoadsValidatedRule() throws Exception {
         String proposal = """
                 {
