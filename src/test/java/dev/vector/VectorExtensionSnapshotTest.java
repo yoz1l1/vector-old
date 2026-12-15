@@ -13,6 +13,8 @@ class VectorExtensionSnapshotTest {
         assertFalse(snapshot.matchesTrigger("hunger_below", 7));
         assertTrue(snapshot.matchesTrigger("health_below", 6));
         assertFalse(snapshot.matchesTrigger("health_below", 5));
+        assertTrue(snapshot.matchesTrigger("health_at_most", 6));
+        assertFalse(snapshot.matchesTrigger("health_at_most", 5));
         assertTrue(snapshot.matchesTrigger("durability_below", 20));
         assertFalse(snapshot.matchesTrigger("durability_below", 18));
         assertFalse(snapshot.matchesTrigger("run_command", 1));
