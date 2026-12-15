@@ -240,7 +240,8 @@ public final class VectorExtensionSdk {
                 .append("- «один раз при входе в условие» => fireMode on_enter; otherwise use repeat. \n")
                 .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")
                 .append("Supported triggers and allowed threshold ranges:\\n");
-        for (TriggerDescriptor trigger : TRIGGERS.values()) {
+        for (TriggerDescriptor trigger : TRIGGERS.values().stream()
+                .sorted(java.util.Comparator.comparing(TriggerDescriptor::id)).toList()) {
             contract.append("- ").append(trigger.id()).append(": ")
                     .append(trigger.description()).append(" Threshold ")
                     .append(trigger.minimumThreshold()).append("..")
@@ -248,7 +249,8 @@ public final class VectorExtensionSdk {
                     .append(trigger.thresholdUnit()).append(".\\n");
         }
         contract.append("Supported operations:\\n");
-        for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet()) {
+        for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey()).toList()) {
             contract.append("- ").append(operation.getKey()).append(": ")
                     .append(operation.getValue()).append("\\n");
         }
