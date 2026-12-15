@@ -38,6 +38,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("health падает ниже"));
         assertTrue(contract.contains("fireMode on_enter"));
         assertTrue(contract.contains("strict comparison"));
+        assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\\n- "));
         assertFalse(contract.contains("nearby_players_read"));
     }
 
