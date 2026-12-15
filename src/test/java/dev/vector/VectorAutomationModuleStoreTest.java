@@ -30,6 +30,10 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("health_below"));
         assertTrue(contract.contains("hud.notify"));
         assertTrue(contract.contains("Do not output permissions"));
+        assertTrue(contract.contains("health_below threshold 10"));
+        assertTrue(contract.contains("Convert hearts to HP"));
+        assertTrue(contract.contains("matchMode all"));
+        assertTrue(contract.contains("strict comparison"));
         assertFalse(contract.contains("nearby_players_read"));
     }
 
