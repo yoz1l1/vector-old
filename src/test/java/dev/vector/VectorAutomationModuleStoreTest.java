@@ -79,7 +79,7 @@ class VectorAutomationModuleStoreTest {
                   "cooldownSeconds": 30,
                   "triggers": [{"type": "health_below", "threshold": 10}],
                   "operations": [{"id": "hud.notify", "arguments": {"message": "Hello"}}],
-                  "permissions": ["hud_notify"]
+                  "executableCode": "System.exit(0)"
                 }
                 ```
                 """;
@@ -150,6 +150,29 @@ class VectorAutomationModuleStoreTest {
                 () -> VectorAutomationModuleStore.createPendingModule(proposal));
         assertTrue(error.getMessage().contains("operations"));
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
+    void ignoresModelPermissionAndMetadataFieldsButInfersOnlyRequiredDefaultOffGrants() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Health alert",
+                  "id": "model-invented-id",
+                  "schemaVersion": 3,
+                  "description": "Metadata that the host does not execute",
+                  "permissions": ["nearby_players_read", "game_exit", "hud_notify"],
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Health is low"}}]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertNotEquals("model-invented-id", id);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
     }
 
     @Test
