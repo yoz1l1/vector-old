@@ -71,6 +71,9 @@ public final class VectorAutomationModuleStore {
         VectorExtensionSdk.ActionDescriptor actionDescriptor = null;
         java.util.List<VectorOperationRegistry.OperationCall> operationCalls;
         if (operationFormat) {
+            if (!model.get("operations").isJsonArray()) {
+                throw new IOException("Поле operations должно быть массивом операций.");
+            }
             operationCalls = VectorOperationRegistry.parseOperations(model.getAsJsonArray("operations"));
         } else {
             actionType = requiredString(action, "type", 24);
@@ -230,6 +233,9 @@ public final class VectorAutomationModuleStore {
                         + " " + descriptor.thresholdUnit() + ".");
             }
             triggers.add(new TriggerCondition(type, threshold));
+        }
+        if (!model.has("operations") || !model.get("operations").isJsonArray()) {
+            throw new IOException("Поле operations должно быть массивом операций.");
         }
         java.util.List<VectorOperationRegistry.OperationCall> operationCalls =
                 VectorOperationRegistry.parseOperations(model.getAsJsonArray("operations"));
