@@ -51,6 +51,9 @@ public final class VectorExtensionSdk {
             Map.entry("health_below", new TriggerDescriptor("health_below",
                     "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
+            Map.entry("health_at_most", new TriggerDescriptor("health_at_most",
+                    "Срабатывает, когда здоровье игрока не превышает порог.", 0, 20, "HP (включительно)",
+                    "player_status_read", "Разрешает читать здоровье игрока.")),
             Map.entry("durability_below", new TriggerDescriptor("durability_below",
                     "Срабатывает, когда прочность любого удерживаемого или надетого предмета ниже процента.", 1, 99, "процентов прочности",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
@@ -232,6 +235,7 @@ public final class VectorExtensionSdk {
                 .append("Russian natural-language mapping examples: \n")
                 .append("- «здоровье ниже 10 HP» => health_below threshold 10 (do not subtract one). Health is measured in HP; 2 HP = 1 heart. \n")
                 .append("- «здоровье ниже 5 сердец» => health_below threshold 10. Convert hearts to HP by multiplying by 2. \n")
+                .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
@@ -270,6 +274,7 @@ public final class VectorExtensionSdk {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
                 + "hunger_below: порог 1..19 единиц еды;\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
+                + "health_at_most: порог 0..20 HP включительно;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
                 + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
