@@ -236,6 +236,7 @@ public final class VectorExtensionSdk {
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
                 .append("- «здоровье ниже 10 HP И я в Незере» => matchMode all with health_below threshold 10 and world_dimension threshold 1. For «ИЛИ» use matchMode any. \n")
+                .append("- «когда здоровье падает ниже 10 HP» / «при переходе ниже порога» => fireMode on_enter (one attempt on false-to-true transition). «Пока здоровье ниже 10 HP» => fireMode repeat with cooldownSeconds. \n")
                 .append("- «один раз при входе в условие» => fireMode on_enter; otherwise use repeat. \n")
                 .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")
                 .append("Supported triggers and allowed threshold ranges:\\n");
