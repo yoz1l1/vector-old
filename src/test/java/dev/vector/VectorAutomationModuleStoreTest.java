@@ -36,7 +36,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("4 или меньше иконок еды"));
         assertTrue(contract.contains("durability_below threshold 20"));
         assertTrue(contract.contains("matchMode all"));
-        assertTrue(contract.contains("health падает ниже"));
+        assertTrue(contract.contains("здоровье падает ниже"));
         assertTrue(contract.contains("fireMode on_enter"));
         assertTrue(contract.contains("strict comparison"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
