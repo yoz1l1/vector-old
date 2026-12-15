@@ -178,7 +178,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     resetBuilderButtons();
                     showNotice("Модуль " + id + " зарегистрирован как ожидающий одобрения. "
                             + "Открой МОДУЛИ, одобри модуль, затем включай разрешения операций отдельно во вкладке ДОСТУП.");
-                } catch (IOException exception) {
+                } catch (IOException | RuntimeException exception) {
                     String reason = exception.getMessage() == null ? "Некорректная структура JSON." : exception.getMessage();
                     if (repairAttempt < 2 && !reason.contains("Запрос не поддерживается") && !reason.contains("зарегистрирован, но")
                             && !reason.contains("не удалось записать") && !reason.contains("SHA-256")) {
