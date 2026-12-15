@@ -409,9 +409,9 @@ public final class VectorAutomationModuleStore {
             throw new IOException("Ответ конструктора слишком большой.");
         }
         String json = extractFirstJsonObject(response);
-        if (json == null || json.length() > MAX_SPEC_BYTES) {
+        if (json == null || json.getBytes(StandardCharsets.UTF_8).length > MAX_SPEC_BYTES) {
             throw new IOException("В ответе ИИ не найден один JSON-объект размером не более "
-                    + MAX_SPEC_BYTES + " символов.");
+                    + MAX_SPEC_BYTES + " байт в UTF-8.");
         }
         try {
             var parsed = JsonParser.parseString(json);
