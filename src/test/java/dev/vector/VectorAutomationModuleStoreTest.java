@@ -101,6 +101,19 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void rejectsUtf8JsonThatWouldExceedStoredFileByteLimit() {
+        String response = """
+                {"displayName":"ЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯЯ","cooldownSeconds":30,
+                 "triggers":[{"type":"health_below","threshold":10}],
+                 "operations":[{"id":"hud.notify","arguments":{"message":"%s"}}]}
+                """.formatted("Я".repeat(3000));
+        IOException error = assertThrows(IOException.class,
+                () -> VectorAutomationModuleStore.createPendingModule(response));
+        assertTrue(error.getMessage().contains("байт в UTF-8"));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
     void validDurabilityAutomationIsStoredAsPendingAndLoadsValidatedRule() throws Exception {
         String proposal = """
                 {
