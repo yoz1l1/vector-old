@@ -373,7 +373,7 @@ public final class VectorExtensionSdk {
         contract.append("Operation message limits and special rules: hud.notify <= ")
                 .append(MAX_NOTIFICATION_LENGTH).append(" chars; chat.send <= ")
                 .append(MAX_CHAT_MESSAGE_LENGTH).append(" chars and must not start with '/'; ")
-                .append("hud.sound message must be exactly success, alert, or reminder. ")
+                .append("hud.sound message must be exactly success, alert, or reminder; inventory.select_hotbar_slot message must be one digit 1..9 and changes only the current player's selected hotbar slot without using items or interacting with the world. ")
                 .append("Each trigger automatically adds its required read permission; each operation adds its own permission. ")
                 .append("All permissions are off until the player explicitly enables them. ")
                 .append("No Java, scripts, commands, arbitrary game actions, camera/player movement, or reading other players. ")
