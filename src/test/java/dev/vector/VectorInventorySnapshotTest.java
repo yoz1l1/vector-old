@@ -47,6 +47,25 @@ class VectorInventorySnapshotTest {
     }
 
     @Test
+    void selectedItemLookupUsesOnlyTheCurrentlySelectedHotbarSlot() {
+        var selectedBow = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 3),
+                new VectorInventorySnapshot.Slot(4, "minecraft:bow", 1),
+                new VectorInventorySnapshot.Slot(5, "minecraft:gold_ingot", 12)), 4);
+
+        assertTrue(selectedBow.selectedItemIs("minecraft:bow"));
+        assertFalse(selectedBow.selectedItemIs("minecraft:diamond"));
+        assertFalse(selectedBow.selectedItemIs("minecraft:gold_ingot"));
+        assertFalse(selectedBow.selectedItemIs("minecraft:crossbow"));
+        assertFalse(selectedBow.selectedItemIs(null));
+
+        var emptySelectedSlot = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 3),
+                new VectorInventorySnapshot.Slot(5, "minecraft:gold_ingot", 12)), 4);
+        assertFalse(emptySelectedSlot.selectedItemIs("minecraft:diamond"));
+    }
+
+    @Test
     void snapshotCopiesItsSlotList() {
         List<VectorInventorySnapshot.Slot> source = new ArrayList<>();
         source.add(new VectorInventorySnapshot.Slot(0, "minecraft:stone", 1));
