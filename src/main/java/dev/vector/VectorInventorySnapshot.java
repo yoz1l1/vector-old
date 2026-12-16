@@ -36,6 +36,23 @@ public record VectorInventorySnapshot(List<Slot> slots, int selectedSlot) {
         slots = List.copyOf(slots);
     }
 
+    /** Maximum aggregate count represented by this bounded snapshot. */
+    public static final int MAX_TOTAL_ITEM_COUNT = MAX_SLOTS * 99;
+
+    /**
+     * Returns the total count for one exact namespaced registry ID across the
+     * player's own occupied inventory slots. No display names or other players
+     * are consulted.
+     */
+    public int countItem(String itemId) {
+        if (itemId == null || itemId.isBlank()) return 0;
+        int total = 0;
+        for (Slot slot : slots) {
+            if (itemId.equals(slot.itemId())) total += slot.count();
+        }
+        return total;
+    }
+
     /** Captures occupied slots only, on the Minecraft client thread. */
     public static VectorInventorySnapshot capture(MinecraftClient client) {
         if (client == null || client.player == null) return null;
