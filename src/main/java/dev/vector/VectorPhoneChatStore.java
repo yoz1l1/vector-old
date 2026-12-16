@@ -81,20 +81,21 @@ public final class VectorPhoneChatStore {
 
     /** Bounded textual context for the next answer; messages remain in their original order. */
     public static synchronized String buildRecentContext(int maxMessages, int maxChars) {
-        StringBuilder context = new StringBuilder();
+        List<String> lines = new ArrayList<>();
+        int totalChars = 0;
         for (Message message : recentMessages(Math.max(1, Math.min(20, maxMessages)))) {
             String speaker = "user".equals(message.role()) ? "Пользователь"
-                    : "VECTOR".equalsIgnoreCase(message.role()) || "assistant".equals(message.role())
-                    ? "VECTOR" : "Системное сообщение";
+                    : "assistant".equals(message.role()) ? "VECTOR" : "Системное сообщение";
             String line = speaker + ": " + message.text() + "\n";
-            if (context.length() + line.length() > maxChars) {
-                int remaining = maxChars - context.length();
-                if (remaining > 0) context.append(line, 0, remaining);
-                break;
-            }
-            context.append(line);
+            lines.add(line);
+            totalChars += line.length();
         }
-        return context.toString();
+        // Keep the newest context rather than letting an old long reply crowd out recent turns.
+        while (lines.size() > 1 && totalChars > maxChars) {
+            totalChars -= lines.remove(0).length();
+        }
+        String context = String.join("", lines);
+        return context.length() <= maxChars ? context : context.substring(context.length() - maxChars);
     }
 
     public static synchronized boolean clear() {
@@ -128,7 +129,21 @@ public final class VectorPhoneChatStore {
                 if (message != null) messages.add(message);
             }
         }
-        int start = Math.max(0, messages.size() - MAX_MESSAGES);
+        int start = messages.size();
+        long retainedBytes = 0L;
+        int retainedMessages = 0;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            Message message = messages.get(i);
+            JsonObject entry = new JsonObject();
+            entry.addProperty("timestamp", message.timestamp());
+            entry.addProperty("role", message.role());
+            entry.addProperty("text", message.text());
+            long lineBytes = (entry + System.lineSeparator()).getBytes(StandardCharsets.UTF_8).length;
+            if (retainedMessages >= MAX_MESSAGES || retainedBytes + lineBytes > MAX_FILE_BYTES) break;
+            retainedBytes += lineBytes;
+            retainedMessages++;
+            start = i;
+        }
         Path temporary = file.resolveSibling("chat.jsonl.tmp");
         try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
