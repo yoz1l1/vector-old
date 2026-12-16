@@ -20,10 +20,17 @@ import net.minecraft.sound.SoundCategory;
 
 public final class GameAgent {
     private static boolean waiting;
-    private static volatile boolean lastSpeakResponse = true;
-    private static volatile boolean lastShowResponseText = true;
-    private static volatile String currentUserRequest = "";
     private static PendingBagTransfer pendingBag;
+    private static final java.util.Set<String> ALLOWED_GAME_BINDINGS = java.util.Set.of(
+            "key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop",
+            "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand",
+            "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5",
+            "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9"
+    );
+
+    static boolean isAllowedGameBinding(String bindingId) {
+        return bindingId != null && ALLOWED_GAME_BINDINGS.contains(bindingId);
+    }
 
     private static final class PendingBagTransfer {
         final String itemName; final int targetSlot; final boolean toHand; final int originalSlot; final int hotbarSlot; int ticks;
@@ -35,27 +42,80 @@ public final class GameAgent {
 
     private GameAgent() {}
 
-    private static void setAssistantResponse(String message) {
-        VectorHud.setResponse(message, lastSpeakResponse, lastShowResponseText);
-    }
-
     public static void start(MinecraftClient client, String request) {
-        currentUserRequest = request == null ? "" : request;
-        lastSpeakResponse = VectorConfig.ttsEnabled;
-        lastShowResponseText = true;
-        if (GameActions.tryHandle(client, request)) { waiting = false; return; }
+        if (GameActions.tryHandle(client, request)) return;
+        if (waiting) {
+            VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
+            return;
+        }
         waiting = true;
         VectorHud.setRequest(request);
-        VectorHud.setResponse("Анализирую запрос и инвентарь...");
-        String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + "\nЗАПРОС ИГРОКА: " + request + "\n\n" + inventorySnapshot(client)
-                + "\n\nОпредели: это обычный разговор, разрешённое действие с инвентарём или изменение доступной игровой настройки. "
-                + "Для разговора используй mode=chat, для инвентаря mode=inventory, для настроек mode=settings. "
-                + "Выполняй только действия из разрешённого списка системной инструкции.";
+        if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
+            String overview = buildInventoryOverview(client);
+            waiting = false;
+            recordTurnAsync(request, overview);
+            VectorHud.setResponse(overview);
+            return;
+        }
+        boolean inventoryRelated = isInventoryRelatedRequest(request);
+        boolean settingsRelated = isSettingsRelatedRequest(request);
+        if (inventoryRelated && !VectorConfig.permissionInventory) {
+            VectorHud.setResponse("Доступ к инвентарю отключён в настройках VECTOR → Доступ."); waiting = false; return;
+        }
+        if (settingsRelated && !VectorConfig.permissionSettings) {
+            VectorHud.setResponse("Изменение настроек игры запрещено переключателем в VECTOR → Доступ."); waiting = false; return;
+        }
+        String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
+                + "\nЗАПРОС ИГРОКА: " + request;
+        if (inventoryRelated) {
+            context += "\n\n" + inventorySnapshot(client, request)
+                    + "\nДля перемещения внутри личного инвентаря используй move_stack с screen_slot из снимка. "
+                    + "Для быстрого переноса между личным инвентарём и уже открытым контейнером используй quick_move. "
+                    + "Чтобы взять найденный предмет в основную руку, используй swap_to_hand с slot, равным его player_slot. "
+                    + "Если предмет уже находится в хотбаре, можно использовать select_slot с его индексом 0..8. "
+                    + "Не отвечай инструкцией для игрока, если запрос можно выполнить разрешённым действием. "
+                    + "Если игрок говорит «любой», «в любой слот», «куда угодно», «на своё усмотрение» или «сам выбери», не спрашивай номер слота: выбери свободное подходящее место самостоятельно. Для move_stack можно опустить to_screen_slot, для open_bag — target_slot; исполнитель подберёт свободный слот. "
+                    + "Не выдумывай индексы слотов.";
+        }
+        if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
+        context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
+                + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
+        java.util.concurrent.atomic.AtomicReference<VoiceOutput.StreamingSession> speechSession =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean speechStarted = new java.util.concurrent.atomic.AtomicBoolean();
         AIService.ask(context,
+                partial -> {
+                    // With TTS enabled, the HUD is driven by actual audio playback progress.
+                    // Without TTS, keep the normal live text stream.
+                    if (!VectorConfig.ttsEnabled && partial != null && !partial.isBlank())
+                        MinecraftClient.getInstance().execute(() -> VectorHud.setStreamingResponse(partial));
+                },
+                partial -> {
+                    if (!VectorConfig.ttsEnabled || partial == null) return;
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session == null) {
+                        VoiceOutput.StreamingSession created = VoiceOutput.startStreaming();
+                        if (!speechSession.compareAndSet(null, created)) {
+                            created.cancel();
+                            session = speechSession.get();
+                        } else {
+                            session = created;
+                        }
+                    }
+                    if (!partial.isBlank()) {
+                        if (speechStarted.compareAndSet(false, true))
+                            MinecraftClient.getInstance().execute(VectorHud::markSpeechStarted);
+                        session.append(partial);
+                    }
+                },
                 answer -> MinecraftClient.getInstance().execute(() -> {
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session != null) session.finish();
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
+                    String savedReply = extractAssistantMessage(answer);
+                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -63,65 +123,138 @@ public final class GameAgent {
                     }
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
+                    VoiceOutput.StreamingSession session = speechSession.get();
+                    if (session != null) session.cancel();
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
                 }));
     }
 
-    private static String inventorySnapshot(MinecraftClient client) {
-        if (client.player == null) return "Состояние игрока недоступно.";
-        StringBuilder out = new StringBuilder();
+    private static void recordTurnAsync(String request, String reply) {
+        Thread worker = new Thread(() -> VectorMemoryStore.recordTurn(request, reply), "VECTOR-Memory-Write");
+        worker.setDaemon(true);
+        worker.start();
+    }
 
-        if (VectorConfig.inventoryAssistantEnabled) {
-            out.append("ИНВЕНТАРЬ И ВЛОЖЕННЫЕ ПРЕДМЕТЫ:\n");
-            for (int i = 0; i < client.player.getInventory().size(); i++) {
-                ItemStack stack = client.player.getInventory().getStack(i);
-                if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + i, true);
-            }
+    private static boolean isSimpleInventoryOverviewRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        if (!value.contains("инвентар")) return false;
+        String[] actionTerms = {"полож", "перелож", "перемест", "перенес", "достань", "вытащи",
+                "возьми", "убери", "сложи", "сортир", "экип", "надень", "выброс",
+                "в руку", "самый", "дорог", "гос", "цен", "свобод", "мест", "шалкер", "сумк", "сундук", "контейнер"};
+        for (String term : actionTerms) if (value.contains(term)) return false;
+        return value.contains("что") || value.contains("какие") || value.contains("покажи")
+                || value.contains("перечисли") || value.contains("сколько");
+    }
 
-            if (client.player.currentScreenHandler != client.player.playerScreenHandler) {
-                out.append("\nОТКРЫТЫЙ ЭКРАН КОНТЕЙНЕРА (игрок открыл его сам):\n");
-                int containerSlot = 0;
-                for (int screenIndex = 0; screenIndex < client.player.currentScreenHandler.slots.size(); screenIndex++) {
-                    Slot slot = client.player.currentScreenHandler.slots.get(screenIndex);
-                    ItemStack stack = slot.getStack();
-                    if (slot.inventory == client.player.getInventory()) {
-                        if (!stack.isEmpty()) appendStack(out, stack,
-                                "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, true);
-                        continue;
-                    }
-                    if (!stack.isEmpty()) appendStack(out, stack,
-                            "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, true);
-                    containerSlot++;
-                }
-                if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
+    /** Instant local answer for read-only inventory overview requests. */
+    private static String buildInventoryOverview(MinecraftClient client) {
+        if (client.player == null) return "Инвентарь сейчас недоступен.";
+        StringBuilder out = new StringBuilder("В инвентаре: ");
+        int stacks = 0;
+        int totalItems = 0;
+        int shown = 0;
+        int remaining = 0;
+        for (int i = 0; i < client.player.getInventory().size(); i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (stack.isEmpty()) continue;
+            stacks++;
+            totalItems += stack.getCount();
+            if (shown < 10) {
+                if (shown > 0) out.append(", ");
+                out.append(stack.getName().getString());
+                if (stack.getCount() > 1) out.append(" — ").append(stack.getCount());
+                shown++;
             } else {
-                out.append("\nКонтейнер не открыт. Я не открываю сундуки самостоятельно.\n");
+                remaining++;
             }
-            out.append("Выбранный слот хотбара: ").append(client.player.getInventory().selectedSlot).append('\n');
-        } else {
-            out.append("МОДУЛЬ ИНВЕНТАРЯ ВЫКЛЮЧЕН: содержимое инвентаря не передаётся модели.\n");
+        }
+        if (stacks == 0) return "Инвентарь пуст.";
+        if (remaining > 0) out.append(" и ещё ").append(remaining).append(" стеков");
+        out.append(". Всего ").append(totalItems).append(" предметов в ").append(stacks).append(" занятых слотах.");
+        return out.toString();
+    }
+
+    private static boolean isInventoryRelatedRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        String[] terms = {
+                "инвентар", "предмет", "вещ", "слот", "хотбар", "сундук", "контейнер",
+                "шалкер", "сумк", "полож", "перелож", "перемест", "перенес", "достань",
+                "вытащи", "возьми", "убери", "сложи", "сортир", "экип", "надень",
+                "выброс", "держи", "в руку", "в руке", "стак", "брон"
+        };
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static boolean mentionsExternalContainer(String value) {
+        String[] terms = {"сундук", "контейнер", "шалкер", "сумк", "мешок"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static boolean isContainerRelatedRequest(String value) {
+        String[] terms = {"сундук", "контейнер", "шалкер", "сумк", "перелож", "перемест",
+                "перенес", "полож", "достань", "вытащи", "возьми из", "забери из"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static boolean isSettingsRelatedRequest(String request) {
+        if (request == null) return false;
+        String value = request.toLowerCase(java.util.Locale.ROOT);
+        String[] terms = {"громк", "звук", "клавиш", "кнопк", "бинд", "назнач", "перспектив"};
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static String settingsSnapshot(MinecraftClient client) {
+        StringBuilder out = new StringBuilder("НАСТРОЙКИ ИГРЫ (можно менять только разрешённые параметры):\n");
+        out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
+        out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
+        out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
+        java.util.Set<String> allowedBindings = ALLOWED_GAME_BINDINGS;
+        for (KeyBinding binding : client.options.allKeys) if (allowedBindings.contains(binding.getTranslationKey())) out.append(binding.getTranslationKey()).append('=').append(binding.getBoundKeyLocalizedText().getString()).append('\n');
+        return out.toString();
+    }
+
+    private static String inventorySnapshot(MinecraftClient client, String request) {
+        if (client.player == null) return "Инвентарь недоступен.";
+        String value = request == null ? "" : request.toLowerCase(java.util.Locale.ROOT);
+        boolean inspectBags = value.contains("сумк") || value.contains("шалкер") || value.contains("мешок");
+        boolean mentionsContainer = mentionsExternalContainer(value);
+        boolean inspectContainer = isContainerRelatedRequest(value)
+                && (mentionsContainer || client.player.currentScreenHandler != client.player.playerScreenHandler);
+        StringBuilder out = new StringBuilder(inspectBags
+                ? "ИНВЕНТАРЬ И СОДЕРЖИМОЕ УКАЗАННЫХ СУМОК:\n"
+                : "ЛИЧНЫЙ ИНВЕНТАРЬ ИГРОКА:\n");
+        for (int i = 0; i < client.player.getInventory().size(); i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (stack.isEmpty()) continue;
+            int screenSlot = findPlayerScreenSlot(client, i);
+            appendStack(out, stack, "player_slot=" + i + "; screen_slot=" + screenSlot, inspectBags && isServerBag(stack));
         }
 
-        if (VectorConfig.gameSettingsAssistantEnabled) {
-            out.append("\nНАСТРОЙКИ ИГРЫ (можно менять только разрешённые параметры):\n");
-            out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
-            out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
-            out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
-            java.util.Set<String> allowedBindings = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat",
-                    "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen",
-                    "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2",
-                    "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6",
-                    "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
-            for (KeyBinding binding : client.options.allKeys) {
-                if (allowedBindings.contains(binding.getTranslationKey())) {
-                    out.append(binding.getTranslationKey()).append('=')
-                            .append(binding.getBoundKeyLocalizedText().getString()).append('\n');
+        if (inspectContainer && client.player.currentScreenHandler != client.player.playerScreenHandler) {
+            out.append("\nОТКРЫТЫЙ ЭКРАН КОНТЕЙНЕРА (только просмотр, игрок открыл его сам):\n");
+            int containerSlot = 0;
+            for (int screenIndex = 0; screenIndex < client.player.currentScreenHandler.slots.size(); screenIndex++) {
+                Slot slot = client.player.currentScreenHandler.slots.get(screenIndex);
+                ItemStack stack = slot.getStack();
+                if (slot.inventory == client.player.getInventory()) {
+                    if (!stack.isEmpty()) appendStack(out, stack, "player_slot=" + slot.getIndex() + "; screen_slot=" + screenIndex, inspectBags && isServerBag(stack));
+                    continue;
                 }
+                if (!stack.isEmpty()) appendStack(out, stack, "container_slot=" + containerSlot + "; screen_slot=" + screenIndex, inspectBags && isServerBag(stack));
+                containerSlot++;
             }
-        } else {
-            out.append("\nМОДУЛЬ НАСТРОЕК ВЫКЛЮЧЕН: параметры игры не передаются модели.\n");
+            if (containerSlot == 0) out.append("Внешние слоты контейнера не обнаружены.\n");
+        } else if (mentionsContainer) {
+            out.append("\nКонтейнер не открыт. Я не открываю сундуки самостоятельно.\n");
         }
+        out.append("Выбранный слот хотбара: ").append(client.player.getInventory().selectedSlot).append('\n');
         return out.toString();
     }
 
@@ -265,20 +398,6 @@ public final class GameAgent {
 
         String mode = root.has("mode") && root.get("mode").isJsonPrimitive()
                 ? root.get("mode").getAsString() : "chat";
-        boolean speakResponse = VectorConfig.ttsEnabled
-                && (!root.has("speak") || !root.get("speak").isJsonPrimitive() || root.get("speak").getAsBoolean());
-        boolean showResponseText = !root.has("show_text") || !root.get("show_text").isJsonPrimitive()
-                || root.get("show_text").getAsBoolean();
-        // Enforce explicit modality requests locally instead of relying only on model interpretation.
-        if (requestsVoiceOnly(currentUserRequest)) {
-            speakResponse = VectorConfig.ttsEnabled;
-            showResponseText = false;
-        } else if (requestsTextOnly(currentUserRequest)) {
-            speakResponse = false;
-            showResponseText = true;
-        }
-        lastSpeakResponse = speakResponse;
-        lastShowResponseText = showResponseText;
         String message = "";
         for (String field : new String[]{"message", "reply", "response", "text"}) {
             if (root.has(field) && root.get(field).isJsonPrimitive()) {
@@ -286,6 +405,8 @@ public final class GameAgent {
                 if (!message.isBlank()) break;
             }
         }
+        // The model may use the configured form of address naturally.
+        // Do not inject a title into every streamed/final response.
 
         if (message.length() > 600) {
             int cut = message.lastIndexOf(' ', 597);
@@ -296,24 +417,18 @@ public final class GameAgent {
         if ("chat".equalsIgnoreCase(mode)) {
             VectorHud.setResponse(message.isBlank() || isCompletionClaim(message)
                     ? "Нейросеть не сформировала содержательный ответ. Повтори запрос."
-                    : message, speakResponse, showResponseText);
+                    : message);
             return;
         }
 
         boolean settings = "settings".equalsIgnoreCase(mode);
         boolean inventory = "inventory".equalsIgnoreCase(mode);
-        if (inventory && !VectorConfig.inventoryAssistantEnabled) {
-            setAssistantResponse("Модуль инвентаря выключен. Включи его в разделе «Модули».");
-            return;
-        }
-        if (settings && !VectorConfig.gameSettingsAssistantEnabled) {
-            setAssistantResponse("Модуль настроек выключен. Включи его в разделе «Модули».");
-            return;
-        }
+        if (settings && !VectorConfig.permissionSettings) { VectorHud.setResponse("Доступ к настройкам игры отключён."); return; }
+        if (inventory && !VectorConfig.permissionInventory) { VectorHud.setResponse("Доступ к инвентарю отключён."); return; }
         if (!settings && !inventory) {
             VectorHud.setResponse(message.isBlank()
                     ? "Не удалось определить тип ответа. Попробуй сформулировать запрос иначе."
-                    : message, speakResponse, showResponseText);
+                    : message);
             return;
         }
 
@@ -321,9 +436,9 @@ public final class GameAgent {
                 ? root.getAsJsonArray("actions") : null;
         if (actions == null || actions.isEmpty() || actions.size() > 4) {
             if (!message.isBlank() && !isCompletionClaim(message)) {
-                VectorHud.setResponse(message, speakResponse, showResponseText);
+                VectorHud.setResponse(message);
             } else {
-                VectorHud.setResponse("Не выполнено: нейросеть не прислала корректную команду. Скажи запрос ещё раз.", speakResponse, showResponseText);
+                VectorHud.setResponse("Не выполнено: нейросеть не прислала корректную команду. Скажи запрос ещё раз.");
             }
             return;
         }
@@ -342,10 +457,12 @@ public final class GameAgent {
                 String type = action.get("action").getAsString();
                 int slot = action.has("slot") ? action.get("slot").getAsInt() : -1;
                 if ("drop_slot".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     int playerSlot = action.get("slot").getAsInt();
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     if (!dropPlayerSlot(client, playerSlot, wholeStack)) throw new IllegalArgumentException("Слот личного инвентаря должен быть в диапазоне 0..35 и содержать предмет.");
                 } else if ("drop_hand".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     if (!dropPlayerSlot(client, client.player.getInventory().selectedSlot, wholeStack)) throw new IllegalArgumentException("В активной руке нет предмета.");
                 } else if ("open_bag".equals(type)) {
@@ -378,17 +495,28 @@ public final class GameAgent {
                         throw new IllegalArgumentException("Слот пуст.");
                     click(client, screenSlot, 0, SlotActionType.QUICK_MOVE);
                 } else if ("move_stack".equals(type)) {
-                    requireOpenContainer(client);
                     int from = requireScreenSlot(client, action.get("from_screen_slot").getAsInt());
-                    int to = requireScreenSlot(client, action.get("to_screen_slot").getAsInt());
+                    Slot fromSlot = client.player.currentScreenHandler.slots.get(from);
+                    if (fromSlot.getStack().isEmpty()) throw new IllegalArgumentException("Исходный слот пуст.");
+                    int to = action.has("to_screen_slot") && action.get("to_screen_slot").isJsonPrimitive()
+                            ? action.get("to_screen_slot").getAsInt() : -1;
+                    if (to < 0) to = findAnyEmptyPlayerScreenSlot(client, fromSlot.getStack());
+                    if (to < 0) throw new IllegalArgumentException("Нет свободного подходящего слота в инвентаре.");
+                    to = requireScreenSlot(client, to);
                     if (from == to) throw new IllegalArgumentException("Исходный и целевой слоты совпадают.");
-                    if (client.player.currentScreenHandler.slots.get(from).getStack().isEmpty())
-                        throw new IllegalArgumentException("Исходный слот пуст.");
+                    Slot toSlot = client.player.currentScreenHandler.slots.get(to);
+                    if (client.player.currentScreenHandler == client.player.playerScreenHandler
+                            && (fromSlot.inventory != client.player.getInventory()
+                            || toSlot.inventory != client.player.getInventory())) {
+                        throw new IllegalArgumentException("В личном инвентаре можно перемещать только собственные предметы.");
+                    }
+                    if (fromSlot.getStack().isEmpty()) throw new IllegalArgumentException("Исходный слот пуст.");
                     click(client, from, 0, SlotActionType.PICKUP);
                     click(client, to, 0, SlotActionType.PICKUP);
                     if (!client.player.currentScreenHandler.getCursorStack().isEmpty())
                         click(client, from, 0, SlotActionType.PICKUP);
                 } else if ("drop_item".equals(type)) {
+                    if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     String requestedName = action.get("item_name").getAsString().trim();
                     if (requestedName.isEmpty()) throw new IllegalArgumentException("Не указано название предмета.");
                     String scope = action.has("scope") ? action.get("scope").getAsString() : "inventory";
@@ -402,44 +530,21 @@ public final class GameAgent {
                     throw new IllegalArgumentException("Неизвестное действие: " + type);
                 }
             }
-            VectorHud.setResponse(message.isBlank() ? "Выполнено." : message, speakResponse, showResponseText);
+            VectorHud.setResponse(message.isBlank() ? "Выполнено." : message);
         } catch (Exception actionError) {
             VectorHud.setResponse("Не выполнено: " + (actionError.getMessage() == null
-                    ? actionError.getClass().getSimpleName() : actionError.getMessage()),
-                    speakResponse, showResponseText);
+                    ? actionError.getClass().getSimpleName() : actionError.getMessage()));
         }
     }
 
-
-    private static boolean requestsVoiceOnly(String request) {
-        String value = normalizeModalityRequest(request);
-        return value.contains("только голос")
-                || value.contains("только голосом")
-                || value.contains("именно голосом")
-                || value.contains("голосом без текста")
-                || value.contains("без текста")
-                || value.contains("не показывай текст")
-                || value.contains("текст не выводи")
-                || value.contains("только озвуч")
-                || value.contains("без текстового сообщения");
-    }
-
-    private static boolean requestsTextOnly(String request) {
-        String value = normalizeModalityRequest(request);
-        return value.contains("только текст")
-                || value.contains("текстом без голоса")
-                || value.contains("без озвучки")
-                || value.contains("не озвучивай")
-                || value.contains("не говори голосом")
-                || value.contains("без голосового ответа");
-    }
-
-    private static String normalizeModalityRequest(String request) {
-        return request == null ? "" : request.toLowerCase(java.util.Locale.ROOT)
-                .replace('ё', 'е')
-                .replaceAll("[^а-яa-z0-9 ]", " ")
-                .replaceAll("\\s+", " ")
-                .trim();
+    private static String extractAssistantMessage(String answer) {
+        try {
+            JsonObject root = JsonParser.parseString(answer).getAsJsonObject();
+            if (root.has("message") && root.get("message").isJsonPrimitive()) {
+                return root.get("message").getAsString().trim();
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     private static boolean isCompletionClaim(String message) {
@@ -464,7 +569,7 @@ public final class GameAgent {
         if ("set_keybind".equals(type)) {
             String bindingId = action.get("binding").getAsString();
             String keyName = action.get("key").getAsString().trim().toLowerCase(java.util.Locale.ROOT);
-            java.util.Set<String> allowed = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
+            java.util.Set<String> allowed = ALLOWED_GAME_BINDINGS;
             if (!allowed.contains(bindingId)) throw new IllegalArgumentException("Эту клавишу VECTOR менять не может: " + bindingId);
             java.util.Set<String> namedKeys = java.util.Set.of("space", "tab", "escape", "enter", "backspace", "left_shift", "right_shift", "left_control", "right_control", "left_alt", "right_alt", "caps_lock", "grave", "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash");
             if (!keyName.matches("[a-z0-9]") && !keyName.matches("f([1-9]|1[0-2])") && !namedKeys.contains(keyName)) throw new IllegalArgumentException("Неизвестная клавиша: " + keyName);
@@ -489,6 +594,17 @@ public final class GameAgent {
         if (index < 0 || index >= client.player.currentScreenHandler.slots.size())
             throw new IllegalArgumentException("Индекс слота интерфейса вне диапазона.");
         return index;
+    }
+
+    // Automatic destination selection for user requests such as «любой слот».
+    private static int findAnyEmptyPlayerScreenSlot(MinecraftClient client, ItemStack stack) {
+        for (int i = 0; i < client.player.currentScreenHandler.slots.size(); i++) {
+            Slot candidate = client.player.currentScreenHandler.slots.get(i);
+            if (candidate.inventory != client.player.getInventory()) continue;
+            if (candidate.getStack().isEmpty() && candidate.canInsert(stack)
+                    && candidate.getMaxItemCount(stack) >= stack.getCount()) return i;
+        }
+        return -1;
     }
 
     private static void click(MinecraftClient client, int slot, int button, SlotActionType type) {
@@ -583,7 +699,7 @@ public final class GameAgent {
         if (inventorySlot != hotbar) click(client, sourceScreenSlot, hotbar, SlotActionType.SWAP);
         client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
         pendingBag = new PendingBagTransfer(itemName.trim(), targetSlot, toHand, inventorySlot, hotbar);
-        setAssistantResponse("Открываю сумку через правый клик...");
+        VectorHud.setResponse("Открываю сумку через правый клик...");
     }
 
     private static int findPlayerScreenSlot(MinecraftClient client, int inventorySlot) {
@@ -607,7 +723,7 @@ public final class GameAgent {
             if (++task.ticks > 40) {
                 restoreBagSlot(client, task);
                 pendingBag = null;
-                setAssistantResponse("Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
+                VectorHud.setResponse("Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
             }
             return;
         }
@@ -624,7 +740,7 @@ public final class GameAgent {
             restoreBagSlot(client, task);
             client.player.closeHandledScreen();
             pendingBag = null;
-            setAssistantResponse("Перенос из сумки завершён. Обработано слотов: " + moved + ".");
+            VectorHud.setResponse("Перенос из сумки завершён. Обработано слотов: " + moved + ".");
             return;
         }
         String wanted = normalizeItemName(task.itemName);
@@ -648,7 +764,7 @@ public final class GameAgent {
         if (sourceScreenSlot < 0) {
             restoreBagSlot(client, task);
             client.player.closeHandledScreen(); pendingBag = null;
-            setAssistantResponse("Предмет с таким точным именем не найден в открытой сумке.");
+            VectorHud.setResponse("Предмет с таким точным именем не найден в открытой сумке.");
             return;
         }
         if (task.toHand) {
@@ -660,7 +776,7 @@ public final class GameAgent {
                 if (spare < 0) {
                     restoreBagSlot(client, task);
                     client.player.closeHandledScreen(); pendingBag=null;
-                    setAssistantResponse("Нет свободного места, чтобы сохранить предмет из активной руки.");
+                    VectorHud.setResponse("Нет свободного места, чтобы сохранить предмет из активной руки.");
                     return;
                 }
             }
@@ -683,7 +799,7 @@ public final class GameAgent {
                     || !client.player.currentScreenHandler.slots.get(destinationScreen).getStack().isEmpty()) {
                 restoreBagSlot(client, task);
                 client.player.closeHandledScreen(); pendingBag=null;
-                setAssistantResponse("Нет свободного или доступного целевого слота в инвентаре.");
+                VectorHud.setResponse("Нет свободного или доступного целевого слота в инвентаре.");
                 return;
             }
             click(client, sourceScreenSlot, 0, SlotActionType.PICKUP);
@@ -692,7 +808,7 @@ public final class GameAgent {
         restoreBagSlot(client, task);
         client.player.closeHandledScreen();
         pendingBag = null;
-        setAssistantResponse("Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
+        VectorHud.setResponse("Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
     }
 
     public static void tick(MinecraftClient client) {

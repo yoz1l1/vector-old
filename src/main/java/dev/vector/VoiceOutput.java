@@ -1,5 +1,9 @@
 package dev.vector;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
@@ -42,11 +46,14 @@ public final class VoiceOutput {
     private static final AtomicLong GENERATION = new AtomicLong();
     private static final Object INSTALL_LOCK = new Object();
     private static final Object PLAYBACK_LOCK = new Object();
+    private static final Object PROCESS_LOCK = new Object();
     private static final java.util.concurrent.ConcurrentMap<String, Path> PREPARED_RUNTIME = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> VERIFIED_VOICES = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static volatile String lastError = "Piper будет установлен при первом запуске озвучки.";
     private static volatile SourceDataLine activeLine;
     private static volatile Process activeProcess;
+    private static volatile Thread activeStreamWorker;
+    private static volatile Thread activeSynthesisWorker;
     private static volatile boolean installing;
 
     private VoiceOutput() {}
@@ -109,6 +116,237 @@ public final class VoiceOutput {
         worker.start();
     }
 
+    /** A bounded sentence queue lets Piper synthesize while Qwen is still generating. */
+    public static StreamingSession startStreaming() {
+        stop();
+        long generation = GENERATION.incrementAndGet();
+        StreamingSession session = new StreamingSession(generation, selectedVoice(VectorConfig.ttsVoice));
+        session.start();
+        return session;
+    }
+
+    public static final class StreamingSession {
+        private static final String END = new String("VECTOR_STREAM_END");
+        private static final AudioChunk AUDIO_END = new AudioChunk(null, null, true);
+        private record AudioChunk(byte[] bytes, String phrase, boolean end) {}
+        private final long generation;
+        private final String voice;
+        private final java.util.concurrent.BlockingQueue<String> queue =
+                new java.util.concurrent.ArrayBlockingQueue<>(8);
+        private final java.util.concurrent.BlockingQueue<AudioChunk> audioQueue =
+                new java.util.concurrent.ArrayBlockingQueue<>(3);
+        private final StringBuilder pending = new StringBuilder();
+        private String previous = "";
+        private volatile boolean finished;
+        private volatile boolean synthesisFailed;
+        private volatile boolean playbackFinished;
+        private boolean firstPhraseQueued;
+
+        private StreamingSession(long generation, String voice) {
+            this.generation = generation;
+            this.voice = voice;
+        }
+
+        private void start() {
+            Thread synthesizer = new Thread(() -> {
+                try {
+                    ensureInstalled(voice);
+                    // Stage the executable and selected voice while Qwen is still
+                    // generating its first phrase, rather than delaying first playback.
+                    prepareAsciiRuntime(voice);
+                    while (generation == GENERATION.get()) {
+                        String phrase = queue.take();
+                        if (phrase == END) break;
+                        byte[] audio = synthesize(phrase, generation, voice);
+                        if (generation != GENERATION.get()) break;
+                        audioQueue.put(new AudioChunk(audio, phrase, false));
+                    }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception e) {
+                    synthesisFailed = true;
+                    if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
+                } finally {
+                    if (generation == GENERATION.get() && !playbackFinished) {
+                        try {
+                            while (generation == GENERATION.get() && !playbackFinished
+                                    && !audioQueue.offer(AUDIO_END, 150, TimeUnit.MILLISECONDS)) {
+                                // Stop waiting if playback has already failed and exited.
+                            }
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    if (activeSynthesisWorker == Thread.currentThread()) activeSynthesisWorker = null;
+                }
+            }, "VECTOR-Piper-Synth");
+            synthesizer.setDaemon(true);
+            activeSynthesisWorker = synthesizer;
+            synthesizer.start();
+
+            Thread playback = new Thread(() -> {
+                boolean completed = false;
+                try {
+                    StringBuilder spoken = new StringBuilder();
+                    while (generation == GENERATION.get()) {
+                        AudioChunk chunk = audioQueue.take();
+                        if (chunk.end()) {
+                            completed = true;
+                            break;
+                        }
+                        String prefix = spoken.toString();
+                        playAudio(chunk.bytes(), Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)),
+                                generation, chunk.phrase(),
+                                progress -> VectorHud.setStreamingResponse(prefix + progress));
+                        spoken.append(chunk.phrase()).append(" ");
+                    }
+                    if (generation == GENERATION.get()) {
+                        if (!synthesisFailed) {
+                            lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+                        } else {
+                            lastError = "Piper не смог синтезировать речь; показываю текстовый ответ.";
+                            String fallback;
+                            synchronized (StreamingSession.this) { fallback = previous; }
+                            net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+                                VectorHud.setStreamingResponse(fallback);
+                                VectorHud.markSpeechFinished();
+                            });
+                        }
+                        if (completed && !synthesisFailed) net.minecraft.client.MinecraftClient.getInstance()
+                                .execute(VectorHud::markSpeechFinished);
+                    }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception e) {
+                    if (generation == GENERATION.get()) {
+                        lastError = "Piper: " + safeMessage(e);
+                        String fallback;
+                        synchronized (StreamingSession.this) { fallback = previous; }
+                        net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+                            VectorHud.setStreamingResponse(fallback);
+                            VectorHud.markSpeechFinished();
+                        });
+                    }
+                } finally {
+                    playbackFinished = true;
+                    if (activeStreamWorker == Thread.currentThread()) activeStreamWorker = null;
+                }
+            }, "VECTOR-Piper-Playback");
+            playback.setDaemon(true);
+            activeStreamWorker = playback;
+            playback.start();
+        }
+
+        /** Accepts cumulative Qwen text, queues only newly completed phrases. */
+        public synchronized void append(String cumulativeText) {
+            if (finished || generation != GENERATION.get() || cumulativeText == null) return;
+            String value = cumulativeText;
+            if (value.startsWith(previous)) {
+                pending.append(value.substring(previous.length()));
+            } else if (previous.isEmpty()) {
+                pending.append(value);
+            } else {
+                // A model correction must not cause the already-spoken prefix to repeat.
+                int common = 0;
+                while (common < previous.length() && common < value.length()
+                        && previous.charAt(common) == value.charAt(common)) common++;
+                if (common < previous.length()) return;
+                pending.append(value.substring(common));
+            }
+            previous = value;
+            enqueueCompleted(false);
+        }
+
+        public void finish() {
+            Thread finisher = new Thread(() -> {
+                synchronized (this) {
+                    if (finished) return;
+                    finished = true;
+                    enqueueCompleted(true);
+                    put(END);
+                }
+            }, "VECTOR-Piper-Stream-Finish");
+            finisher.setDaemon(true);
+            finisher.start();
+        }
+
+        public synchronized void cancel() {
+            finished = true;
+            pending.setLength(0);
+            queue.clear();
+            queue.offer(END);
+            if (generation == GENERATION.get()) VoiceOutput.stop();
+        }
+
+        private void enqueueCompleted(boolean all) {
+            while (pending.length() > 0) {
+                int boundary = -1;
+                for (int i = 0; i < pending.length(); i++) {
+                    char ch = pending.charAt(i);
+                    // Prefer a natural pause. A comma is useful for speech only
+                    // after a complete opening clause, not after a few words.
+                    if (ch == ',' && i >= (firstPhraseQueued ? 54 : 30)) {
+                        boundary = i + 1;
+                        break;
+                    }
+                    if (ch == '.' || ch == '!' || ch == '?' || ch == '\n' || ch == ';' || ch == ':') {
+                        boundary = i + 1;
+                        break;
+                    }
+                }
+                // Avoid chopping the first sentence into an unnatural fragment.
+                // Start on a word boundary once a meaningful clause has arrived;
+                // subsequent chunks are larger to preserve conversational rhythm.
+                int targetLength = firstPhraseQueued ? 112 : 42;
+                int minimumLength = firstPhraseQueued ? 68 : 26;
+                if (boundary < 0 && pending.length() >= targetLength) {
+                    int space = pending.lastIndexOf(" ", targetLength);
+                    if (space >= minimumLength) boundary = space;
+                    else if (pending.length() >= targetLength + 24) {
+                        int nextSpace = pending.indexOf(" ", targetLength);
+                        boundary = nextSpace >= 0 ? nextSpace : targetLength;
+                    }
+                }
+                if (boundary < 0 && all) boundary = pending.length();
+                if (boundary < 0) return;
+                String phrase = pending.substring(0, boundary).trim();
+                if (!phrase.isBlank()) {
+                    // Never block the model's streaming callback on Piper. If synthesis
+                    // falls behind, retain the text here and drain it from the next delta
+                    // or from finish(), instead of applying TCP back-pressure to Qwen.
+                    if (all) {
+                        try {
+                            while (generation == GENERATION.get() && !synthesisFailed
+                                    && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
+                                // The synthesizer drains the bounded queue; stop if it has failed.
+                            }
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        if (generation != GENERATION.get() || synthesisFailed) return;
+                    } else if (!queue.offer(phrase)) {
+                        return;
+                    }
+                    firstPhraseQueued = true;
+                }
+                pending.delete(0, boundary);
+                while (pending.length() > 0 && Character.isWhitespace(pending.charAt(0))) pending.deleteCharAt(0);
+            }
+        }
+
+        private void put(String phrase) {
+            try {
+                while (generation == GENERATION.get() && !synthesisFailed
+                        && !queue.offer(phrase, 150, TimeUnit.MILLISECONDS)) {
+                    // Back-pressure is bounded to three phrases; Qwen can continue as soon as Piper catches up.
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     public static void speak(String text) { speak(text, null); }
 
     public static void speak(String text, Runnable onFinished) {
@@ -135,11 +373,15 @@ public final class VoiceOutput {
     private static void synthesizeAndPlay(String text, long generation, String voice, Runnable onFinished) {
         try {
             ensureInstalled(voice);
+            StringBuilder spoken = new StringBuilder();
             for (String part : splitText(text, 700)) {
                 if (generation != GENERATION.get()) return;
                 byte[] audio = synthesize(part, generation, voice);
                 if (generation != GENERATION.get()) return;
-                playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)), generation);
+                String prefix = spoken.toString();
+                playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)), generation,
+                        part, progress -> VectorHud.setStreamingResponse(prefix + progress));
+                spoken.append(part).append(" ");
             }
             if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
         } catch (Exception e) {
@@ -162,13 +404,9 @@ public final class VoiceOutput {
             Path selectedConfig = configPath(voice);
             boolean modelValid = Files.isRegularFile(selectedModel)
                     && (VERIFIED_VOICES.contains(voice) || modelHash(voice).equalsIgnoreCase(sha256(selectedModel)));
-            boolean configValid = Files.isRegularFile(selectedConfig);
-            if (configValid && DMITRI.equals(voice)) {
-                String configText = Files.readString(selectedConfig, StandardCharsets.UTF_8);
-                configValid = configText.contains("piper_version") && configText.contains("1.0.0")
-                        && !configText.contains("vowel_clusters");
-            }
-            if (Files.isRegularFile(exe) && modelValid && configValid) {
+            boolean configValid = isVoiceConfigUsable(selectedConfig, voice);
+            boolean executableValid = isUsableExecutable(exe);
+            if (executableValid && modelValid && configValid) {
                 VERIFIED_VOICES.add(voice);
                 return;
             }
@@ -180,13 +418,19 @@ public final class VoiceOutput {
             }
 
             Files.createDirectories(baseDir());
-            if (!Files.isRegularFile(exe)) {
+            if (!executableValid) {
                 lastError = "Загружаю движок Piper...";
                 Path archive = baseDir().resolve("piper-windows.zip.part");
-                download(PIPER_ARCHIVE, archive, 40L * 1024L * 1024L);
-                Path runtime = baseDir().resolve("runtime");
-                extractZip(archive, runtime);
-                Files.deleteIfExists(archive);
+                try {
+                    download(PIPER_ARCHIVE, archive, 40L * 1024L * 1024L);
+                    // The upstream GitHub release currently exposes no verified
+                    // asset digest in its release metadata. Do not compare against an
+                    // unverified hard-coded hash: that would reject the legitimate archive.
+                    // HTTPS protects transport; model files still have pinned SHA-256 checks.
+                    installRuntimeArchive(archive, baseDir().resolve("runtime"));
+                } finally {
+                    Files.deleteIfExists(archive);
+                }
                 exe = findExecutable();
                 if (!Files.isRegularFile(exe)) throw new IllegalStateException("В архиве Piper не найден piper.exe.");
             }
@@ -208,15 +452,60 @@ public final class VoiceOutput {
                 }
                 Files.move(temp, model, StandardCopyOption.REPLACE_EXISTING);
             }
-            if (!Files.isRegularFile(config) || (DMITRI.equals(voice) && !configCompatibleWithLegacyPiper(config))) {
+            if (!isVoiceConfigUsable(config, voice)) {
                 lastError = "Загружаю конфигурацию " + getVoiceLabel(voice) + "...";
                 Path temp = config.resolveSibling(configName + ".part");
                 download(voiceBase(voice) + configName, temp, 1024L * 1024L);
-                if (Files.size(temp) < 1000L) throw new IllegalStateException("Файл конфигурации голоса повреждён.");
+                if (Files.size(temp) < 1000L || !isValidVoiceConfig(temp)
+                        || (DMITRI.equals(voice) && !configCompatibleWithLegacyPiper(temp))) {
+                    Files.deleteIfExists(temp);
+                    throw new IllegalStateException("Файл конфигурации голоса повреждён или имеет неверный формат.");
+                }
                 Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
             }
             VERIFIED_VOICES.add(voice);
             lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
+        }
+    }
+
+    static boolean isUsableExecutable(Path executable) {
+        try {
+            return Files.isRegularFile(executable) && Files.size(executable) >= 100_000L;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static boolean isVoiceConfigUsable(Path config, String voice) {
+        if (!Files.isRegularFile(config) || !isValidVoiceConfig(config)) return false;
+        return !DMITRI.equals(selectedVoice(voice)) || configCompatibleWithLegacyPiper(config);
+    }
+
+    static boolean isValidVoiceConfig(Path config) {
+        try {
+            JsonElement parsed = JsonParser.parseString(Files.readString(config, StandardCharsets.UTF_8));
+            if (!parsed.isJsonObject()) return false;
+            JsonObject root = parsed.getAsJsonObject();
+            if (!root.has("audio") || !root.get("audio").isJsonObject()) return false;
+            JsonObject audio = root.getAsJsonObject("audio");
+            if (!audio.has("sample_rate") || !audio.get("sample_rate").isJsonPrimitive()
+                    || !audio.get("sample_rate").getAsJsonPrimitive().isNumber()
+                    || audio.get("sample_rate").getAsBigDecimal().intValueExact() <= 0) return false;
+            if (!root.has("phoneme_id_map") || !root.get("phoneme_id_map").isJsonObject()
+                    || root.getAsJsonObject("phoneme_id_map").size() == 0) return false;
+            for (var mapping : root.getAsJsonObject("phoneme_id_map").entrySet()) {
+                if (!mapping.getValue().isJsonArray() || mapping.getValue().getAsJsonArray().isEmpty()) return false;
+                for (JsonElement phonemeId : mapping.getValue().getAsJsonArray()) {
+                    if (!phonemeId.isJsonPrimitive() || !phonemeId.getAsJsonPrimitive().isNumber()) return false;
+                    phonemeId.getAsBigDecimal().intValueExact();
+                }
+            }
+            // Older pinned Piper voice configs legitimately omit phoneme_type;
+            // the populated phoneme_id_map is sufficient for those releases.
+            return !root.has("phoneme_type") || (root.get("phoneme_type").isJsonPrimitive()
+                    && root.get("phoneme_type").getAsJsonPrimitive().isString());
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
@@ -247,8 +536,12 @@ public final class VoiceOutput {
         connection.setConnectTimeout(20000);
         connection.setReadTimeout(120000);
         connection.setRequestProperty("User-Agent", "VECTOR-Minecraft-Mod/0.1");
+        boolean complete = false;
         try {
             int status = connection.getResponseCode();
+            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
+                throw new IllegalStateException("Загрузка компонентов Piper разрешена только по HTTPS.");
+            }
             if (status < 200 || status >= 300) throw new IllegalStateException("HTTP " + status + " при загрузке компонентов Piper.");
             long declared = connection.getContentLengthLong();
             if (declared > maxBytes) throw new IllegalStateException("Файл Piper превышает допустимый размер.");
@@ -262,26 +555,145 @@ public final class VoiceOutput {
                     if (total > maxBytes) throw new IllegalStateException("Загрузка Piper превысила допустимый размер.");
                     out.write(buffer, 0, count);
                 }
+                if (declared >= 0 && total != declared) {
+                    throw new IllegalStateException("Загрузка Piper оборвалась: размер файла не совпадает с HTTP-заголовком.");
+                }
                 if (total < 1000) throw new IllegalStateException("Сервер вернул неполный файл Piper.");
             }
+            complete = true;
         } finally {
             connection.disconnect();
+            if (!complete) {
+                try { Files.deleteIfExists(destination); }
+                catch (Exception cleanupFailure) {
+                    System.err.println("[VECTOR] Не удалось удалить неполную загрузку Piper "
+                            + destination + ": " + cleanupFailure.getMessage());
+                }
+            }
         }
     }
 
-    private static void extractZip(Path archive, Path destination) throws Exception {
+    private static void moveDirectory(Path source, Path target) throws Exception {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+            Files.move(source, target);
+        }
+    }
+
+    private static void deleteDirectory(Path directory) throws Exception {
+        if (!Files.exists(directory)) return;
+        try (var paths = Files.walk(directory)) {
+            for (Path pathToDelete : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(pathToDelete);
+            }
+        }
+    }
+
+    static void recoverRuntimeArchive(Path runtime) throws Exception {
+        Path backup = runtime.resolveSibling(runtime.getFileName() + ".previous");
+        boolean liveUsable = isUsableRuntimeDirectory(runtime);
+        boolean backupUsable = isUsableRuntimeDirectory(backup);
+        if (!liveUsable && backupUsable) {
+            if (Files.exists(runtime)) deleteDirectory(runtime);
+            moveDirectory(backup, runtime);
+        }
+        // Keep an unverified backup for inspection; never discard it merely
+        // because a directory with the live runtime name happens to exist.
+    }
+
+    private static boolean isUsableRuntimeDirectory(Path directory) {
+        if (!Files.isDirectory(directory)) return false;
+        try (var files = Files.walk(directory, 6)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(path -> "piper.exe".equalsIgnoreCase(path.getFileName().toString()))
+                    .anyMatch(VoiceOutput::isUsableExecutable);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static void installRuntimeArchive(Path archive, Path runtime) throws Exception {
+        Path staging = runtime.resolveSibling(runtime.getFileName() + ".staging");
+        Path backup = runtime.resolveSibling(runtime.getFileName() + ".previous");
+
+        recoverRuntimeArchive(runtime);
+        deleteDirectory(staging);
+
+        try {
+            extractZip(archive, staging);
+            Path stagedExecutable;
+            try (var files = Files.walk(staging, 6)) {
+                stagedExecutable = files.filter(Files::isRegularFile)
+                        .filter(p -> "piper.exe".equalsIgnoreCase(p.getFileName().toString()))
+                        .findFirst().orElseThrow(() ->
+                                new IllegalStateException("В архиве Piper не найден piper.exe."));
+            }
+            if (Files.size(stagedExecutable) < 100_000L) {
+                throw new IllegalStateException("Исполняемый файл Piper выглядит повреждённым.");
+            }
+
+            // Only a runtime with a usable executable is eligible for rollback.
+            // Keep the old copy until the replacement archive has been validated.
+            boolean backedUp = false;
+            if (isUsableRuntimeDirectory(runtime)) {
+                deleteDirectory(backup);
+                moveDirectory(runtime, backup);
+                backedUp = true;
+            } else {
+                deleteDirectory(runtime);
+                deleteDirectory(backup);
+            }
+            try {
+                moveDirectory(staging, runtime);
+            } catch (Exception activationFailure) {
+                if (backedUp && Files.exists(backup)) {
+                    try {
+                        if (Files.exists(runtime)) deleteDirectory(runtime);
+                        moveDirectory(backup, runtime);
+                    } catch (Exception restoreFailure) {
+                        activationFailure.addSuppressed(restoreFailure);
+                    }
+                }
+                throw activationFailure;
+            }
+
+            // Cleanup failure must not turn a successful activation into a reported
+            // installation failure. The backup can be removed on the next install.
+            try { deleteDirectory(backup); } catch (Exception ignored) {}
+        } catch (Exception installFailure) {
+            try { deleteDirectory(staging); }
+            catch (Exception cleanupFailure) { installFailure.addSuppressed(cleanupFailure); }
+            throw installFailure;
+        }
+    }
+
+    static void extractZip(Path archive, Path destination) throws Exception {
         Files.createDirectories(destination);
         Path root = destination.toAbsolutePath().normalize();
         try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive))) {
             ZipEntry entry;
+            int entryCount = 0;
+            long extractedBytes = 0L;
+            byte[] buffer = new byte[65536];
             while ((entry = zip.getNextEntry()) != null) {
+                if (++entryCount > 2048) throw new IllegalStateException("В архиве Piper слишком много файлов.");
                 Path target = root.resolve(entry.getName()).normalize();
                 if (!target.startsWith(root)) throw new IllegalStateException("Недопустимый путь в архиве Piper.");
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
                 } else {
                     Files.createDirectories(target.getParent());
-                    Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+                    try (var out = Files.newOutputStream(target)) {
+                        int count;
+                        while ((count = zip.read(buffer)) != -1) {
+                            if (count > 160L * 1024L * 1024L - extractedBytes) {
+                                throw new IllegalStateException("Распакованный архив Piper превышает допустимый размер.");
+                            }
+                            extractedBytes += count;
+                            out.write(buffer, 0, count);
+                        }
+                    }
                 }
                 zip.closeEntry();
             }
@@ -301,21 +713,18 @@ public final class VoiceOutput {
     /**
      * Piper's bundled native eSpeak build can fail when its executable or data
      * paths contain non-ASCII characters on Windows. Keep a reusable ASCII-only
-     * working copy of the runtime and voice files on the system drive.
+     * working copy of the runtime and voice files in a writable ASCII-only directory.
      */
     private static Path prepareAsciiRuntime(String voice) throws Exception {
         String selected = selectedVoice(voice);
         Path cached = PREPARED_RUNTIME.get(selected);
-        if (cached != null && Files.isRegularFile(cached)) return cached;
+        if (cached != null && isPreparedVoiceCurrent(cached, selected)) return cached;
         Path sourceExe = findExecutable();
         if (!Files.isRegularFile(sourceExe)) {
             throw new IllegalStateException("Не найден piper.exe. Переустанови компоненты Piper.");
         }
 
-        String systemDrive = System.getenv("SystemDrive");
-        if (systemDrive == null || systemDrive.isBlank()) systemDrive = "C:";
-        Path destination = Path.of(systemDrive + "\\vector-piper-runtime").normalize();
-        Files.createDirectories(destination);
+        Path destination = chooseAsciiRuntimeDirectory();
 
         Path sourceDirectory = sourceExe.getParent();
         try (var paths = Files.walk(sourceDirectory)) {
@@ -327,7 +736,8 @@ public final class VoiceOutput {
                 if (Files.isDirectory(source)) {
                     Files.createDirectories(target);
                 } else if (Files.isRegularFile(source)
-                        && (!Files.isRegularFile(target) || Files.size(source) != Files.size(target))) {
+                        && (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)
+                        || !sha256(source).equals(sha256(target)))) {
                     Files.createDirectories(target.getParent());
                     Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 }
@@ -347,13 +757,62 @@ public final class VoiceOutput {
         return executable;
     }
 
+    private static boolean isPreparedVoiceCurrent(Path executable, String voice) {
+        try {
+            if (!isUsableExecutable(executable)) return false;
+            Path cachedVoices = executable.getParent().resolve("voices");
+            Path cachedModel = cachedVoices.resolve(modelFile(voice));
+            Path cachedConfig = cachedVoices.resolve(configFile(voice));
+            return Files.isRegularFile(cachedModel) && Files.isRegularFile(cachedConfig)
+                    && Files.size(cachedModel) == Files.size(modelPath(voice))
+                    && Files.size(cachedConfig) == Files.size(configPath(voice))
+                    && sha256(cachedModel).equals(sha256(modelPath(voice)))
+                    && sha256(cachedConfig).equals(sha256(configPath(voice)));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static Path chooseAsciiRuntimeDirectory() throws Exception {
+        String systemDrive = System.getenv("SystemDrive");
+        if (systemDrive == null || systemDrive.isBlank()) systemDrive = "C:";
+        String publicDirectory = System.getenv("PUBLIC");
+        List<Path> candidates = new ArrayList<>();
+        if (publicDirectory != null && !publicDirectory.isBlank()) {
+            candidates.add(Path.of(publicDirectory, "vector-piper-runtime"));
+        }
+        candidates.add(Path.of(systemDrive + "\\vector-piper-runtime"));
+        String temp = System.getenv("TEMP");
+        if (temp != null && !temp.isBlank()) candidates.add(Path.of(temp, "vector-piper-runtime"));
+
+        Exception lastFailure = null;
+        for (Path candidate : candidates) {
+            Path normalized = candidate.toAbsolutePath().normalize();
+            if (!normalized.toString().chars().allMatch(ch -> ch < 128)) continue;
+            try {
+                Files.createDirectories(normalized);
+                if (Files.isDirectory(normalized) && Files.isWritable(normalized)) return normalized;
+            } catch (Exception exception) {
+                lastFailure = exception;
+            }
+        }
+        throw new IllegalStateException(
+                "Не удалось создать доступную папку Piper с ASCII-путём. Проверь права на C:\\Users\\Public или TEMP.",
+                lastFailure);
+    }
+
     private static void copyIfNeeded(Path source, Path target) throws Exception {
         if (!Files.isRegularFile(source)) {
             throw new IllegalStateException("Не найден файл голоса Piper: " + source.getFileName());
         }
-        if (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)) {
+        if (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)
+                || !sha256(source).equals(sha256(target))) {
             Files.createDirectories(target.getParent());
             Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            if (Files.size(source) != Files.size(target) || !sha256(source).equals(sha256(target))) {
+                Files.deleteIfExists(target);
+                throw new IllegalStateException("Не удалось проверить копию файла голоса Piper.");
+            }
         }
     }
 
@@ -367,16 +826,18 @@ public final class VoiceOutput {
             ProcessBuilder builder = new ProcessBuilder(
                     exe.toString(), "--model", voices.resolve(modelFile(voice)).toString(),
                     "--config", voices.resolve(configFile(voice)).toString(),
-                    "--length_scale", "0.90", "--sentence_silence", "0.18",
+                    "--length_scale", "0.82", "--sentence_silence", "0.10",
                     "--output_file", wav.toString());
             builder.directory(exe.getParent().toFile());
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.redirectError(log.toFile());
             process = builder.start();
-            activeProcess = process;
-            if (generation != GENERATION.get()) {
-                process.destroyForcibly();
-                throw new InterruptedException("Озвучка остановлена.");
+            synchronized (PROCESS_LOCK) {
+                if (generation != GENERATION.get()) {
+                    process.destroyForcibly();
+                    throw new InterruptedException("Озвучка остановлена.");
+                }
+                activeProcess = process;
             }
             try (OutputStreamWriter writer = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8)) {
                 writer.write(text);
@@ -395,20 +856,58 @@ public final class VoiceOutput {
             }
             return Files.readAllBytes(wav);
         } finally {
-            if (activeProcess == process) activeProcess = null;
-            if (process != null && process.isAlive()) process.destroyForcibly();
+            synchronized (PROCESS_LOCK) {
+                if (activeProcess == process) activeProcess = null;
+            }
+            terminateSynthesisProcess(process);
             Files.deleteIfExists(wav);
             Files.deleteIfExists(log);
         }
     }
 
-    private static List<String> splitText(String text, int maxChars) {
+
+    static void terminateSynthesisProcess(Process process) {
+        if (process == null || !process.isAlive()) return;
+        process.destroy();
+        if (!waitForProcessExit(process, 500, TimeUnit.MILLISECONDS)) {
+            process.destroyForcibly();
+            waitForProcessExit(process, 2, TimeUnit.SECONDS);
+        }
+    }
+
+    private static boolean waitForProcessExit(Process process, long timeout, TimeUnit unit) {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        boolean interrupted = false;
+        try {
+            while (process.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                try {
+                    if (process.waitFor(remaining, TimeUnit.NANOSECONDS)) break;
+                } catch (InterruptedException exception) {
+                    interrupted = true;
+                }
+            }
+            return !process.isAlive();
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+
+
+    static List<String> splitText(String text, int maxChars) {
+        if (maxChars < 1) throw new IllegalArgumentException("maxChars must be positive.");
         List<String> parts = new ArrayList<>();
         String remaining = text.trim();
         while (remaining.length() > maxChars) {
-            int split = Math.max(remaining.lastIndexOf(". ", maxChars),
-                    Math.max(remaining.lastIndexOf("! ", maxChars),
-                            Math.max(remaining.lastIndexOf("? ", maxChars), remaining.lastIndexOf(' ', maxChars))));
+            // Search only inside the allowed chunk; including a delimiter at
+            // index maxChars would otherwise produce a chunk of maxChars + 1.
+            int lastAllowedIndex = maxChars - 1;
+            int split = Math.max(remaining.lastIndexOf(". ", lastAllowedIndex),
+                    Math.max(remaining.lastIndexOf("! ", lastAllowedIndex),
+                            Math.max(remaining.lastIndexOf("? ", lastAllowedIndex),
+                                    remaining.lastIndexOf(' ', lastAllowedIndex))));
             if (split < maxChars / 2) split = maxChars;
             else split++;
             String part = remaining.substring(0, split).trim();
@@ -419,45 +918,79 @@ public final class VoiceOutput {
         return parts;
     }
 
-    private static void playAudio(byte[] bytes, float volume, long generation) throws Exception {
+    private static void playAudio(byte[] bytes, float volume, long generation, String spokenText,
+                                  java.util.function.Consumer<String> onProgress) throws Exception {
         try (AudioInputStream audio = AudioSystem.getAudioInputStream(new ByteArrayInputStream(bytes))) {
             javax.sound.sampled.AudioFormat format = audio.getFormat();
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
             SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
-            synchronized (PLAYBACK_LOCK) {
-                if (generation != GENERATION.get()) return;
-                stopLineLocked();
-                line.open(format);
-                applyVolume(line, volume);
-                activeLine = line;
-                line.start();
-            }
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = audio.read(buffer, 0, buffer.length)) != -1) {
+            try {
                 synchronized (PLAYBACK_LOCK) {
-                    if (generation != GENERATION.get() || activeLine != line || !line.isOpen()) break;
+                    if (generation != GENERATION.get()) return;
+                    stopLineLocked();
+                    try {
+                        line.open(format);
+                        applyVolume(line, volume);
+                        activeLine = line;
+                        line.start();
+                    } catch (Exception failure) {
+                        try { line.close(); } catch (Exception ignored) {}
+                        throw failure;
+                    }
                 }
-                line.write(buffer, 0, read);
-            }
-            boolean drain;
-            synchronized (PLAYBACK_LOCK) {
-                drain = generation == GENERATION.get() && activeLine == line;
-            }
-            if (drain) {
-                try { line.drain(); }
-                catch (IllegalStateException stoppedConcurrently) {
-                    if (generation == GENERATION.get()) throw stoppedConcurrently;
+                long totalFrames = audio.getFrameLength();
+                int lastShownChar = -1;
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = audio.read(buffer, 0, buffer.length)) != -1) {
+                    synchronized (PLAYBACK_LOCK) {
+                        if (generation != GENERATION.get() || activeLine != line || !line.isOpen()) break;
+                    }
+                    line.write(buffer, 0, read);
+                    lastShownChar = updateSpokenProgress(line, totalFrames, spokenText, lastShownChar, generation, onProgress);
                 }
-            }
-            synchronized (PLAYBACK_LOCK) {
-                if (activeLine == line) {
-                    line.stop();
-                    line.close();
-                    activeLine = null;
+                boolean drain;
+                synchronized (PLAYBACK_LOCK) {
+                    drain = generation == GENERATION.get() && activeLine == line;
+                }
+                if (drain) {
+                    if (totalFrames > 0 && onProgress != null) {
+                        while (generation == GENERATION.get() && line.isOpen()) {
+                            lastShownChar = updateSpokenProgress(line, totalFrames, spokenText,
+                                    lastShownChar, generation, onProgress);
+                            if (line.getLongFramePosition() >= totalFrames) break;
+                            Thread.sleep(15L);
+                        }
+                    }
+                    try { line.drain(); }
+                    catch (IllegalStateException stoppedConcurrently) {
+                        if (generation == GENERATION.get()) throw stoppedConcurrently;
+                    }
+                }
+                if (onProgress != null && generation == GENERATION.get()) onProgress.accept(spokenText);
+            } finally {
+                synchronized (PLAYBACK_LOCK) {
+                    if (activeLine == line) activeLine = null;
+                    try { line.stop(); } catch (Exception ignored) {}
+                    try { line.flush(); } catch (Exception ignored) {}
+                    try { line.close(); } catch (Exception ignored) {}
                 }
             }
         }
+    }
+
+    private static int updateSpokenProgress(SourceDataLine line, long totalFrames, String spokenText,
+                                             int lastShownChar, long generation,
+                                             java.util.function.Consumer<String> onProgress) {
+        if (totalFrames <= 0 || onProgress == null || generation != GENERATION.get()) return lastShownChar;
+        long playedFrames = Math.min(totalFrames, line.getLongFramePosition());
+        int targetChar = Math.min(spokenText.length(),
+                (int)(playedFrames / (double) totalFrames * spokenText.length()));
+        if (targetChar > lastShownChar) {
+            onProgress.accept(spokenText.substring(0, targetChar));
+            return targetChar;
+        }
+        return lastShownChar;
     }
 
     private static void applyVolume(SourceDataLine line, float volume) {
@@ -475,8 +1008,17 @@ public final class VoiceOutput {
 
     public static void stop() {
         GENERATION.incrementAndGet();
-        Process process = activeProcess;
-        activeProcess = null;
+        Thread streamWorker = activeStreamWorker;
+        Thread synthesisWorker = activeSynthesisWorker;
+        activeStreamWorker = null;
+        activeSynthesisWorker = null;
+        if (streamWorker != null) streamWorker.interrupt();
+        if (synthesisWorker != null) synthesisWorker.interrupt();
+        Process process;
+        synchronized (PROCESS_LOCK) {
+            process = activeProcess;
+            activeProcess = null;
+        }
         if (process != null) process.destroyForcibly();
         synchronized (PLAYBACK_LOCK) { stopLineLocked(); }
     }

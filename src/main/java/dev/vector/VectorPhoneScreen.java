@@ -1,148 +1,608 @@
 package dev.vector;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * Compact in-game VECTOR phone launcher. Each app opens its matching
- * functional section in the control panel.
- */
-public final class VectorPhoneScreen extends Screen {
-    private static final String[][] APPS = {
-            {"ОБЗОР", "Статус и управление", "OVERVIEW"},
-            {"ГОЛОС", "Микрофон и озвучка", "VOICE"},
-            {"ИИ", "Groq и Gemini", "AI"},
-            {"МОДУЛИ", "Встроенные и свои", "MODULES"},
-            {"ВИД", "Цвета и интерфейс", "SETTINGS"},
-            {"ПРОМПТ", "Правила помощника", "PROMPT"}
-    };
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
+/** Animated iPhone-inspired VECTOR chat panel that slides in from the right. */
+public final class VectorPhoneScreen extends Screen {
+    private static final int BASE_WIDTH = 360;
+    private static final int BASE_HEIGHT = 640;
+    private static final long OPEN_DURATION_MS = 760L;
+    private static final long CLOSE_DURATION_MS = 520L;
+    private static volatile boolean requestPending;
+
+    private final long openedAt = System.currentTimeMillis();
+    private long closingAt;
+    private boolean closing;
+    private String input = "";
+    private int cursorPosition;
+    private int selectionAnchor;
+    private boolean inputFocused = true;
+    private String status = "Локальная история чата";
+    private float scrollOffset;
+    private List<VectorPhoneChatStore.Message> chatMessages = List.of();
+    private List<Bubble> cachedBubbles = List.of();
+    private boolean bubbleLayoutDirty = true;
     private int phoneX;
     private int phoneY;
-    private int phoneWidth;
-    private int phoneHeight;
+    private float phoneScale;
+    private float openProgress;
+    private int cachedScrollMaximum;
+
+    private record Bubble(VectorPhoneChatStore.Message message, List<OrderedText> lines,
+                          int width, int height, int top) {}
+
+    static float fitScale(float requested, int screenWidth, int screenHeight) {
+        float widthLimit = Math.max(0.01f, (screenWidth - 16f) / BASE_WIDTH);
+        float heightLimit = Math.max(0.01f, (screenHeight - 16f) / BASE_HEIGHT);
+        return Math.max(0.01f, Math.min(MathHelper.clamp(requested, 0.65f, 1.15f),
+                Math.min(widthLimit, heightLimit)));
+    }
+
+    static float displayedScale(float configured, int screenWidth, int screenHeight) {
+        float preferred = MathHelper.clamp(configured, 0.65f, 1.15f) * 0.64f;
+        float widthLimit = Math.max(0.01f, (screenWidth - 16f) / BASE_WIDTH);
+        // Keep a visible margin above the screen bottom while still docking to it.
+        float heightLimit = Math.max(0.01f, (screenHeight - 16f) * 0.82f / BASE_HEIGHT);
+        return Math.max(0.01f, Math.min(preferred, Math.min(widthLimit, heightLimit)));
+    }
+
+    static int bottomDockY(int screenHeight, int phoneHeight) {
+        return screenHeight - phoneHeight;
+    }
+
+    static int rightDockX(int screenWidth, int phoneWidth) {
+        return screenWidth - phoneWidth - 12;
+    }
+
+    private int selectionStart() { return Math.min(cursorPosition, selectionAnchor); }
+    private int selectionEnd() { return Math.max(cursorPosition, selectionAnchor); }
+    private boolean hasSelection() { return cursorPosition != selectionAnchor; }
+
+    private void replaceSelection(String inserted) {
+        int start = selectionStart();
+        int end = selectionEnd();
+        String safe = inserted == null ? "" : inserted.replace("\r", "").replace("\n", " ");
+        StringBuilder filtered = new StringBuilder(safe.length());
+        for (int i = 0; i < safe.length(); i++) {
+            char ch = safe.charAt(i);
+            if (!Character.isISOControl(ch)) filtered.append(ch);
+        }
+        int remaining = 4000 - (input.length() - (end - start));
+        if (remaining < 0) remaining = 0;
+        if (filtered.length() > remaining) filtered.setLength(remaining);
+        input = input.substring(0, start) + filtered + input.substring(end);
+        cursorPosition = start + filtered.length();
+        selectionAnchor = cursorPosition;
+    }
+
+    private String visibleInput() {
+        if (input.isEmpty()) return "Написать VECTOR…";
+        int start = Math.max(0, cursorPosition - 22);
+        int end = Math.min(input.length(), cursorPosition + 22);
+        String visible;
+        do {
+            String prefix = (start > 0 ? "…" : "") + input.substring(start, cursorPosition);
+            String suffix = input.substring(cursorPosition, end) + (end < input.length() ? "…" : "");
+            visible = prefix + "│" + suffix;
+            if (textRenderer.getWidth(visible) <= 250 || (start == 0 && end == input.length())) break;
+            if (cursorPosition - start > end - cursorPosition && start < cursorPosition) start++;
+            else if (end > cursorPosition) end--;
+            else break;
+        } while (true);
+        return visible;
+    }
 
     public VectorPhoneScreen() {
-        super(Text.literal("VECTOR PHONE"));
+        super(Text.literal("VECTOR Phone"));
+        chatMessages = VectorPhoneChatStore.recentMessages(200);
     }
 
-    @Override
-    public boolean shouldPause() {
-        return false;
+    public static boolean isOpen() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client != null && client.currentScreen instanceof VectorPhoneScreen;
     }
 
+    public static boolean isRequestPending() { return requestPending; }
+
+    @Override public boolean shouldPause() { return false; }
+
     @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Keep the game world visible behind the phone.
+    public void tick() {
+        if (closing && System.currentTimeMillis() - closingAt >= CLOSE_DURATION_MS) {
+            if (client != null && client.currentScreen == this) client.setScreen(null);
+        }
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        phoneWidth = Math.min(360, width - 24);
-        phoneHeight = Math.min(438, height - 20);
-        phoneX = (width - phoneWidth) / 2;
-        phoneY = (height - phoneHeight) / 2;
-
-        drawRounded(context, phoneX - 3, phoneY - 3, phoneWidth + 6, phoneHeight + 6, 27, 0x66000000);
-        drawRounded(context, phoneX, phoneY, phoneWidth, phoneHeight, 25, 0xFF344754);
-        drawRounded(context, phoneX + 3, phoneY + 3, phoneWidth - 6, phoneHeight - 6, 22, 0xFF08131C);
-        drawRounded(context, phoneX + 8, phoneY + 8, phoneWidth - 16, phoneHeight - 16, 18, 0xFF101F2A);
-
-        drawRounded(context, phoneX + phoneWidth / 2 - 35, phoneY + 12, 70, 5, 3, 0xFF536B79);
-        context.drawText(textRenderer, Text.literal("VECTOR OS"), phoneX + 22, phoneY + 33, 0xFFF1FAFF, true);
-        String status = VectorConfig.aiEnabled ? "AI ONLINE" : "LOCAL MODE";
-        int statusWidth = textRenderer.getWidth(status);
-        context.drawText(textRenderer, Text.literal(status), phoneX + phoneWidth - statusWidth - 22,
-                phoneY + 34, VectorConfig.aiEnabled ? 0xFF84E7BD : 0xFF9AB2C2, false);
-
-        drawRounded(context, phoneX + 18, phoneY + 57, phoneWidth - 36, 1, 1, 0x775D899F);
-        context.drawText(textRenderer, Text.literal("ПРИЛОЖЕНИЯ"), phoneX + 22, phoneY + 72, 0xFF8FDFFF, false);
-        context.drawText(textRenderer, Text.literal("Выбери раздел VECTOR"), phoneX + 22, phoneY + 86, 0xFF9FB5C3, false);
-
-        int gap = 10;
-        int tileWidth = (phoneWidth - 54) / 2;
-        int tileHeight = Math.min(72, Math.max(58, (phoneHeight - 178) / 3));
-        int startX = phoneX + 18;
-        int startY = phoneY + 110;
-        for (int i = 0; i < APPS.length; i++) {
-            int col = i % 2;
-            int row = i / 2;
-            int x = startX + col * (tileWidth + gap);
-            int y = startY + row * (tileHeight + 10);
-            boolean hovered = mouseX >= x && mouseX <= x + tileWidth
-                    && mouseY >= y && mouseY <= y + tileHeight;
-            int border = hovered ? 0xFF69CDEB : 0xFF29485B;
-            drawRounded(context, x, y, tileWidth, tileHeight, 12, border);
-            drawRounded(context, x + 1, y + 1, tileWidth - 2, tileHeight - 2, 11,
-                    hovered ? 0xFF1B3A4B : 0xFF132B39);
-            drawRounded(context, x + 10, y + 11, 4, tileHeight - 22, 2,
-                    hovered ? 0xFF9AEAFF : 0xFF4E9AB8);
-            context.drawText(textRenderer, Text.literal(APPS[i][0]), x + 23, y + 16,
-                    hovered ? 0xFFFFFFFF : 0xFFE7F3F9, true);
-            int maxSubtitleWidth = tileWidth - 32;
-            String subtitle = fit(APPS[i][1], maxSubtitleWidth);
-            context.drawText(textRenderer, Text.literal(subtitle), x + 23, y + 34,
-                    0xFF9CB5C4, false);
-            context.drawText(textRenderer, Text.literal("ОТКРЫТЬ  ›"), x + 23, y + tileHeight - 17,
-                    hovered ? 0xFF9AEAFF : 0xFF6D96AA, false);
+        long now = System.currentTimeMillis();
+        if (closing) {
+            float t = MathHelper.clamp((now - closingAt) / (float) CLOSE_DURATION_MS, 0f, 1f);
+            openProgress = 1f - easeOutCubic(t);
+        } else {
+            float t = MathHelper.clamp((now - openedAt) / (float) OPEN_DURATION_MS, 0f, 1f);
+            openProgress = easeOutCubic(t);
         }
 
-        int footerY = phoneY + phoneHeight - 39;
-        drawRounded(context, phoneX + 20, footerY - 7, phoneWidth - 40, 1, 1, 0x664A6E82);
-        String menuKeyName = GLFW.glfwGetKeyName(VectorConfig.menuKey, 0);
-        if (menuKeyName == null || menuKeyName.isBlank()) menuKeyName = "KEY " + VectorConfig.menuKey;
-        context.drawText(textRenderer, Text.literal(menuKeyName.toUpperCase(java.util.Locale.ROOT) + "  ·  ЗАКРЫТЬ"),
-                phoneX + 22, footerY + 3, 0xFF8CA8B8, false);
-        context.drawText(textRenderer, Text.literal("ESC"), phoneX + phoneWidth - 48, footerY + 3, 0xFF8CA8B8, false);
+        int sw = context.getScaledWindowWidth();
+        int sh = context.getScaledWindowHeight();
+        // Keep the handset compact while retaining the user's size slider.
+        phoneScale = displayedScale(VectorConfig.phoneScale, sw, sh);
+        int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
+        int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
+        phoneX = rightDockX(sw, physicalWidth);
+        int targetY = bottomDockY(sh, physicalHeight);
+        // The resting position is always bottom-right docked; the opening motion rises into it.
+        phoneY = Math.round(targetY + (physicalHeight + 20) * (1f - openProgress));
 
+        int dimAlpha = Math.round(112f * openProgress);
+        if (dimAlpha > 0) context.fill(0, 0, sw, sh, (dimAlpha << 24) | 0x00040A10);
+
+        context.getMatrices().push();
+        context.getMatrices().translate(phoneX, phoneY, 0);
+        context.getMatrices().scale(phoneScale, phoneScale, 1f);
+        renderPhone(context, now, mouseX, mouseY);
+        context.getMatrices().pop();
         super.render(context, mouseX, mouseY, delta);
+    }
+
+    private void renderPhone(DrawContext c, long now, int mouseX, int mouseY) {
+        // Titanium frame, inset glass and restrained cyan edge lighting.
+        rounded(c, -9, 6, BASE_WIDTH + 18, BASE_HEIGHT - 2, 54, 0x66000000);
+        rounded(c, -5, -3, BASE_WIDTH + 10, BASE_HEIGHT + 6, 51, 0xFF9BAAB5);
+        rounded(c, -3, -1, BASE_WIDTH + 6, BASE_HEIGHT + 3, 48, 0xFF263746);
+        rounded(c, 0, 0, BASE_WIDTH, BASE_HEIGHT, 45, 0xFF050A12);
+        rounded(c, 4, 4, BASE_WIDTH - 8, BASE_HEIGHT - 8, 41, 0xFF0B1520);
+        rounded(c, 7, 7, BASE_WIDTH - 14, BASE_HEIGHT - 14, 38, 0xFF0B1722);
+        c.fill(24, 8, BASE_WIDTH - 24, 9, 0x4478E7FF);
+        c.fill(8, 48, 9, 560, 0x3351D4F1);
+        c.fill(BASE_WIDTH - 9, 48, BASE_WIDTH - 8, 560, 0x3351D4F1);
+
+        // Soft screen tint. Sparse horizontal bands avoid per-frame gradient overdraw.
+        for (int i = 0; i < 10; i++) {
+            int alpha = 9 - i / 2;
+            c.fill(12, 104 + i * 36, BASE_WIDTH - 12, 105 + i * 36,
+                    (alpha << 24) | 0x000E7894);
+        }
+
+        // Status bar and Dynamic Island.
+        c.drawText(textRenderer, Text.literal(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))),
+                25, 17, 0xFFF2F7FC, true);
+        drawSignal(c, 278, 16);
+        drawBattery(c, 312, 15);
+        rounded(c, 124, 9, 112, 29, 15, 0xFF020407);
+        rounded(c, 132, 13, 66, 20, 10, 0xFF080D14);
+        c.fill(140, 14, 190, 15, 0x223D5365);
+        rounded(c, 205, 17, 10, 10, 5, 0xFF101A24);
+        c.fill(208, 20, 212, 24, 0xFF2C5067);
+        c.fill(209, 21, 211, 23, 0xFF85E9FF);
+
+        // Header: brand, chat identity and compact controls.
+        rounded(c, 14, 50, 332, 52, 18, 0xDD172838);
+        rounded(c, 24, 60, 32, 32, 11, 0xFF17445A);
+        drawVectorGlyph(c, 40, 76);
+        c.drawText(textRenderer, Text.literal("VECTOR"), 66, 59, 0xFFF4FAFE, true);
+        c.drawText(textRenderer, Text.literal("PERSONAL AI  ·  CHAT"), 66, 74, 0xFF8DAFC0, false);
+        drawSmallButton(c, 282, 61, 27, 29, "↻", mouseX, mouseY);
+        drawSmallButton(c, 314, 61, 27, 29, "×", mouseX, mouseY);
+
+        // Conversation surface and provider / privacy state.
+        rounded(c, 12, 112, 336, 424, 24, 0xFF111E2A);
+        rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
+        c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 127, 0xFFDCEAF2, true);
+        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 143, 0xFF7395A8, false);
+        String contextStatus = requestPending ? "VECTOR ДУМАЕТ…"
+                : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "QWEN · ЛОКАЛЬНО"
+                : VectorConfig.shareConversationContext ? "КОНТЕКСТ: ВКЛЮЧЁН"
+                : "КОНТЕКСТ: ВЫКЛЮЧЕН";
+        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(contextStatus, 164)), 177, 143,
+                requestPending ? 0xFF79DDF5 : 0xFF8DAFC0, false);
+        String visibleStatus = status == null || status.isBlank() ? "" : textRenderer.trimToWidth(status, 304);
+        if (!visibleStatus.isBlank()) {
+            int statusColor = status.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
+                    || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
+                    ? 0xFFFFB8B8 : 0xFF85AFC2;
+            c.drawText(textRenderer, Text.literal(visibleStatus), 27, 157, statusColor, false);
+        }
+
+        int viewportTop = 169;
+        int viewportBottom = 521;
+        List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
+        int contentHeight = bubbles.isEmpty() ? 0
+                : bubbles.get(bubbles.size() - 1).top() + bubbles.get(bubbles.size() - 1).height() - viewportTop;
+        cachedScrollMaximum = Math.max(0, contentHeight - (viewportBottom - viewportTop));
+        scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
+
+        c.enableScissor(17, viewportTop, BASE_WIDTH - 17, viewportBottom);
+        c.getMatrices().push();
+        float scrollY = cachedScrollMaximum - scrollOffset;
+        c.getMatrices().translate(0, -scrollY, 0);
+        if (bubbles.isEmpty()) renderWelcome(c, viewportTop, now);
+        else for (Bubble bubble : bubbles) renderBubble(c, bubble);
+        c.getMatrices().pop();
+        c.disableScissor();
+
+        if (requestPending) {
+            int pulse = 110 + (int)(75 * (0.5 + 0.5 * Math.sin(now / 170.0)));
+            rounded(c, 27, viewportBottom - 22, 126, 17, 8, (pulse << 24) | 0x001E5268);
+            c.drawText(textRenderer, Text.literal("VECTOR думает…"), 36, viewportBottom - 18,
+                    0xFFE0F4FA, false);
+        }
+
+        // Input dock: a quiet inset field with a distinct send action.
+        rounded(c, 13, 541, 334, 76, 22, 0xFF172735);
+        rounded(c, 19, 547, 322, 51, 17, inputFocused ? 0xFF315D70 : 0xFF263D4D);
+        rounded(c, 21, 549, 318, 47, 15, 0xFF0B1722);
+        String displayed = visibleInput();
+        c.drawText(textRenderer, Text.literal(displayed), 32, 566,
+                input.isEmpty() ? 0xFF718B9B : 0xFFEAF4F8, false);
+        boolean sendEnabled = !input.isBlank() && !requestPending;
+        rounded(c, 296, 554, 37, 37, 13, sendEnabled ? 0xFF1689AC : 0xFF263E4B);
+        drawSendGlyph(c, 314, 572, sendEnabled ? 0xFFFFFFFF : 0xFF78909C);
+        c.drawText(textRenderer, Text.literal("ENTER  ·  ОТПРАВИТЬ"), 28, 605, 0xFF698596, false);
+        rounded(c, 151, 627, 58, 4, 2, 0xFFB7C7D1);
+        drawCloseAffordance(c);
+    }
+
+    private List<Bubble> buildBubbles(int viewportTop, int viewportBottom) {
+        if (!bubbleLayoutDirty) return cachedBubbles;
+        List<Bubble> bubbles = new ArrayList<>();
+        int cursor = viewportTop + 9;
+        int maxTextWidth = 282;
+        for (VectorPhoneChatStore.Message message : chatMessages) {
+            List<OrderedText> lines = textRenderer.wrapLines(Text.literal(message.text()), maxTextWidth);
+            int measured = 0;
+            for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
+            int bubbleWidth = Math.min(316, Math.max(104, measured + 28));
+            int bubbleHeight = Math.max(39, lines.size() * 11 + 22);
+            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, cursor));
+            cursor += bubbleHeight + 10;
+        }
+        cachedBubbles = List.copyOf(bubbles);
+        bubbleLayoutDirty = false;
+        return cachedBubbles;
+    }
+
+    private void refreshMessages() {
+        chatMessages = VectorPhoneChatStore.recentMessages(200);
+        bubbleLayoutDirty = true;
+    }
+
+    private void renderBubble(DrawContext c, Bubble bubble) {
+        boolean user = "user".equals(bubble.message().role());
+        boolean error = "error".equals(bubble.message().role());
+        int x = user ? BASE_WIDTH - 18 - bubble.width() : 18;
+        int fill = user ? 0xFF15516D : error ? 0xFF49313B : 0xFF1B2C3A;
+        rounded(c, x, bubble.top(), bubble.width(), bubble.height(), 17, fill);
+        rounded(c, x + 7, bubble.top() + 5, bubble.width() - 14, 1, 1,
+                user ? 0x557CE5FF : 0x334F819A);
+        int color = error ? 0xFFFFD1D4 : 0xFFE9F2F7;
+        int lineY = bubble.top() + 10;
+        for (OrderedText line : bubble.lines()) {
+            c.drawText(textRenderer, line, x + 14, lineY, color, false);
+            lineY += 11;
+        }
+        String label = user ? "ТЫ" : error ? "СИСТЕМА" : "VECTOR";
+        c.drawText(textRenderer, Text.literal(label), x + 14, bubble.top() + bubble.height() - 10,
+                user ? 0xFFA5DFF3 : 0xFF86B5C9, false);
+    }
+
+    private void renderWelcome(DrawContext c, int viewportTop, long now) {
+        int top = viewportTop + 65;
+        rounded(c, 35, top, 290, 184, 24, 0xFF172B39);
+        rounded(c, 139, top + 18, 82, 82, 27, 0xFF1D4D64);
+        rounded(c, 145, top + 24, 70, 70, 23, 0xFF153A50);
+        drawVectorGlyph(c, 180, top + 59);
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal("VECTOR НА СВЯЗИ"), 180, top + 111,
+                0xFFF2F8FC);
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal("Это отдельный чат, не игровой чат."), 180,
+                top + 131, 0xFFA3BAC8);
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal("Напиши сообщение ниже."), 180,
+                top + 148, 0xFF7F9EAF);
+        float pulse = 0.5f + 0.5f * (float)Math.sin(now / 500.0);
+        int alpha = 90 + Math.round(pulse * 90);
+        rounded(c, 153, top + 169, 54, 3, 2, (alpha << 24) | 0x0075DFFF);
+    }
+
+    private void drawVectorGlyph(DrawContext c, int centerX, int centerY) {
+        rounded(c, centerX - 8, centerY - 8, 16, 16, 6, 0xFF0E1D2A);
+        c.fill(centerX - 1, centerY - 6, centerX + 2, centerY + 6, 0xFF8CEBFF);
+        c.fill(centerX - 6, centerY - 1, centerX + 6, centerY + 2, 0xFF8CEBFF);
+        c.fill(centerX - 5, centerY - 5, centerX - 2, centerY - 2, 0xFFEAFBFF);
+        c.fill(centerX + 3, centerY + 3, centerX + 6, centerY + 6, 0xFF3B9DBE);
+    }
+
+    private void drawSignal(DrawContext c, int x, int y) {
+        for (int i = 0; i < 4; i++) {
+            int h = 3 + i * 2;
+            c.fill(x + i * 4, y + 10 - h, x + i * 4 + 2, y + 10, 0xFFEAF4F8);
+        }
+    }
+
+    private void drawBattery(DrawContext c, int x, int y) {
+        rounded(c, x, y, 22, 11, 3, 0xFFEAF4F8);
+        rounded(c, x + 2, y + 2, 16, 7, 2, 0xFF5FD5A4);
+        c.fill(x + 22, y + 3, x + 24, y + 8, 0xFFEAF4F8);
+    }
+
+    private void drawSmallButton(DrawContext c, int x, int y, int w, int h, String label,
+                                 double mouseX, double mouseY) {
+        double localMouseX = (mouseX - phoneX) / phoneScale;
+        double localMouseY = (mouseY - phoneY) / phoneScale;
+        boolean hover = inside(localMouseX, localMouseY, x, y, x + w, y + h);
+        rounded(c, x, y, w, h, 9, hover ? 0xFF33576A : 0xFF1A2B38);
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal(label), x + w / 2, y + 8,
+                hover ? 0xFFFFFFFF : 0xFFB4C8D4);
+    }
+
+    private void drawSendGlyph(DrawContext c, int x, int y, int color) {
+        // Small paper-plane mark: pointed nose, swept wings and a clean inner cut.
+        c.fill(x - 8, y - 2, x + 8, y + 2, color);
+        c.fill(x + 3, y - 5, x + 8, y - 2, color);
+        c.fill(x + 3, y + 2, x + 8, y + 5, color);
+        c.fill(x - 1, y + 2, x + 2, y + 7, color);
+        c.fill(x - 3, y + 4, x, y + 8, color);
+        c.fill(x - 5, y - 1, x + 3, y + 1, 0xFF17384A);
+        c.fill(x - 3, y + 1, x - 1, y + 4, 0xFF17384A);
+    }
+
+    private void drawCloseAffordance(DrawContext c) {
+        // A subtle side highlight makes the slide-out edge easy to grab visually.
+        c.fill(BASE_WIDTH - 3, 225, BASE_WIDTH - 1, 365, 0x5577CFEA);
+    }
+
+    private void rounded(DrawContext c, int x, int y, int w, int h, int radius, int color) {
+        if (w <= 0 || h <= 0) return;
+        int r = Math.min(radius, Math.min(w, h) / 2);
+        for (int row = 0; row < r; row++) {
+            int topInset = r - 1 - (int)Math.floor(Math.sqrt(
+                    Math.max(0.0, r * r - (r - row - 0.5) * (r - row - 0.5))));
+            int bottomInset = r - 1 - (int)Math.floor(Math.sqrt(
+                    Math.max(0.0, r * r - (row + 0.5) * (row + 0.5))));
+            c.fill(x + topInset, y + row, x + w - topInset, y + row + 1, color);
+            int bottomY = y + h - r + row;
+            c.fill(x + bottomInset, bottomY, x + w - bottomInset, bottomY + 1, color);
+        }
+        if (h > r * 2) c.fill(x, y + r, x + w, y + h - r, color);
+    }
+
+    private boolean inside(double x, double y, double left, double top, double right, double bottom) {
+        return x >= left && x <= right && y >= top && y <= bottom;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
-
-        int gap = 10;
-        int tileWidth = (phoneWidth - 54) / 2;
-        int tileHeight = Math.min(72, Math.max(58, (phoneHeight - 178) / 3));
-        int startX = phoneX + 18;
-        int startY = phoneY + 110;
-        for (int i = 0; i < APPS.length; i++) {
-            int col = i % 2;
-            int row = i / 2;
-            int x = startX + col * (tileWidth + gap);
-            int y = startY + row * (tileHeight + 10);
-            if (mouseX >= x && mouseX <= x + tileWidth && mouseY >= y && mouseY <= y + tileHeight) {
-                if (client != null) client.setScreen(new VectorScreen(APPS[i][2]));
-                return true;
-            }
+        if (button != 0 || closing) return true;
+        double localX = (mouseX - phoneX) / phoneScale;
+        double localY = (mouseY - phoneY) / phoneScale;
+        if (!inside(mouseX, mouseY, phoneX, phoneY,
+                phoneX + BASE_WIDTH * phoneScale, phoneY + BASE_HEIGHT * phoneScale)) {
+            beginClose();
+            return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        if (inside(localX, localY, 314, 61, 341, 90)) {
+            beginClose();
+            return true;
+        }
+        if (inside(localX, localY, 282, 61, 309, 90)) {
+            if (requestPending) return true;
+            if (VectorPhoneChatStore.clear()) {
+                refreshMessages();
+                scrollOffset = 0;
+                status = "Новый диалог";
+                VectorToastHud.show("VECTOR", "История телефонного чата очищена.");
+            } else {
+                status = "Не удалось очистить историю.";
+            }
+            return true;
+        }
+        if (inside(localX, localY, 19, 547, 291, 598)) {
+            inputFocused = true;
+            return true;
+        }
+        if (inside(localX, localY, 296, 554, 333, 591)) {
+            inputFocused = true;
+            sendMessage();
+            return true;
+        }
+        if (inside(localX, localY, 151, 627, 209, 631)) {
+            beginClose();
+            return true;
+        }
+        inputFocused = false;
+        return true;
     }
 
-    private String fit(String value, int maxWidth) {
-        if (textRenderer.getWidth(value) <= maxWidth) return value;
-        String result = value;
-        while (!result.isEmpty() && textRenderer.getWidth(result + "…") > maxWidth) {
-            result = result.substring(0, result.length() - 1);
+    private void appendVisibleMessage(String role, String message) {
+        String safe = message == null ? "" : message.substring(0, Math.min(6000, message.length()));
+        // Update the visible transcript first; disk errors must never hide an AI reply.
+        List<VectorPhoneChatStore.Message> updated = new ArrayList<>(chatMessages);
+        updated.add(new VectorPhoneChatStore.Message(System.currentTimeMillis(), role, safe));
+        if (updated.size() > 200) updated = new ArrayList<>(updated.subList(updated.size() - 200, updated.size()));
+        chatMessages = List.copyOf(updated);
+        bubbleLayoutDirty = true;
+        if (!VectorPhoneChatStore.append(role, safe)) {
+            VectorToastHud.show("VECTOR", "История не записалась на диск. Сообщение осталось в открытом диалоге.");
         }
-        return result + "…";
     }
 
-    private static void drawRounded(DrawContext context, int x, int y, int width, int height,
-                                    int radius, int color) {
-        int r = Math.min(radius, Math.min(width, height) / 2);
-        for (int row = 0; row < height; row++) {
-            int inset = 0;
-            if (row < r) {
-                inset = r - 1 - (int) Math.floor(Math.sqrt(r * r - (r - row - 0.5) * (r - row - 0.5)));
-            } else if (row >= height - r) {
-                int d = row - (height - r);
-                inset = r - 1 - (int) Math.floor(Math.sqrt(r * r - (d + 0.5) * (d + 0.5)));
+    private void sendMessage() {
+        if (requestPending || input.isBlank()) return;
+        String outgoing = input.trim();
+        String context = VectorPhoneChatStore.buildRecentContext(16, 8000);
+        input = "";
+        cursorPosition = 0;
+        selectionAnchor = 0;
+        inputFocused = true;
+        appendVisibleMessage("user", outgoing);
+        requestPending = true;
+        status = "VECTOR формирует ответ";
+        scrollOffset = 0;
+
+        AIService.askPhoneChat(outgoing, context, answer -> {
+            MinecraftClient current = MinecraftClient.getInstance();
+            if (current != null) {
+                current.execute(() -> {
+                    try {
+                        if (answer == null || answer.isBlank()) {
+                            appendVisibleMessage("error", "VECTOR вернул пустой ответ. Проверь выбранную модель и её журнал.");
+                            VectorToastHud.show("VECTOR · ОШИБКА", "Модель вернула пустой ответ.");
+                            status = "Пустой ответ модели";
+                        } else {
+                            appendVisibleMessage("assistant", answer);
+                            status = "Ответ получен";
+                        }
+                        scrollOffset = 0;
+                    } finally {
+                        requestPending = false;
+                    }
+                });
+            } else {
+                requestPending = false;
             }
-            context.fill(x + inset, y + row, x + width - inset, y + row + 1, color);
+        }, error -> {
+            MinecraftClient current = MinecraftClient.getInstance();
+            if (current != null) {
+                current.execute(() -> {
+                    try {
+                        String detail = error == null || error.isBlank()
+                                ? "Неизвестная ошибка AI-провайдера." : error;
+                        appendVisibleMessage("error", "Не удалось получить ответ: " + detail);
+                        VectorToastHud.show("VECTOR · ОШИБКА", detail);
+                        status = "Ошибка соединения";
+                        scrollOffset = 0;
+                    } finally {
+                        requestPending = false;
+                    }
+                });
+            } else {
+                requestPending = false;
+            }
+        });
+    }
+
+    private void beginClose() {
+        if (closing) return;
+        closing = true;
+        closingAt = System.currentTimeMillis();
+        inputFocused = false;
+    }
+
+    @Override
+    public boolean charTyped(char chr, int modifiers) {
+        if (!inputFocused || Character.isISOControl(chr)) return true;
+        replaceSelection(String.valueOf(chr));
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            beginClose();
+            return true;
         }
+        if (!inputFocused) return true;
+
+        boolean shift = Screen.hasShiftDown();
+        boolean control = Screen.hasControlDown();
+
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            sendMessage();
+            return true;
+        }
+        if (control && keyCode == GLFW.GLFW_KEY_A) {
+            selectionAnchor = 0;
+            cursorPosition = input.length();
+            return true;
+        }
+        if (control && keyCode == GLFW.GLFW_KEY_C && hasSelection() && client != null) {
+            client.keyboard.setClipboard(input.substring(selectionStart(), selectionEnd()));
+            return true;
+        }
+        if (control && keyCode == GLFW.GLFW_KEY_X && hasSelection() && client != null) {
+            client.keyboard.setClipboard(input.substring(selectionStart(), selectionEnd()));
+            replaceSelection("");
+            return true;
+        }
+        if (control && keyCode == GLFW.GLFW_KEY_V && client != null) {
+            replaceSelection(client.keyboard.getClipboard());
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (hasSelection()) replaceSelection("");
+            else if (cursorPosition > 0) {
+                int previous = Character.offsetByCodePoints(input, cursorPosition, -1);
+                input = input.substring(0, previous) + input.substring(cursorPosition);
+                cursorPosition = previous;
+                selectionAnchor = cursorPosition;
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_DELETE) {
+            if (hasSelection()) replaceSelection("");
+            else if (cursorPosition < input.length()) {
+                int next = Character.offsetByCodePoints(input, cursorPosition, 1);
+                input = input.substring(0, cursorPosition) + input.substring(next);
+                selectionAnchor = cursorPosition;
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_LEFT) {
+            int next = hasSelection() && !shift ? selectionStart()
+                    : cursorPosition > 0 ? Character.offsetByCodePoints(input, cursorPosition, -1) : 0;
+            cursorPosition = next;
+            if (!shift) selectionAnchor = cursorPosition;
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+            int next = hasSelection() && !shift ? selectionEnd()
+                    : cursorPosition < input.length() ? Character.offsetByCodePoints(input, cursorPosition, 1)
+                    : input.length();
+            cursorPosition = next;
+            if (!shift) selectionAnchor = cursorPosition;
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_HOME) {
+            cursorPosition = 0;
+            if (!shift) selectionAnchor = cursorPosition;
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_END) {
+            cursorPosition = input.length();
+            if (!shift) selectionAnchor = cursorPosition;
+            return true;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        double localX = (mouseX - phoneX) / phoneScale;
+        double localY = (mouseY - phoneY) / phoneScale;
+        if (!inside(localX, localY, 17, 169, BASE_WIDTH - 17, 521)) return false;
+        scrollOffset = MathHelper.clamp(scrollOffset + (float)(verticalAmount * 38.0),
+                0f, cachedScrollMaximum);
+        return true;
+    }
+
+    @Override
+    public void close() {
+        beginClose();
+    }
+
+    private static float easeOutCubic(float value) {
+        float inv = 1f - value;
+        return 1f - inv * inv * inv;
     }
 }

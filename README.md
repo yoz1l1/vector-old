@@ -1,84 +1,69 @@
 # VECTOR
 
-Клиентский голосовой ИИ-помощник для Minecraft на Fabric.
+Client-side Minecraft roleplay assistant for Fabric.
 
-## Поддерживаемая среда
+## Target
 
-- Minecraft Java Edition 1.20.4
+- Minecraft 1.20.4
 - Fabric Loader 0.15.x
 - Java 17
-- Windows x64 — автоматическая установка Piper TTS
 
-## Возможности
+## Current prototype
 
-- Голосовой ввод по удержанию клавиши. Русская речь распознаётся локально через Vosk.
-- Ответы ИИ через Groq или Gemini с переключением провайдера при исчерпании лимита.
-- Локальная озвучка ответов через Piper TTS.
-- Краткий контекст разговора в памяти до закрытия клиента.
-- Телефонный экран VECTOR с разделами «Обзор», «Голос», «ИИ», «Модули», «Вид» и «Промпт».
-- Встроенные переключатели голосового ввода, ИИ, помощника инвентаря и помощника настроек игры.
-- До трёх пользовательских модулей с названием, описанием и инструкциями для ИИ. Они хранятся локально и расширяют только контекст модели: не запускают Java-код и не добавляют новые игровые действия.
-- Настраиваемый интерфейс, горячие клавиши и звуки.
+- Configurable push-to-talk key (default: V; change it in Minecraft Controls).
+- Microphone is opened only while the push-to-talk key is held.
+- Russian speech recognition runs locally through Vosk. Raw microphone audio is not sent to an API.
+- Recognized text is displayed in Minecraft chat.
+- HUD shows a recording indicator while the key is held.
 
-## Установка
+## Install and test
 
-1. Установи Fabric Loader для Minecraft 1.20.4 и Java 17.
-2. Скачай установочный JAR из GitHub Actions artifact с именем `VECTOR-Fabric-1.20.4`.
-3. Помести `vector-0.2.0.jar` в папку `.minecraft/mods`.
-4. Запусти игру один раз.
-5. Скачай русскую модель Vosk со страницы [Vosk Models](https://alphacephei.com/vosk/models).
-6. Распакуй содержимое модели непосредственно в `.minecraft/config/vector/vosk-model-ru`. В этой папке должны лежать файлы модели, а не ещё одна вложенная папка модели.
+1. Install Fabric Loader for Minecraft 1.20.4 and Java 17.
+2. Download a Russian Vosk model from https://alphacephei.com/vosk/models (the small Russian model is sufficient for the first test).
+3. Extract the model folder to `config/vector/vosk-model-ru`. The folder must contain Vosk model files directly, not another nested model directory.
+4. Put the built `vector-0.1.0.jar` into the Minecraft `mods` folder.
+5. Launch the game, join a world/server, hold V (or your configured key), speak, then release it. The recognized text appears in chat.
 
-## Управление
+The first recognition may take a moment while the model is loaded. A microphone and OS permission to use it are required.
 
-- **V** — удерживай для записи голосового запроса.
-- **J** — открыть телефон VECTOR; повторное нажатие закрывает его.
-- Клавиши можно переназначить в настройках VECTOR или Minecraft.
 
-## Настройка ИИ
+## Cloud text-to-speech (Google Cloud WaveNet)
 
-Открой телефон клавишей J → раздел «ИИ». Выбери Groq или Gemini, укажи модель и вставь соответствующий API-ключ. Ключи сохраняются локально в конфигурации клиента и не должны попадать в репозиторий или публичные сборки.
+VECTOR can use Google Cloud Text-to-Speech for natural Russian speech. Microphone recognition remains local through Vosk; only assistant reply text is sent to Google for synthesis.
 
-В облачный ИИ отправляется распознанный текст и игровой контекст, нужный для запроса. Сырой звук микрофона обрабатывается локальным Vosk и этой реализацией в API не отправляется.
+The voice menu includes four Russian WaveNet voices:
+- `ru-RU-Wavenet-A` — female
+- `ru-RU-Wavenet-B` — male
+- `ru-RU-Wavenet-C` — female
+- `ru-RU-Wavenet-D` — male
 
-## Голосовой движок
+### Setup
 
-Piper и выбранная русская голосовая модель загружаются автоматически при первой установке из интерфейса голоса. Автоматическая установка в текущей версии поддерживает Windows x64. На других ОС голосовой движок может не установиться автоматически.
+1. Create a Google Cloud project, enable Cloud Text-to-Speech, and configure billing with the account owner's permission.
+2. Create an API key restricted to the Cloud Text-to-Speech API. A key stored in a client-side mod can be extracted; for public distribution, use a backend proxy rather than sharing a personal key.
+3. Open VECTOR → VOICE, paste the key into the Google Cloud API Key field, and press Save.
+4. Enable TTS and select a voice. Selecting a voice plays a short preview.
 
-Для распознавания речи Vosk требуется отдельно скачать русскую модель и поместить её в папку, указанную выше.
+Google's synchronous API accepts up to 5,000 bytes per request. VECTOR splits long replies into smaller sequential requests and plays the resulting audio in order. Check current pricing and set budget alerts/quotas before use.
 
-## Пользовательские модули
+## Build
 
-В телефоне открой «Модули». Встроенные функции можно включать и выключать. Создание пользовательского модуля позволяет задать название, краткое описание и дополнительные инструкции для ИИ. Можно создать до трёх таких модулей; настройки сохраняются в `.minecraft/config/vector/modules.json`.
-
-Пользовательские инструкции не могут отменять системные ограничения VECTOR, включать запрещённые действия или исполнять произвольный код.
-
-## Сборка из исходников
-
-Требуются JDK 17 и Gradle 8.6:
+Use JDK 17 and Gradle 8.6:
 
 ```bash
-gradle --no-daemon clean build
+gradle build
 ```
 
-Установочный JAR создаётся в `build/libs/`.
+The mod JAR is generated in `build/libs/`.
 
-## GitHub Actions
+A GitHub Actions build runs on pushes and pull requests. Its build artifact can be downloaded from the Actions run.
 
-Workflow запускается на pull request, push в `main` и вручную через `workflow_dispatch`. Он:
+## Planned next
 
-1. Собирает проект командой Gradle.
-2. Проверяет наличие метаданных Fabric и ключевых классов телефона и менеджера модулей в JAR.
-3. Проверяет целостность архива.
-4. Публикует один установочный JAR вместе с инструкцией и SHA-256 в artifact `VECTOR-Fabric-1.20.4`.
+- Groq primary / Gemini fallback provider layer (credentials stored locally, never committed).
+- Validated command intents before any Minecraft action.
+- Separate inventory, RP binder, and faction modules.
 
-Успешная CI-сборка подтверждает компиляцию и целостность JAR, но не заменяет запуск Minecraft и проверку функций в реальной игре.
+Never commit API keys, passwords, or other secrets.
 
-## Ограничения текущей версии
-
-- Это клиентский мод для Minecraft 1.20.4, не серверный плагин.
-- Распознавание речи требует отдельной модели Vosk.
-- Автоматическая установка Piper сейчас поддерживает Windows x64.
-- Пользовательские модули являются наборами инструкций для ИИ, а не исполняемыми плагинами.
-- Возможности игровых действий остаются ограничены встроенным allow-list.
-
+#я долбаеб

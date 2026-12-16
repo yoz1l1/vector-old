@@ -1,5 +1,7 @@
 package dev.vector;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
@@ -9,6 +11,8 @@ import javax.sound.sampled.DataLine;
 import javax.sound.sampled.TargetDataLine;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -17,13 +21,15 @@ import java.util.function.Consumer;
  */
 public final class VoiceInput implements AutoCloseable {
     private static final float SAMPLE_RATE = 16_000.0f;
+    private static final AtomicBoolean MICROPHONE_IN_USE = new AtomicBoolean(false);
     private final Path modelPath;
     private final Consumer<String> onText;
     private final Consumer<String> onError;
     private volatile boolean recording;
+    private volatile boolean closed;
     private volatile TargetDataLine line;
     private Thread worker;
-    private Model model;
+    private final AtomicReference<Model> model = new AtomicReference<>();
 
     public VoiceInput(Path modelPath, Consumer<String> onText, Consumer<String> onError) {
         this.modelPath = modelPath;
@@ -32,16 +38,39 @@ public final class VoiceInput implements AutoCloseable {
     }
 
     public synchronized boolean start() {
+        if (closed) {
+            onError.accept("Голосовой ввод уже закрыт.");
+            return false;
+        }
         if (recording) return true;
         if (worker != null && worker.isAlive()) {
             onError.accept("Предыдущая запись ещё завершается. Отпусти клавишу и попробуй снова.");
             return false;
         }
+        if (!tryAcquireMicrophone()) {
+            onError.accept("Микрофон уже используется другим голосовым вводом VECTOR.");
+            return false;
+        }
         recording = true;
         worker = new Thread(this::capture, "VECTOR-VoiceInput");
         worker.setDaemon(true);
-        worker.start();
-        return true;
+        try {
+            worker.start();
+            return true;
+        } catch (RuntimeException startFailure) {
+            recording = false;
+            worker = null;
+            releaseMicrophone();
+            throw startFailure;
+        }
+    }
+
+    static boolean tryAcquireMicrophone() {
+        return MICROPHONE_IN_USE.compareAndSet(false, true);
+    }
+
+    static void releaseMicrophone() {
+        MICROPHONE_IN_USE.set(false);
     }
 
     public synchronized void stop() {
@@ -57,7 +86,14 @@ public final class VoiceInput implements AutoCloseable {
                 throw new IllegalStateException("Не найдена модель Vosk: " + modelPath
                         + ". Распакуйте русскую модель в эту папку.");
             }
-            if (model == null) model = new Model(modelPath.toAbsolutePath().toString());
+            Model activeModel = model.get();
+            if (activeModel == null) {
+                Model loadedModel = new Model(modelPath.toAbsolutePath().toString());
+                if (!model.compareAndSet(null, loadedModel)) {
+                    loadedModel.close();
+                }
+                activeModel = model.get();
+            }
             if (!recording) return;
 
             AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
@@ -72,7 +108,7 @@ public final class VoiceInput implements AutoCloseable {
             }
             microphone.start();
 
-            try (Recognizer recognizer = new Recognizer(model, SAMPLE_RATE)) {
+            try (Recognizer recognizer = new Recognizer(activeModel, SAMPLE_RATE)) {
                 byte[] buffer = new byte[4096];
                 StringBuilder transcript = new StringBuilder();
                 while (recording) {
@@ -103,6 +139,8 @@ public final class VoiceInput implements AutoCloseable {
         } finally {
             recording = false;
             line = null;
+            releaseMicrophone();
+            if (closed) closeModel();
         }
     }
 
@@ -112,29 +150,19 @@ public final class VoiceInput implements AutoCloseable {
         transcript.append(part.trim());
     }
 
-    private static String extractText(String json) {
-        // Vosk returns a small JSON object: {"text" : "..."}.
-        int key = json.indexOf("\"text\"");
-        if (key < 0) return "";
-        int colon = json.indexOf(':', key);
-        int firstQuote = json.indexOf('"', colon + 1);
-        if (firstQuote < 0) return "";
-        StringBuilder value = new StringBuilder();
-        boolean escaped = false;
-        for (int i = firstQuote + 1; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (escaped) {
-                value.append(c == 'n' ? ' ' : c);
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                break;
-            } else {
-                value.append(c);
+    static String extractText(String json) {
+        if (json == null || json.isBlank()) return "";
+        try {
+            JsonElement root = JsonParser.parseString(json);
+            if (!root.isJsonObject()) return "";
+            JsonElement text = root.getAsJsonObject().get("text");
+            if (text == null || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()) {
+                return "";
             }
+            return repairCyrillicMojibake(text.getAsString().trim());
+        } catch (RuntimeException malformedJson) {
+            return "";
         }
-        return repairCyrillicMojibake(value.toString().trim());
     }
 
     /**
@@ -164,6 +192,7 @@ public final class VoiceInput implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        closed = true;
         stop();
         Thread activeWorker = worker;
         if (activeWorker != null && activeWorker != Thread.currentThread()) {
@@ -172,9 +201,11 @@ public final class VoiceInput implements AutoCloseable {
         }
         // Do not race native Vosk calls. If the worker did not exit in time,
         // leave cleanup to process shutdown rather than closing its model in use.
-        if ((activeWorker == null || !activeWorker.isAlive()) && model != null) {
-            model.close();
-            model = null;
-        }
+        if (activeWorker == null || !activeWorker.isAlive()) closeModel();
+    }
+
+    private void closeModel() {
+        Model loaded = model.getAndSet(null);
+        if (loaded != null) loaded.close();
     }
 }

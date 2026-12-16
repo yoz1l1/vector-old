@@ -1,0 +1,51 @@
+package dev.vector;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class VectorPhoneScreenTest {
+    @Test
+    void phoneScaleFitsBothScreenAxes() {
+        float landscape = VectorPhoneScreen.fitScale(1.15f, 854, 480);
+        assertTrue(360f * landscape <= 854f - 16f);
+        assertTrue(640f * landscape <= 480f - 16f);
+        assertEquals(0.725f, landscape, 0.0001f);
+
+        float narrow = VectorPhoneScreen.fitScale(1.15f, 320, 900);
+        assertTrue(360f * narrow <= 320f - 16f);
+        assertTrue(640f * narrow <= 900f - 16f);
+    }
+
+    @Test
+    void compactPhoneUsesSmallerScaleAndStillFitsTheViewport() {
+        float requested = 0.88f;
+        float scale = VectorPhoneScreen.displayedScale(requested, 1280, 720);
+        assertTrue(scale < requested);
+        assertTrue(360f * scale <= 1280f - 16f);
+        assertTrue(640f * scale <= (720f - 16f) * 0.82f);
+
+        float narrow = VectorPhoneScreen.displayedScale(1.15f, 320, 900);
+        assertTrue(360f * narrow <= 320f - 16f);
+        assertTrue(640f * narrow <= (900f - 16f) * 0.82f);
+    }
+
+    @Test
+    void phoneIsDockedToTheBottomAndRightWithAnEightPixelInset() {
+        assertEquals(360, VectorPhoneScreen.bottomDockY(480, 120));
+        assertEquals(636, VectorPhoneScreen.bottomDockY(720, 84));
+        assertEquals(520, VectorPhoneScreen.rightDockX(900, 368));
+        assertEquals(12, VectorPhoneScreen.rightDockX(400, 376));
+    }
+
+    @Test
+    void phoneScaleHonorsConfiguredRangeAndTinyWindowBounds() {
+        assertEquals(0.65f, VectorPhoneScreen.fitScale(0.1f, 1920, 1080), 0.0001f);
+        assertEquals(1.15f, VectorPhoneScreen.fitScale(2.0f, 1920, 1080), 0.0001f);
+
+        float tiny = VectorPhoneScreen.fitScale(1.0f, 16, 16);
+        assertTrue(tiny > 0f);
+        assertTrue(360f * tiny <= 16f);
+        assertTrue(640f * tiny <= 16f);
+    }
+}

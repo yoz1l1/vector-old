@@ -17,6 +17,7 @@ import java.nio.file.Path;
 public final class VectorClient implements ClientModInitializer {
     private static KeyBinding pushToTalkKey;
     private static KeyBinding menuKey;
+    private static KeyBinding phoneKey;
     private static boolean recording;
     private static boolean pushToTalkWasPressed;
     private VoiceInput voiceInput;
@@ -42,11 +43,35 @@ public final class VectorClient implements ClientModInitializer {
         VectorConfig.save();
     }
 
+    /** Current binding from Minecraft's Options controls, not the cached VECTOR config value. */
+    public static String getPhoneKeyLabel() {
+        return phoneKey == null ? "K" : phoneKey.getBoundKeyLocalizedText().getString();
+    }
+
+    public static void rebindPhone(int keyCode) {
+        VectorConfig.phoneKey = keyCode;
+        if (phoneKey != null) {
+            phoneKey.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(keyCode));
+            KeyBinding.updateKeysByCode();
+        }
+        VectorConfig.save();
+    }
+
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
-        UserModuleManager.load(FabricLoader.getInstance().getConfigDir());
+        Path gameDirectory = FabricLoader.getInstance().getGameDir();
+        VectorPermissionStore.initialize(gameDirectory);
+        VectorExtensionStore.initialize(gameDirectory);
+        VectorExtensionDraftStore.initialize(gameDirectory);
+        VectorExtensionManager.initialize(gameDirectory);
+        VectorExtensionWorkerRuntime.initialize(gameDirectory);
+        VectorAutomationRuntime.initialize();
+        VectorMemoryStore.initialize(gameDirectory);
+        VectorPhoneChatStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
+        // Load the selected local model in the background before the first request.
+        LocalQwenRuntime.warmupAsync();
 
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.vector.push_to_talk",
@@ -58,6 +83,12 @@ public final class VectorClient implements ClientModInitializer {
                 "key.vector.open_menu",
                 InputUtil.Type.KEYSYM,
                 VectorConfig.menuKey,
+                "category.vector"
+        ));
+        phoneKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.vector.open_phone",
+                InputUtil.Type.KEYSYM,
+                VectorConfig.phoneKey,
                 "category.vector"
         ));
 
@@ -83,25 +114,37 @@ public final class VectorClient implements ClientModInitializer {
                 text -> MinecraftClient.getInstance().execute(() -> {
                     promptRecording = false;
                     java.util.function.Consumer<String> listener = promptListener;
+                    promptListener = null;
                     if (listener != null && !text.isBlank()) listener.accept(text);
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
                     promptRecording = false;
+                    promptListener = null;
                     VectorHud.setProviderNotice("Vosk: " + error);
                 }));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
-            while (menuKey.wasPressed()) {
+            VectorExtensionManager.tick(client);
+            VectorExtensionWorkerRuntime.tick(client);
+            VectorAutomationRuntime.tick(client);
+            PoisonNoticeHud.tick(client);
+            // Only consume the phone shortcut when no screen owns keyboard input.
+            // Otherwise a typed character matching the shortcut could close the chat.
+            while (phoneKey.wasPressed()) {
                 if (client.currentScreen == null) {
                     client.setScreen(new VectorPhoneScreen());
-                } else if (client.currentScreen instanceof VectorPhoneScreen
-                        || client.currentScreen instanceof VectorScreen) {
-                    client.setScreen(null);
                 }
             }
+            while (menuKey.wasPressed()) {
+                if (client.currentScreen == null) client.setScreen(new VectorScreen());
+                else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
+            }
 
-            boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null && pushToTalkKey.isPressed();
+            // The phone owns text input; a held push-to-talk key must never start
+            // microphone capture while the dedicated chat screen is active.
+            boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null
+                    && !VectorPhoneScreen.isOpen() && pushToTalkKey.isPressed();
             if (pressed && !pushToTalkWasPressed && !recording) {
                 VoiceOutput.stop();
                 VectorHud.clear();
@@ -114,10 +157,21 @@ public final class VectorClient implements ClientModInitializer {
             pushToTalkWasPressed = pressed;
         });
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { voiceInput.close(); if (promptVoiceInput != null) promptVoiceInput.close(); VoiceOutput.stop(); });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            VectorExtensionWorkerRuntime.shutdown();
+            VectorExtensionManager.shutdown();
+            voiceInput.close();
+            if (promptVoiceInput != null) promptVoiceInput.close();
+            PoisonNoticeHud.reset();
+            VoiceOutput.stop();
+            LocalQwenRuntime.shutdown();
+        });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             VectorHud.render(drawContext);
+            VectorToastHud.render(drawContext);
+            PoisonNoticeHud.render(drawContext);
+            VectorPhoneHud.render(drawContext);
             if (recording && VectorConfig.showHud) {
                 long now = System.currentTimeMillis();
                 String label = "REC";
@@ -148,12 +202,13 @@ public final class VectorClient implements ClientModInitializer {
         if (promptVoiceInput == null) return false;
         if (promptRecording) {
             promptRecording = false;
+            // Keep the listener until VoiceInput emits the final transcript.
             promptVoiceInput.stop();
-            promptListener = null;
             return false;
         }
         promptListener = listener;
         promptRecording = promptVoiceInput.start();
+        if (!promptRecording) promptListener = null;
         return promptRecording;
     }
 
