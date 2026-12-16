@@ -206,31 +206,30 @@ public final class VectorScreen extends Screen {
         c.drawText(textRenderer, Text.literal("ПРОМПТ И РАЗРЕШЕНИЯ"), x, y, 0xFF8BE0FF, false);
         c.drawText(textRenderer, Text.literal("Задай характер VECTOR и отдельно выбери, что ему разрешено делать."), x, y + 17, 0xFFB8CCD9, false);
         int boxY = y + 38;
-        drawRounded(c, x, boxY, 520, 112, 10, 0xAA0A151F);
-        drawRounded(c, x + 1, boxY + 1, 518, 110, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
-        drawRounded(c, x + 2, boxY + 2, 516, 108, 8, 0xF20B1721);
+        drawRounded(c, x, boxY, 520, 96, 10, 0xAA0A151F);
+        drawRounded(c, x + 1, boxY + 1, 518, 94, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
+        drawRounded(c, x + 2, boxY + 2, 516, 92, 8, 0xF20B1721);
         String[] lines = promptDraft.split("\\n", -1);
-        int lineY = boxY + 8;
-        int start = Math.max(0, lines.length - 8);
-        for (int i = start; i < lines.length && lineY < boxY + 101; i++) {
+        int lineY = boxY + 7;
+        int start = Math.max(0, lines.length - 7);
+        for (int i = start; i < lines.length && lineY < boxY + 87; i++) {
             for (var wrapped : textRenderer.wrapLines(Text.literal(lines[i]), 496)) {
-                if (lineY >= boxY + 101) break;
+                if (lineY >= boxY + 87) break;
                 c.drawText(textRenderer, wrapped, x + 12, lineY, 0xFFE6F1F7, false);
                 lineY += 10;
             }
         }
-        drawButton(c, x, boxY + 120, 170, 26,
+        drawButton(c, x, boxY + 102, 170, 26,
                 VectorClient.isPromptRecording() ? "ОСТАНОВИТЬ ЗАПИСЬ" : "МИКРОФОН · ДИКТОВКА", accent);
-        drawButton(c, x + 182, boxY + 120, 150, 26, "СОХРАНИТЬ ПРОМПТ", accent);
-        drawButton(c, x + 344, boxY + 120, 150, 26, "ОЧИСТИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · Нажми на переключатель, чтобы изменить доступ"), x, boxY + 158, 0xFF8BE0FF, false);
-        drawButton(c, x, boxY + 178, 250, 27, "ИНВЕНТАРЬ: " + (VectorConfig.permissionInventory ? "ВКЛ" : "ВЫКЛ"), accent);
-        drawButton(c, x + 266, boxY + 178, 250, 27, "ВЫБРАСЫВАНИЕ: " + (VectorConfig.permissionDrop ? "ВКЛ" : "ВЫКЛ"), accent);
-        drawButton(c, x, boxY + 211, 250, 27, "НАСТРОЙКИ ИГРЫ: " + (VectorConfig.permissionSettings ? "ВКЛ" : "ВЫКЛ"), accent);
-        drawButton(c, x + 266, boxY + 211, 250, 27, "МЕНЮ СЕРВЕРА: " + (VectorConfig.permissionMenuCommands ? "ВКЛ" : "ВЫКЛ"), accent);
-        drawButton(c, x, boxY + 244, 250, 27, "ОТПРАВКА В ЧАТ: " + (VectorConfig.permissionChatSend ? "ВКЛ" : "ВЫКЛ"), accent);
-        drawButton(c, x, boxY + 280, 340, 26, "УПРАВЛЕНИЕ ДОСТУПОМ РАСШИРЕНИЙ  →", accent);
-        c.drawText(textRenderer, Text.literal("Разрешения отдельных модулей настраиваются здесь."), x + 350, boxY + 289, 0xFF91A9B8, false);
+        drawButton(c, x + 182, boxY + 102, 150, 26, "СОХРАНИТЬ ПРОМПТ", accent);
+        drawButton(c, x + 344, boxY + 102, 150, 26, "ОЧИСТИТЬ", accent);
+        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · Включай только нужные возможности"), x, boxY + 135, 0xFF8BE0FF, false);
+        drawButton(c, x, boxY + 153, 250, 27, "ИНВЕНТАРЬ: " + (VectorConfig.permissionInventory ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x + 266, boxY + 153, 250, 27, "ВЫБРАСЫВАНИЕ: " + (VectorConfig.permissionDrop ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x, boxY + 183, 250, 27, "НАСТРОЙКИ ИГРЫ: " + (VectorConfig.permissionSettings ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x + 266, boxY + 183, 250, 27, "МЕНЮ СЕРВЕРА: " + (VectorConfig.permissionMenuCommands ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x, boxY + 213, 250, 27, "ОТПРАВКА В ЧАТ: " + (VectorConfig.permissionChatSend ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawButton(c, x, boxY + 246, 516, 26, "УПРАВЛЕНИЕ ДОСТУПОМ РАСШИРЕНИЙ  →", accent);
     }
 
     private void renderExtensionAccess(DrawContext c, int x, int y, int accent) {
@@ -584,6 +583,7 @@ public final class VectorScreen extends Screen {
             int statusWidth = textRenderer.getWidth(status);
             c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
                     "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
+            drawModuleTrashIcon(c, x + 327, rowY);
         }
         if (listPageCount > 1) {
             c.drawText(textRenderer, Text.literal((extensionListPage + 1) + "/" + listPageCount),
@@ -620,8 +620,18 @@ public final class VectorScreen extends Screen {
             drawButton(c, x + 340, controlsY, 145, 25, deleteLabel, 0xFFE07A7A);
         }
 
-        c.drawText(textRenderer, Text.literal("Разрешения настраиваются во вкладке ДОСТУП."),
-                x, controlsY + 36, 0xFF91A9B8, false);
+        java.util.Map<String, Boolean> modulePermissions = VectorPermissionStore.getExtensionPermissions(selectedId);
+        java.util.List<String> missingPermissions = modulePermissions.entrySet().stream()
+                .filter(entry -> !entry.getValue()).map(java.util.Map.Entry::getKey).toList();
+        String readiness;
+        if ("pending_approval".equals(status)) readiness = "ОЖИДАЕТ ОДОБРЕНИЯ · сначала нажми «ОДОБРИТЬ УСТАНОВКУ».";
+        else if (!VectorPermissionStore.isExtensionEnabled(selectedId)) readiness = "МОДУЛЬ ВЫКЛЮЧЕН · нажми «ВКЛЮЧИТЬ».";
+        else if (!"installed".equals(status)) readiness = "МОДУЛЬ НЕ ЗАПУЩЕН · статус: " + status.toUpperCase(java.util.Locale.ROOT);
+        else if (!missingPermissions.isEmpty()) readiness = "НЕ ВЫДАНЫ ПРАВА: " + String.join(", ", missingPermissions)
+                + " · открой ДОСТУП.";
+        else readiness = "ГОТОВ · условия проверяются автоматически.";
+        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(readiness, 500)),
+                x, controlsY + 36, missingPermissions.isEmpty() ? 0xFF91A9B8 : 0xFFFFC58B, false);
     }
     private void renderSettings(DrawContext c, int x, int y, int accent) {
         drawLine(c, "ЦВЕТ ПАНЕЛИ", colorTarget.toUpperCase(java.util.Locale.ROOT), x, y);
@@ -638,11 +648,12 @@ public final class VectorScreen extends Screen {
                 (95 - VectorConfig.backgroundOpacity) / 80.0f);
         drawSlider(c, x, y + 282, 300, "МАСШТАБ МЕНЮ", (VectorConfig.uiScale - 0.55f) / 0.45f);
         drawButton(c, x + 315, y + 246, 200, 26,
-                bindingAction != null && bindingAction.equals("phone")
-                        ? "НАЖМИ КЛАВИШУ..." : "ТЕЛЕФОН: " + keyName(VectorConfig.phoneKey), accent);
-        drawSlider(c, x + 315, y + 282, 190, "МАСШТАБ ТЕЛЕФОНА",
+                "КЛАВИША: " + VectorPhoneHud.compactKey(VectorClient.getPhoneKeyLabel()), accent);
+        c.drawText(textRenderer, Text.literal("Меняется в ESC → Настройки → Управление"),
+                x + 315, y + 273, 0xFF91A9B8, false);
+        drawSlider(c, x + 315, y + 292, 190, "МАСШТАБ ТЕЛЕФОНА",
                 (VectorConfig.phoneScale - 0.65f) / 0.50f);
-        c.drawText(textRenderer, Text.literal("Размер обоих интерфейсов меняется сразу"), x, y + 310, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal("Размер интерфейсов меняется сразу"), x, y + 310, 0xFF91A9B8, false);
     }
 
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
@@ -774,23 +785,30 @@ public final class VectorScreen extends Screen {
         }
     }
 
+    private void drawModuleTrashIcon(DrawContext c, int x, int y) {
+        boolean hover = inside(pointerX, pointerY, x, y, x + 22, y + 22);
+        drawRounded(c, x, y, 22, 22, 6, hover ? 0xFF713E49 : 0xAA293846);
+        int color = hover ? 0xFFFFC3C8 : 0xFFB88C95;
+        c.fill(x + 7, y + 6, x + 15, y + 8, color);
+        c.fill(x + 8, y + 4, x + 14, y + 6, color);
+        c.fill(x + 9, y + 3, x + 13, y + 4, color);
+        c.fill(x + 8, y + 8, x + 14, y + 17, color);
+        c.fill(x + 10, y + 10, x + 11, y + 15, 0xFF713E49);
+        c.fill(x + 12, y + 10, x + 13, y + 15, 0xFF713E49);
+    }
+
     private void drawButton(DrawContext c, int x, int y, int w, int h, String label, int accent) {
         boolean hover = inside(pointerX, pointerY, x, y, x + w, y + h);
-        float scale = hover ? 1.018f : 1.0f;
-        c.getMatrices().push();
-        c.getMatrices().translate(x + w / 2.0, y + h / 2.0, 0);
-        c.getMatrices().scale(scale, scale, 1f);
-        c.getMatrices().translate(-(x + w / 2.0), -(y + h / 2.0), 0);
-        int edge = hover ? 0xFF82DFFF : 0x885B8298;
-        int face = hover ? 0xEE42647B : 0xCC263D50;
-        drawRounded(c, x, y + 1, w, h - 1, Math.min(15, h / 2), 0x66000000);
-        drawRounded(c, x, y, w, h, Math.min(15, h / 2), edge);
-        drawRounded(c, x + 1, y + 1, w - 2, h - 2, Math.min(14, (h - 2) / 2), face);
-        drawRounded(c, x + 8, y + 3, Math.max(12, w - 16), 1, 1, hover ? 0xAAE5FAFF : 0x557DEBFF);
-        if (hover) {
-            drawRounded(c, x + 3, y + 4, 2, h - 8, 1, 0xFF7DEBFF);
-            drawRounded(c, x + w - 5, y + 4, 2, h - 8, 1, 0x667DEBFF);
-        }
+        int radius = Math.min(9, h / 2);
+        int accentColor = 0xFF000000 | (accent & 0x00FFFFFF);
+        int edge = hover ? 0xFF80DDF4 : 0x665A788B;
+        int face = hover ? 0xF02A5064 : 0xE8172B3A;
+        drawRounded(c, x, y + 2, w, h - 1, radius, 0x66000000);
+        drawRounded(c, x, y, w, h, radius, edge);
+        drawRounded(c, x + 1, y + 1, w - 2, h - 2, Math.max(3, radius - 1), face);
+        c.fill(x + 9, y + 2, x + w - 9, y + 3, hover ? 0x5589DFF4 : 0x223F738B);
+        c.fill(x + 4, y + 5, x + 5, y + h - 5, hover ? accentColor : 0x664A8198);
+        if (hover) c.fill(x + w - 3, y + 6, x + w - 2, y + h - 6, 0x5586E4F4);
         if (System.currentTimeMillis() - lastClickAt < 150 && inside(lastClickX, lastClickY, x, y, x + w, y + h)) {
             drawRounded(c, x, y, w, h, Math.min(15, h / 2), 0x55FFFFFF);
         }
@@ -1026,6 +1044,33 @@ public final class VectorScreen extends Screen {
             }
             for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
                 int rowY = sectionY + 16 + (i - listStart) * 25;
+                String rowId = ids.get(i);
+                if (inside(mx, my, x + 327, rowY, x + 349, rowY + 22)) {
+                    long now = System.currentTimeMillis();
+                    if (!rowId.equals(pendingDeleteExtensionId) || now >= pendingDeleteUntil) {
+                        pendingDeleteExtensionId = rowId;
+                        pendingDeleteUntil = now + 5000L;
+                        showExtensionNotice("Удалить «" + VectorExtensionStore.getDisplayName(rowId)
+                                + "»? Нажми корзину ещё раз в течение 5 секунд. Перед удалением будет создана резервная копия.");
+                    } else {
+                        boolean removed = VectorExtensionStore.uninstallExtension(rowId);
+                        pendingDeleteExtensionId = null;
+                        pendingDeleteUntil = 0L;
+                        if (removed) {
+                            java.util.List<String> remaining = VectorPermissionStore.getExtensionIds().stream()
+                                    .filter(VectorExtensionStore::isRegistered).toList();
+                            selectedExtensionIndex = remaining.isEmpty() ? 0 : Math.min(i, remaining.size() - 1);
+                            extensionListPage = remaining.isEmpty() ? 0 : selectedExtensionIndex / 2;
+                            extensionPermissionPage = 0;
+                        }
+                        showExtensionNotice(removed
+                                ? "Модуль «" + VectorExtensionStore.getDisplayName(rowId)
+                                    + "» удалён. Резервная копия сохранена."
+                                : "Не удалось удалить модуль. Проверь журнал расширений.");
+                    }
+                    playUiSound();
+                    return true;
+                }
                 if (inside(mx, my, x, rowY, x + 320, rowY + 22)) {
                     if (selectedExtensionIndex != i) extensionPermissionPage = 0;
                     selectedExtensionIndex = i;
@@ -1201,12 +1246,12 @@ public final class VectorScreen extends Screen {
                 return true;
             }
             int boxY = y + 38;
-            if (inside(mx, my, x, boxY, x + 520, boxY + 112)) {
+            if (inside(mx, my, x, boxY, x + 520, boxY + 96)) {
                 promptFocused = true;
                 keyFocused = modelFocused = groqKeyFocused = geminiKeyFocused = false;
                 return true;
             }
-            if (inside(mx, my, x, boxY + 120, x + 170, boxY + 146)) {
+            if (inside(mx, my, x, boxY + 102, x + 170, boxY + 128)) {
                 VectorClient.togglePromptDictation(text -> {
                     if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
                     promptDraft += text;
@@ -1216,23 +1261,23 @@ public final class VectorScreen extends Screen {
                 });
                 playUiSound(); return true;
             }
-            if (inside(mx, my, x + 182, boxY + 120, x + 332, boxY + 146)) {
+            if (inside(mx, my, x + 182, boxY + 102, x + 332, boxY + 128)) {
                 VectorConfig.customPrompt = promptDraft; VectorConfig.save(); promptFocused = false; playUiSound(); return true;
             }
-            if (inside(mx, my, x + 344, boxY + 120, x + 494, boxY + 146)) {
+            if (inside(mx, my, x + 344, boxY + 102, x + 494, boxY + 128)) {
                 promptDraft = ""; VectorConfig.customPrompt = ""; VectorConfig.save(); promptFocused = true; return true;
             }
-            if (inside(mx,my,x,boxY+178,x+250,boxY+205))
+            if (inside(mx,my,x,boxY+153,x+250,boxY+180))
                 VectorPermissionStore.setBuiltInEnabled("inventory", !VectorPermissionStore.isBuiltInEnabled("inventory"));
-            else if (inside(mx,my,x+266,boxY+178,x+516,boxY+205))
+            else if (inside(mx,my,x+266,boxY+153,x+516,boxY+180))
                 VectorPermissionStore.setBuiltInEnabled("drop", !VectorPermissionStore.isBuiltInEnabled("drop"));
-            else if (inside(mx,my,x,boxY+211,x+250,boxY+238))
+            else if (inside(mx,my,x,boxY+183,x+250,boxY+210))
                 VectorPermissionStore.setBuiltInEnabled("settings", !VectorPermissionStore.isBuiltInEnabled("settings"));
-            else if (inside(mx,my,x+266,boxY+211,x+516,boxY+238))
+            else if (inside(mx,my,x+266,boxY+183,x+516,boxY+210))
                 VectorPermissionStore.setBuiltInEnabled("menu_commands", !VectorPermissionStore.isBuiltInEnabled("menu_commands"));
-            else if (inside(mx,my,x,boxY+244,x+250,boxY+271))
+            else if (inside(mx,my,x,boxY+213,x+250,boxY+240))
                 VectorPermissionStore.setBuiltInEnabled("chat_send", !VectorPermissionStore.isBuiltInEnabled("chat_send"));
-            else if (inside(mx, my, x, boxY + 280, x + 340, boxY + 306)) {
+            else if (inside(mx, my, x, boxY + 246, x + 516, boxY + 272)) {
                 extensionAccessView = true;
                 promptFocused = false;
                 playUiSound();
@@ -1324,8 +1369,7 @@ public final class VectorScreen extends Screen {
             if (inside(mx,my,x,y+214,x+240,y+226)) { sliderTarget="hue"; updatePicker(mx,my,true); return true; }
             if (inside(mx,my,x,y+246,x+300,y+268)) { sliderTarget="opacity"; setSliderValue(mx); VectorConfig.save(); return true; }
             if (inside(mx,my,x,y+282,x+300,y+304)) { sliderTarget="uiscale"; setSliderValue(mx); VectorConfig.save(); return true; }
-            if (inside(mx,my,x+315,y+246,x+515,y+273)) { bindingAction="phone"; return true; }
-            if (inside(mx,my,x+315,y+282,x+505,y+304)) { sliderTarget="phonescale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,x+315,y+292,x+505,y+314)) { sliderTarget="phonescale"; setSliderValue(mx); VectorConfig.save(); return true; }
             return super.mouseClicked(mx,my,button);
         }
         if (tab == Tab.SOUNDS) {
@@ -1438,7 +1482,6 @@ public final class VectorScreen extends Screen {
         if (bindingAction != null) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) { bindingAction = null; return true; }
             if (bindingAction.equals("ptt")) VectorClient.rebindPushToTalk(keyCode);
-            else if (bindingAction.equals("phone")) VectorClient.rebindPhone(keyCode);
             else VectorClient.rebindMenu(keyCode);
             bindingAction = null; playUiSound(); return true;
         }
