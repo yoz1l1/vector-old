@@ -56,14 +56,16 @@ public final class VectorExtensionWorkerRuntime {
         long nowNanos = System.nanoTime();
         supervisor.tick(nowNanos);
         if (client == null || client.player == null) return;
+        java.util.List<String> activeWorkers = supervisor.getActiveExtensionIds();
+        if (activeWorkers.isEmpty()) return;
 
-        // Capture immutable scalar snapshots on the client thread. Player and world
-        // streams have independent subscriptions and permission checks.
+        // Capture immutable scalar snapshots only when at least one worker exists.
+        // Individual send methods still recheck the subscription and permission.
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
         VectorWorldSnapshot worldSnapshot = VectorWorldSnapshot.capture(client);
         VectorInventorySnapshot inventorySnapshot = VectorInventorySnapshot.capture(client);
         VectorPositionSnapshot positionSnapshot = VectorPositionSnapshot.capture(client);
-        for (String extensionId : supervisor.getActiveExtensionIds()) {
+        for (String extensionId : activeWorkers) {
             supervisor.sendPlayerSnapshot(extensionId, snapshot, nowNanos);
             supervisor.sendWorldSnapshot(extensionId, worldSnapshot, nowNanos);
             supervisor.sendInventorySnapshot(extensionId, inventorySnapshot, nowNanos);

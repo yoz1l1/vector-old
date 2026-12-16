@@ -41,7 +41,8 @@ public final class VectorExtensionManager {
 
     /** Called from END_CLIENT_TICK; callbacks therefore run on the client thread. */
     public static synchronized void tick(MinecraftClient client) {
-        VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
+        VectorExtensionSnapshot snapshot = null;
+        boolean playerSnapshotCaptured = false;
         VectorInventorySnapshot inventorySnapshot = null;
         boolean inventorySnapshotCaptured = false;
         VectorWorldSnapshot worldSnapshot = null;
@@ -72,11 +73,16 @@ public final class VectorExtensionManager {
 
             try {
                 registered.extension.onClientTick(registered.context);
-                if (snapshot != null && registered.context.isPlayerSnapshotSubscribed()
+                if (registered.context.isPlayerSnapshotSubscribed()
                         && registered.context.hasPermission("player_status_read")) {
-                    registered.extension.onPlayerSnapshot(registered.context, snapshot);
-                } else if (registered.context.isPlayerSnapshotSubscribed()
-                        && !registered.context.hasPermission("player_status_read")) {
+                    if (!playerSnapshotCaptured) {
+                        snapshot = VectorExtensionSnapshot.capture(client);
+                        playerSnapshotCaptured = true;
+                    }
+                    if (snapshot != null) {
+                        registered.extension.onPlayerSnapshot(registered.context, snapshot);
+                    }
+                } else if (registered.context.isPlayerSnapshotSubscribed()) {
                     registered.context.unsubscribeFromPlayerSnapshots();
                 }
 

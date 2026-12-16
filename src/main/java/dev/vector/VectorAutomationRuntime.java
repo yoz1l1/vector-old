@@ -38,8 +38,9 @@ public final class VectorAutomationRuntime {
 
     /** Must be called on END_CLIENT_TICK. */
     public static synchronized void tick(MinecraftClient client) {
-        VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
-        if (snapshot == null || client.player == null) {
+        VectorExtensionSnapshot snapshot = null;
+        boolean snapshotCaptured = false;
+        if (client == null || client.player == null) {
             // A disconnect/player replacement breaks continuity: the next matching
             // tick in a world must count as a fresh entry.
             clearAllOnEnterState(PREVIOUS_MATCH);
@@ -96,6 +97,16 @@ public final class VectorAutomationRuntime {
             boolean readPermissionsGranted = rule.requiredReadPermissions.stream()
                     .allMatch(permission -> VectorPermissionStore.isExtensionPermissionEnabled(id, permission));
             if (!readPermissionsGranted) {
+                if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
+                continue;
+            }
+            // Do not read live player state until an installed module has all
+            // of the read permissions required by its conditions.
+            if (!snapshotCaptured) {
+                snapshot = VectorExtensionSnapshot.capture(client);
+                snapshotCaptured = true;
+            }
+            if (snapshot == null) {
                 if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
                 continue;
             }
