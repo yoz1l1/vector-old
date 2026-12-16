@@ -170,6 +170,8 @@ public final class VectorExtensionManager {
 
     private static void fail(String id, RegisteredExtension registered, String stage, Exception exception) {
         registered.context.clearSubscriptions();
+        registered.lastInventorySnapshotNanos = Long.MIN_VALUE;
+        registered.lastWorldSnapshotNanos = Long.MIN_VALUE;
         registered.active = false;
         VectorPermissionStore.setExtensionEnabled(id, false);
         VectorExtensionStore.setStatus(id, "failed");
