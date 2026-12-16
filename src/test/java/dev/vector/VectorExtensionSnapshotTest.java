@@ -359,6 +359,6 @@ class VectorExtensionSnapshotTest {
         assertEquals(75, snapshot.lowestEquippedDurabilityPercent());
         assertEquals(VectorExtensionSnapshot.NO_EXPERIENCE_DATA, snapshot.experienceLevel());
         assertFalse(snapshot.matchesTrigger("experience_level_below", 10));
-        assertEquals(26, VectorExtensionSnapshot.class.getRecordComponents().length);
+        assertEquals(27, VectorExtensionSnapshot.class.getRecordComponents().length);
     }
 }
