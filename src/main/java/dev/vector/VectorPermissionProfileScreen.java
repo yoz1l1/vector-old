@@ -296,13 +296,13 @@ public final class VectorPermissionProfileScreen extends Screen {
                 : "НАБОР " + (selectedProfileIndex + 1) + "/" + profiles.size()
                 + " · " + profiles.get(selectedProfileIndex).name();
         context.drawCenteredTextWithShadow(textRenderer, Text.literal(profileLabel),
-                width / 2, 87, 0xFFB8CCD9);
+                width / 2, 77, 0xFFB8CCD9);
 
         String moduleLabel = moduleIds.isEmpty() ? "Модулей пока нет"
                 : "МОДУЛЬ: " + VectorExtensionStore.getDisplayName(moduleIds.get(selectedModuleIndex))
                 + " · " + VectorExtensionStore.getStatus(moduleIds.get(selectedModuleIndex)).toUpperCase(java.util.Locale.ROOT);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal(moduleLabel),
-                width / 2, 111, 0xFFB8CCD9);
+                width / 2, 101, 0xFFB8CCD9);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal(textRenderer.trimToWidth(statusMessage, width - 32)),
                 width / 2, 126, 0xFF8BE0FF);
