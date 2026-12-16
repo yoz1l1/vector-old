@@ -2,6 +2,7 @@ package dev.vector;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -30,6 +33,8 @@ import java.util.regex.Pattern;
 public final class VectorPermissionStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int SCHEMA_VERSION = 1;
+    private static final int MAX_PERMISSION_PROFILES = 24;
+    private static final int MAX_PROFILE_NAME_LENGTH = 36;
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
     private static final Set<String> BUILT_INS = Set.of(
             "inventory", "drop", "settings", "menu_commands", "chat_send"
@@ -37,6 +42,12 @@ public final class VectorPermissionStore {
 
     private static Path file;
     private static JsonObject data;
+
+    public record PermissionProfile(String id, String name, List<String> permissionIds) {
+        public PermissionProfile {
+            permissionIds = List.copyOf(permissionIds);
+        }
+    }
 
     private VectorPermissionStore() {}
 
@@ -76,6 +87,10 @@ public final class VectorPermissionStore {
             putIfMissing(builtins, "chat_send", VectorConfig.permissionChatSend);
             if (!data.has("extensions") || !data.get("extensions").isJsonObject()) {
                 data.add("extensions", new JsonObject());
+            }
+            // Custom permission profiles are optional and backward-compatible with schema v1.
+            if (!data.has("profiles") || !data.get("profiles").isJsonObject()) {
+                data.add("profiles", new JsonObject());
             }
             syncLegacyFields();
             saveInternal();
@@ -291,6 +306,176 @@ public final class VectorPermissionStore {
         return Collections.unmodifiableMap(result);
     }
 
+    /**
+     * Creates a reusable, user-named grant set. Profiles may contain only
+     * capabilities already implemented by the closed VECTOR SDK catalogue.
+     * Creating a profile never grants it to an extension.
+     */
+    public static synchronized String createPermissionProfile(String name, Set<String> permissionIds) {
+        if (data == null) return null;
+        String normalizedName = normalizeProfileName(name);
+        Set<String> validated = validateProfilePermissionIds(permissionIds);
+        JsonObject profiles = data.getAsJsonObject("profiles");
+        if (normalizedName == null || validated == null
+                || profiles.size() >= MAX_PERMISSION_PROFILES
+                || !isProfileNameAvailable(profiles, normalizedName, null)) return null;
+
+        String id = "profile_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        JsonObject profile = new JsonObject();
+        profile.addProperty("name", normalizedName);
+        JsonArray values = new JsonArray();
+        for (String permissionId : validated) values.add(permissionId);
+        profile.add("permissions", values);
+        JsonObject previous = data.deepCopy();
+        profiles.add(id, profile);
+        if (!saveInternal()) {
+            data = previous;
+            return null;
+        }
+        return id;
+    }
+
+    /** Updates an existing profile without changing any extension grants. */
+    public static synchronized boolean updatePermissionProfile(
+            String profileId, String name, Set<String> permissionIds) {
+        if (!validProfileId(profileId) || data == null) return false;
+        String normalizedName = normalizeProfileName(name);
+        Set<String> validated = validateProfilePermissionIds(permissionIds);
+        JsonObject profiles = data.getAsJsonObject("profiles");
+        if (normalizedName == null || validated == null || !profiles.has(profileId)
+                || !profiles.get(profileId).isJsonObject()
+                || !isProfileNameAvailable(profiles, normalizedName, profileId)) return false;
+
+        JsonObject profile = new JsonObject();
+        profile.addProperty("name", normalizedName);
+        JsonArray values = new JsonArray();
+        for (String permissionId : validated) values.add(permissionId);
+        profile.add("permissions", values);
+        JsonObject previous = data.deepCopy();
+        profiles.add(profileId, profile);
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
+        return true;
+    }
+
+    public static synchronized boolean deletePermissionProfile(String profileId) {
+        if (!validProfileId(profileId) || data == null) return false;
+        JsonObject profiles = data.getAsJsonObject("profiles");
+        if (!profiles.has(profileId)) return false;
+        JsonObject previous = data.deepCopy();
+        profiles.remove(profileId);
+        if (!saveInternal()) {
+            data = previous;
+            return false;
+        }
+        return true;
+    }
+
+    public static synchronized List<PermissionProfile> getPermissionProfiles() {
+        if (data == null || !data.has("profiles") || !data.get("profiles").isJsonObject()) return List.of();
+        List<PermissionProfile> profiles = new ArrayList<>();
+        JsonObject stored = data.getAsJsonObject("profiles");
+        for (Map.Entry<String, JsonElement> entry : stored.entrySet()) {
+            PermissionProfile profile = parsePermissionProfile(entry.getKey(), entry.getValue());
+            if (profile != null) profiles.add(profile);
+        }
+        profiles.sort(java.util.Comparator.comparing(
+                PermissionProfile::name, String.CASE_INSENSITIVE_ORDER).thenComparing(PermissionProfile::id));
+        return Collections.unmodifiableList(profiles);
+    }
+
+    public static synchronized PermissionProfile getPermissionProfile(String profileId) {
+        if (data == null || !validProfileId(profileId)) return null;
+        JsonObject profiles = data.getAsJsonObject("profiles");
+        return profiles.has(profileId) ? parsePermissionProfile(profileId, profiles.get(profileId)) : null;
+    }
+
+    /**
+     * Grants the intersection of a saved profile and an extension's declared
+     * permissions. It never adds capabilities to a package manifest and never
+     * turns on the extension's master approval switch.
+     *
+     * @return number of newly granted permissions, 0 when none matched, or -1 on failure.
+     */
+    public static synchronized int applyPermissionProfile(String profileId, String extensionId) {
+        PermissionProfile profile = getPermissionProfile(profileId);
+        JsonObject extension = getExtension(extensionId);
+        if (profile == null || extension == null || !VectorExtensionStore.isRegistered(extensionId)
+                || !"installed".equals(VectorExtensionStore.getStatus(extensionId))
+                || !isBooleanTrue(extension.get("enabled"))) return -1;
+        JsonObject permissions = extension.has("permissions") && extension.get("permissions").isJsonObject()
+                ? extension.getAsJsonObject("permissions") : null;
+        if (permissions == null) return -1;
+
+        Set<String> requested = Set.copyOf(profile.permissionIds());
+        JsonObject previous = data.deepCopy();
+        int granted = 0;
+        for (String permissionId : requested) {
+            if (permissions.has(permissionId) && !isBooleanTrue(permissions.get(permissionId))) {
+                permissions.addProperty(permissionId, true);
+                granted++;
+            }
+        }
+        if (granted == 0) return 0;
+        if (!saveInternal()) {
+            data = previous;
+            return -1;
+        }
+        return granted;
+    }
+
+    private static PermissionProfile parsePermissionProfile(String id, JsonElement value) {
+        if (!validProfileId(id) || value == null || !value.isJsonObject()) return null;
+        JsonObject object = value.getAsJsonObject();
+        if (!object.has("name") || !object.get("name").isJsonPrimitive()
+                || !object.getAsJsonPrimitive("name").isString()
+                || !object.has("permissions") || !object.get("permissions").isJsonArray()) return null;
+        String name = normalizeProfileName(object.get("name").getAsString());
+        if (name == null) return null;
+        Set<String> permissionIds = new TreeSet<>();
+        for (JsonElement element : object.getAsJsonArray("permissions")) {
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) return null;
+            String permissionId = element.getAsString();
+            if (!VectorExtensionSdk.getPermissionCatalog().containsKey(permissionId)) return null;
+            permissionIds.add(permissionId);
+        }
+        if (permissionIds.isEmpty()) return null;
+        return new PermissionProfile(id, name, List.copyOf(permissionIds));
+    }
+
+    private static Set<String> validateProfilePermissionIds(Set<String> permissionIds) {
+        if (permissionIds == null || permissionIds.isEmpty()
+                || permissionIds.size() > VectorExtensionSdk.getPermissionCatalog().size()) return null;
+        Set<String> validated = new TreeSet<>();
+        Map<String, String> catalog = VectorExtensionSdk.getPermissionCatalog();
+        for (String permissionId : permissionIds) {
+            if (permissionId == null || !catalog.containsKey(permissionId)) return null;
+            validated.add(permissionId);
+        }
+        return validated;
+    }
+
+    private static String normalizeProfileName(String name) {
+        if (name == null) return null;
+        String normalized = name.replaceAll("[\\p{Cntrl}§]", " ").replaceAll("\\s+", " ").trim();
+        return normalized.isBlank() || normalized.length() > MAX_PROFILE_NAME_LENGTH ? null : normalized;
+    }
+
+    private static boolean isProfileNameAvailable(JsonObject profiles, String name, String exceptId) {
+        for (Map.Entry<String, JsonElement> entry : profiles.entrySet()) {
+            if (entry.getKey().equals(exceptId)) continue;
+            PermissionProfile existing = parsePermissionProfile(entry.getKey(), entry.getValue());
+            if (existing != null && existing.name().equalsIgnoreCase(name)) return false;
+        }
+        return true;
+    }
+
+    private static boolean validProfileId(String id) {
+        return id != null && id.matches("profile_[a-f0-9]{12}");
+    }
+
     public static synchronized Path getFile() { return file; }
 
     private static JsonObject getExtension(String extensionId) {
@@ -311,6 +496,7 @@ public final class VectorPermissionStore {
         for (String permissionId : BUILT_INS) builtins.addProperty(permissionId, false);
         initial.add("builtin", builtins);
         initial.add("extensions", new JsonObject());
+        initial.add("profiles", new JsonObject());
         return initial;
     }
 
@@ -325,6 +511,7 @@ public final class VectorPermissionStore {
         builtins.addProperty("chat_send", VectorConfig.permissionChatSend);
         initial.add("builtin", builtins);
         initial.add("extensions", new JsonObject());
+        initial.add("profiles", new JsonObject());
         return initial;
     }
 
