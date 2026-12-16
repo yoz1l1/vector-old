@@ -47,6 +47,9 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("block_below_is"));
         assertTrue(contract.contains("block_light_below"));
         assertTrue(contract.contains("sky_light_below"));
+        assertTrue(contract.contains("status_effect_active"));
+        assertTrue(contract.contains("status_effect_absent"));
+        assertTrue(contract.contains("statusEffectId"));
         assertTrue(contract.contains("blockId=minecraft:stone"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
         assertFalse(contract.contains("nearby_players_read"));

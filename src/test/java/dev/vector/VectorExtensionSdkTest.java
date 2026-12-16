@@ -209,7 +209,7 @@ class VectorExtensionSdkTest {
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
         assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
-                        "world_info_read", "inventory_read", "player_position_read", "hud_actionbar", "hud_title", "hud_subtitle", "hud_sound"),
+                        "world_info_read", "inventory_read", "player_position_read", "status_effects_read", "hud_actionbar", "hud_title", "hud_subtitle", "hud_sound"),
                 VectorExtensionSdk.getPermissionCatalog().keySet());
         assertTrue(contract.contains("world_info_read"));
         assertTrue(contract.contains("inventory_read"));
