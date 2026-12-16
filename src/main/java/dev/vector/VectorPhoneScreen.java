@@ -25,7 +25,7 @@ public final class VectorPhoneScreen extends Screen {
     private long closingAt;
     private boolean closing;
     private String input = "";
-    private boolean inputFocused;
+    private boolean inputFocused = true;
     private String status = "Локальная история чата";
     private float scrollOffset;
     private List<VectorPhoneChatStore.Message> chatMessages = List.of();
@@ -75,7 +75,7 @@ public final class VectorPhoneScreen extends Screen {
         int sw = context.getScaledWindowWidth();
         int sh = context.getScaledWindowHeight();
         phoneScale = Math.min(MathHelper.clamp(VectorConfig.phoneScale, 0.65f, 1.15f),
-                Math.max(0.50f, (sh - 12f) / BASE_HEIGHT));
+                Math.max(0.35f, (sh - 12f) / BASE_HEIGHT));
         int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
         int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
         phoneX = Math.round(sw + 10 - (physicalWidth + 20) * openProgress);
@@ -342,7 +342,7 @@ public final class VectorPhoneScreen extends Screen {
         if (requestPending || input.isBlank()) return;
         String outgoing = input.trim();
         input = "";
-        inputFocused = false;
+        inputFocused = true;
         String context = VectorPhoneChatStore.buildRecentContext(16, 8000);
         if (!VectorPhoneChatStore.append("user", outgoing)) {
             status = "Не удалось сохранить сообщение.";
