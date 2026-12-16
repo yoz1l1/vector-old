@@ -36,6 +36,8 @@ public final class VectorPermissionProfileScreen extends Screen {
     private List<VectorPermissionStore.PermissionProfile> profiles = List.of();
     private List<String> moduleIds = List.of();
     private String selectedProfileId;
+    private String draftProfileName = "";
+    private boolean newProfileDraft;
     private int selectedProfileIndex = -1;
     private int selectedModuleIndex;
     private String statusMessage = "Выбери возможности и сохрани собственный набор.";
@@ -56,11 +58,13 @@ public final class VectorPermissionProfileScreen extends Screen {
     @Override
     protected void init() {
         refreshData();
+        permissionButtons.clear();
         int fieldWidth = Math.min(420, width - 40);
         nameField = new TextFieldWidget(textRenderer, (width - fieldWidth) / 2, 55,
                 fieldWidth, 20, Text.literal("Название набора"));
         nameField.setMaxLength(36);
         nameField.setPlaceholder(Text.literal("Например: уведомления и состояние игрока"));
+        nameField.setChangedListener(value -> draftProfileName = value);
         addDrawableChild(nameField);
 
         int center = width / 2;
@@ -121,7 +125,10 @@ public final class VectorPermissionProfileScreen extends Screen {
         addDrawableChild(applyButton);
         addDrawableChild(backButton);
 
-        if (!profiles.isEmpty()) {
+        if (newProfileDraft) {
+            nameField.setText(draftProfileName);
+            updatePermissionLabels();
+        } else if (!profiles.isEmpty()) {
             selectedProfileIndex = Math.max(0, selectedProfileIndex);
             selectedProfileIndex = Math.min(selectedProfileIndex, profiles.size() - 1);
             loadProfile(profiles.get(selectedProfileIndex));
@@ -142,6 +149,8 @@ public final class VectorPermissionProfileScreen extends Screen {
     private void createNewProfileDraft() {
         selectedProfileId = null;
         selectedProfileIndex = -1;
+        newProfileDraft = true;
+        draftProfileName = "";
         selectedPermissions.clear();
         nameField.setText("");
         updatePermissionLabels();
@@ -161,6 +170,8 @@ public final class VectorPermissionProfileScreen extends Screen {
 
     private void loadProfile(VectorPermissionStore.PermissionProfile profile) {
         selectedProfileId = profile.id();
+        newProfileDraft = false;
+        draftProfileName = profile.name();
         nameField.setText(profile.name());
         selectedPermissions.clear();
         selectedPermissions.addAll(profile.permissionIds());
@@ -254,6 +265,12 @@ public final class VectorPermissionProfileScreen extends Screen {
 
     private void applyProfile() {
         if (selectedProfileId == null || moduleIds.isEmpty()) return;
+        VectorPermissionStore.PermissionProfile saved = VectorPermissionStore.getPermissionProfile(selectedProfileId);
+        if (saved == null || !saved.name().equals(nameField.getText().trim())
+                || !Set.copyOf(saved.permissionIds()).equals(Set.copyOf(selectedPermissions))) {
+            statusMessage = "Сначала сохрани изменения набора, затем применяй его к модулю.";
+            return;
+        }
         String extensionId = moduleIds.get(selectedModuleIndex);
         int granted = VectorPermissionStore.applyPermissionProfile(selectedProfileId, extensionId);
         if (granted < 0) {
