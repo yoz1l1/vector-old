@@ -348,22 +348,13 @@ public final class VectorExtensionSdk {
                 .append("Extra fields: itemId only for item checks, blockId only for block_below_is, statusEffectId only for status-effect checks; all IDs are exact namespaced registry IDs. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
                 .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
-                .append("Russian natural-language mapping examples: \n")
-                .append("- «здоровье ниже 10 HP» => health_below threshold 10 (do not subtract one). Health is measured in HP; 2 HP = 1 heart. \n")
-                .append("- «здоровье ниже 5 сердец» => health_below threshold 10. Convert hearts to HP by multiplying by 2. \n")
-                .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
-                .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
-                .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \n")
-                .append("- «есть скорость» => status_effect_active statusEffectId=minecraft:speed; «нет силы» => status_effect_absent statusEffectId=minecraft:strength. «скорость меньше 5 секунд» => status_effect_duration_below, statusEffectId=minecraft:speed, threshold=100. «сила II или выше» => status_effect_level_at_least, statusEffectId=minecraft:strength, threshold=2. \n")
-                                .append("- «блок под ногами — камень» => block_below_is with blockId=minecraft:stone and threshold=1; this reads exactly one block below the current player. \n")
-                .append("- «блочный свет ниже 5» => block_light_below threshold 5; «небесный свет ниже 8» => sky_light_below threshold 8; both refer only to the same block below the current player. \n")
-.append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \n")
-                .append("- «алмазов в инвентаре меньше 5» => inventory_item_count_below with itemId=minecraft:diamond and threshold=5; «есть хотя бы 3 железных слитка» => inventory_item_count_at_least with itemId=minecraft:iron_ingot and threshold=3. Count all occupied slots in the player inventory only. \n")
-                .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
-                .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
-                .append("- «здоровье ниже 10 HP И я в Незере» => matchMode all with health_below threshold 10 and world_dimension threshold 1. For «ИЛИ» use matchMode any. \n")
-                .append("- «когда здоровье падает ниже 10 HP» / «при переходе ниже порога» => fireMode on_enter (one attempt on false-to-true transition). «Пока здоровье ниже 10 HP» => fireMode repeat with cooldownSeconds. \n")
-                .append("- «один раз при входе в условие» => fireMode on_enter; otherwise use repeat. \n")
+                .append("Russian mapping: «здоровье ниже 10 HP» => health_below threshold 10; «3 сердца или меньше» => health_at_most threshold 6. Convert hearts to HP by multiplying by 2. \\n")
+                .append("«еда ниже 5» => hunger_below threshold 5; «4 или меньше иконок еды» => hunger_below threshold 9; saturation_below is separate 0..20. \\n")
+                .append("«скорость активна/отсутствует» => status_effect_active/status_effect_absent with statusEffectId=minecraft:speed; «скорость меньше 5 секунд» => status_effect_duration_below threshold 100; «сила II или выше» => status_effect_level_at_least threshold 2. \\n")
+                .append("«блок под ногами — камень» => block_below_is blockId=minecraft:stone; block_light_below/sky_light_below inspect that block. \\n")
+                .append("«выбран алмазный меч» => selected_hotbar_item_is; «щит во второй руке» => offhand_item_is; «на мне элитры» => armor_item_equipped; «алмазов в инвентаре меньше 5» => inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
+                .append("durability_below threshold 20 means lowest remaining durability; «когда идёт дождь» => weather_raining; «в лаве» => player_in_lava. \\n")
+                .append("«здоровье ниже 10 HP И я в Незере» => matchMode all; «когда здоровье падает ниже 10 HP» => fireMode on_enter; «пока ниже» => repeat with cooldownSeconds. \\n")
                 .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")
                 .append("Supported triggers and allowed threshold ranges:\n");
         for (TriggerDescriptor trigger : TRIGGERS.values().stream()
@@ -423,6 +414,8 @@ public final class VectorExtensionSdk {
                 + "inventory_empty: порог 1 (включено), когда все слоты инвентаря пусты; требуется inventory_read.\n"
                 + "inventory_occupied_slots_below: порог 1..41 — число занятых слотов меньше порога; требуется inventory_read.\n"
                 + "inventory_item_count_below/inventory_item_count_at_least: itemId is a namespaced item registry ID (for example minecraft:diamond); threshold 1..4059 counts matching items across all occupied slots of the current player inventory; requires inventory_read;\n"
+                + "offhand_item_is: threshold=1 and exact itemId in the current player's offhand slot; requires inventory_read.\\n"
+                + "armor_item_equipped: threshold=1 and exact itemId in one of the current player's four armor slots; requires inventory_read.\\n"
                 + "player_on_ground: порог 1 (включено), пока игрок стоит на земле; требуется player_status_read.\n"
                 + "player_sprinting: порог 1 (включено), пока игрок движется спринтом; требуется player_status_read.\n"
                 + "player_sneaking: порог 1 (включено), пока игрок крадётся; требуется player_status_read.\n"
