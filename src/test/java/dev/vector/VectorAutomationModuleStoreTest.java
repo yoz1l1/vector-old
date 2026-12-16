@@ -29,6 +29,10 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("operations (array 1..8)"));
         assertTrue(contract.contains("health_below"));
         assertTrue(contract.contains("hud.notify"));
+        assertTrue(contract.contains("hud.notify_voice"));
+        assertTrue(contract.contains("private left-side toast"));
+        assertTrue(contract.contains("«ниже 4 HP»"));
+        assertTrue(contract.contains("«ниже 4 сердец»"));
         assertTrue(contract.contains("Do not output permissions"));
         assertTrue(contract.contains("health_below threshold 10"));
         assertTrue(contract.contains("health_at_most"));
@@ -55,6 +59,32 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("blockId=minecraft:stone"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
         assertFalse(contract.contains("nearby_players_read"));
+    }
+
+    @Test
+    void createsHealthFourHpVoiceAlertWithRequiredDefaultOffPermissions() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Low health voice alert",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 4}],
+                  "operations": [{"id": "hud.notify_voice", "arguments": {
+                    "message": "Господин, будьте осторожны, у вас мало здоровья."
+                  }}]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("hud.notify_voice", rule.operations.get(0).id());
+        assertEquals(4, rule.triggers.get(0).threshold());
+        assertTrue(rule.matches(new VectorExtensionSnapshot(20, 3.5f, -1)));
+        assertFalse(rule.matches(new VectorExtensionSnapshot(20, 4.0f, -1)));
     }
 
     @Test
