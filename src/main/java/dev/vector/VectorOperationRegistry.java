@@ -51,8 +51,15 @@ public final class VectorOperationRegistry {
                 (client, id, message) -> {
                     if (client.player == null) return false;
                     VectorToastHud.show(VectorExtensionStore.getDisplayName(id), message);
-                    VoiceOutput.speak(message);
-                    VectorExtensionManager.log(id, "Текстовое и голосовое HUD-уведомление показано.");
+                    if (VectorConfig.ttsEnabled) {
+                        VoiceOutput.speak(message);
+                    } else {
+                        VectorToastHud.show("VECTOR · ГОЛОС ВЫКЛЮЧЕН",
+                                "Текст показан. Включи озвучку во вкладке ГОЛОС, чтобы получать голосовые предупреждения.");
+                    }
+                    VectorExtensionManager.log(id, VectorConfig.ttsEnabled
+                            ? "Текстовое и голосовое HUD-уведомление показано."
+                            : "Текстовое HUD-уведомление показано; озвучка отключена в настройках.");
                     return true;
                 });
         register(operations, new OperationDescriptor("chat.send",
