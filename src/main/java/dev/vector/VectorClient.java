@@ -48,12 +48,6 @@ public final class VectorClient implements ClientModInitializer {
         return phoneKey == null ? "K" : phoneKey.getBoundKeyLocalizedText().getString();
     }
 
-    /** The KeyBinding instance is shared with Minecraft's Controls screen. */
-    public static boolean isPhoneKeyBound() {
-        return phoneKey != null && phoneKey.getBoundKey() != null
-                && !phoneKey.getBoundKey().equals(InputUtil.UNKNOWN_KEY);
-    }
-
     public static void rebindPhone(int keyCode) {
         VectorConfig.phoneKey = keyCode;
         if (phoneKey != null) {
