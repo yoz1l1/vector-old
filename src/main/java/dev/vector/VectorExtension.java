@@ -25,4 +25,7 @@ public interface VectorExtension {
 
     /** Called only after explicit subscription and the inventory_read grant; contains IDs and counts from this player only. */
     default void onInventorySnapshot(VectorExtensionContext context, VectorInventorySnapshot snapshot) throws Exception {}
+
+    /** Called only after explicit subscription and the world_info_read grant; contains bounded local world values. */
+    default void onWorldSnapshot(VectorExtensionContext context, VectorWorldSnapshot snapshot) throws Exception {}
 }
