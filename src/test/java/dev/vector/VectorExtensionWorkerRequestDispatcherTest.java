@@ -223,6 +223,36 @@ class VectorExtensionWorkerRequestDispatcherTest {
     }
 
     @Test
+    void rejectsNearbyPlayerAndPlayerListCapabilitiesWithoutOpeningSubscriptions() {
+        var queue = new VectorExtensionWorkerMessageQueue();
+        List<Boolean> playerSubscriptions = new ArrayList<>();
+        List<Boolean> worldSubscriptions = new ArrayList<>();
+        List<Boolean> inventorySubscriptions = new ArrayList<>();
+        List<Boolean> positionSubscriptions = new ArrayList<>();
+        List<VectorExtensionWorkerProtocol.Message> responses = new ArrayList<>();
+        var dispatcher = new VectorExtensionWorkerRequestDispatcher(
+                "worker_test", queue, playerSubscriptions::add, worldSubscriptions::add,
+                inventorySubscriptions::add, positionSubscriptions::add);
+
+        for (String capability : List.of("nearby_players_read", "player_list_read")) {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("capability", capability);
+            payload.addProperty("message", "subscribe");
+            assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
+                    queue.offer(new VectorExtensionWorkerProtocol.Message(
+                            "capability_request", "worker_test", "req_" + capability, payload), 1L));
+        }
+
+        assertEquals(2, dispatcher.dispatchPending(2L, ignored -> {}, responses::add));
+        assertEquals(2, responses.size());
+        assertTrue(responses.stream().noneMatch(r -> r.payload.get("allowed").getAsBoolean()));
+        assertTrue(playerSubscriptions.isEmpty());
+        assertTrue(worldSubscriptions.isEmpty());
+        assertTrue(inventorySubscriptions.isEmpty());
+        assertTrue(positionSubscriptions.isEmpty());
+    }
+
+    @Test
     void ignoresNonCapabilityMessagesWithoutConstructingInvalidResponses() {
         var queue = new VectorExtensionWorkerMessageQueue();
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
