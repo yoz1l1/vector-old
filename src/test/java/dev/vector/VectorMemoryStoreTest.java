@@ -52,7 +52,7 @@ class VectorMemoryStoreTest {
     void appendRepairsInterruptedTrailingRecordBeforeWritingNewTurn() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
-        Files.writeString(history, "{\"user\":\"complete\"}\n{\"user\":\"torn");
+        Files.writeString(history, "{\"user\":\"complete\",\"assistant\":\"preserved reply\"}\n{\"user\":\"torn");
         VectorMemoryStore.recordTurn("new turn", "reply");
 
         List<JsonObject> records = VectorMemoryStore.recentHistory(10);
@@ -137,7 +137,7 @@ class VectorMemoryStoreTest {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
         Files.writeString(history, "x".repeat(9 * 1024 * 1024) + "\n"
-                + "{\"user\":\"latest\"}\n");
+                + "{\"user\":\"latest\",\"assistant\":\"latest reply\"}\n");
 
         List<JsonObject> records = VectorMemoryStore.recentHistory(10);
 
