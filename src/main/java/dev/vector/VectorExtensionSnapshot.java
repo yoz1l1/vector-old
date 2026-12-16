@@ -23,7 +23,7 @@ import java.util.Comparator;
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,
-                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory, int playerY, int playerX, int playerZ) {
+                                       int airSupply, int worldTime, boolean raining, boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount, boolean onGround, boolean sprinting, boolean sneaking, boolean swimming, boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava, boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory, int structureCategory, int playerY, int playerX, int playerZ, float foodSaturation) {
     /** -1 means no damageable item is currently held or equipped. */
     public static final int NO_DURABILITY_DATA = -1;
     /** -1 means experience data was not supplied by a compatibility constructor. */
@@ -40,6 +40,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
     public static final int NO_PLAYER_Y_DATA = Integer.MIN_VALUE;
     /** Sentinel used when a compatibility snapshot does not contain horizontal coordinates. */
     public static final int NO_PLAYER_XZ_DATA = Integer.MIN_VALUE;
+    /** -1 means food saturation was unavailable in a compatibility snapshot. */
+    public static final float NO_SATURATION_DATA = -1.0f;
 
     private static final Map<String, Integer> STRUCTURE_CATEGORIES = Map.ofEntries(
             Map.entry("village_plains", 0), Map.entry("village_desert", 0),
@@ -234,8 +236,27 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet, -1, NO_DIMENSION_DATA, NO_BIOME_DATA);
     }
 
+    /** Compatibility constructor preserving the previous 26-field snapshot signature. */
+    public VectorExtensionSnapshot(int foodLevel, float health, int lowestEquippedDurabilityPercent,
+                                   int experienceLevel, int airSupply, int worldTime, boolean raining,
+                                   boolean thundering, int selectedHotbarSlot, int selectedHotbarItemCount,
+                                   boolean onGround, boolean sprinting, boolean sneaking, boolean swimming,
+                                   boolean touchingWater, boolean climbing, boolean fallFlying, boolean inLava,
+                                   boolean wet, int inventoryOccupiedSlots, int dimension, int biomeCategory,
+                                   int structureCategory, int playerY, int playerX, int playerZ) {
+        this(foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply, worldTime,
+                raining, thundering, selectedHotbarSlot, selectedHotbarItemCount, onGround, sprinting,
+                sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                inventoryOccupiedSlots, dimension, biomeCategory, structureCategory, playerY,
+                playerX, playerZ, NO_SATURATION_DATA);
+    }
+
     public VectorExtensionSnapshot {
         if (foodLevel < 0 || foodLevel > 20) throw new IllegalArgumentException("foodLevel must be 0..20");
+        if (foodSaturation != NO_SATURATION_DATA
+                && (!Float.isFinite(foodSaturation) || foodSaturation < 0.0f || foodSaturation > 20.0f)) {
+            throw new IllegalArgumentException("foodSaturation must be -1 or 0..20");
+        }
         if (!Float.isFinite(health) || health < 0.0f) {
             throw new IllegalArgumentException("health must be finite and non-negative");
         }
@@ -317,7 +338,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
                 client.player.isSwimming(), client.player.isTouchingWater(), client.player.isClimbing(),
                 client.player.isFallFlying(), client.player.isInLava(), client.player.isWet(), occupiedInventorySlots,
                 dimension, biomeCategory, structureCategory, client.player.getBlockY(),
-                client.player.getBlockX(), client.player.getBlockZ());
+                client.player.getBlockX(), client.player.getBlockZ(),
+                client.player.getHungerManager().getSaturationLevel());
     }
 
 
@@ -429,6 +451,8 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         if (triggerId == null) return false;
         return switch (triggerId) {
             case "hunger_below" -> threshold >= 1 && threshold <= 19 && foodLevel < threshold;
+            case "saturation_below" -> threshold >= 1 && threshold <= 20
+                    && foodSaturation != NO_SATURATION_DATA && foodSaturation < threshold;
             case "health_below" -> threshold >= 1 && threshold <= 19 && health < threshold;
             case "health_at_most" -> threshold >= 0 && threshold <= 20 && health <= threshold;
             case "durability_below" -> threshold >= 1 && threshold <= 99
