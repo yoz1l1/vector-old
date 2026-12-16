@@ -42,6 +42,9 @@ public final class VectorExtensionManager {
     /** Called from END_CLIENT_TICK; callbacks therefore run on the client thread. */
     public static synchronized void tick(MinecraftClient client) {
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
+        VectorInventorySnapshot inventorySnapshot = null;
+        boolean inventorySnapshotCaptured = false;
+        long nowNanos = System.nanoTime();
         for (Map.Entry<String, RegisteredExtension> entry : new java.util.ArrayList<>(EXTENSIONS.entrySet())) {
             String id = entry.getKey();
             RegisteredExtension registered = entry.getValue();
@@ -74,11 +77,43 @@ public final class VectorExtensionManager {
                         && !registered.context.hasPermission("player_status_read")) {
                     registered.context.unsubscribeFromPlayerSnapshots();
                 }
+
+                if (registered.context.isInventorySnapshotSubscribed()
+                        && !registered.context.hasPermission("inventory_read")) {
+                    registered.context.unsubscribeFromInventorySnapshots();
+                    registered.lastInventorySnapshotNanos = Long.MIN_VALUE;
+                } else if (registered.context.isInventorySnapshotSubscribed()
+                        && shouldSendInventorySnapshot(nowNanos, registered.lastInventorySnapshotNanos)) {
+                    // Capture once per tick, only after an active extension has an
+                    // explicit inventory grant and an active subscription.
+                    if (!inventorySnapshotCaptured) {
+                        inventorySnapshot = VectorInventorySnapshot.capture(client);
+                        inventorySnapshotCaptured = true;
+                    }
+                    if (canDeliverInventorySnapshot(registered.context, inventorySnapshot)) {
+                        registered.extension.onInventorySnapshot(registered.context, inventorySnapshot);
+                        registered.lastInventorySnapshotNanos = nowNanos;
+                    }
+                }
             } catch (Exception exception) {
                 deactivate(id, registered);
                 fail(id, registered, "event", exception);
             }
         }
+    }
+
+    /** Inventory callbacks require a live snapshot, subscription, and current grant. */
+    static boolean canDeliverInventorySnapshot(VectorExtensionContext context,
+                                                VectorInventorySnapshot snapshot) {
+        return context != null && snapshot != null
+                && context.isInventorySnapshotSubscribed()
+                && context.hasPermission("inventory_read");
+    }
+
+    /** At most one inventory callback per second; monotonic clock wrap is treated as due. */
+    static boolean shouldSendInventorySnapshot(long nowNanos, long previousNanos) {
+        return previousNanos == Long.MIN_VALUE || nowNanos < previousNanos
+                || nowNanos - previousNanos >= 1_000_000_000L;
     }
 
     public static synchronized void shutdown() {
@@ -95,6 +130,7 @@ public final class VectorExtensionManager {
             log(id, "Ошибка onDisable: " + describe(exception));
         } finally {
             registered.context.clearSubscriptions();
+            registered.lastInventorySnapshotNanos = Long.MIN_VALUE;
             registered.active = false;
         }
     }
@@ -133,6 +169,7 @@ public final class VectorExtensionManager {
         private final VectorExtension extension;
         private final VectorExtensionContext context;
         private boolean active;
+        private long lastInventorySnapshotNanos = Long.MIN_VALUE;
 
         private RegisteredExtension(VectorExtension extension, VectorExtensionContext context) {
             this.extension = extension;
