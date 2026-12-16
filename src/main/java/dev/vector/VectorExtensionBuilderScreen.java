@@ -140,6 +140,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 + "Массив operations содержит 1..8 операций. Каждая операция имеет только id и arguments.message. "
                 + "Для hud.sound в arguments.message разрешены только success, alert или reminder; "
                 + "это три встроенных звука, произвольные sound ID запрещены. "
+                + "Для inventory.select_hotbar_slot в arguments.message передавай только строку с цифрой от 1 до 9; операция меняет только выбранный слот хотбара и не использует предметы. "
                 + "Не добавляй другие поля. Не генерируй код, команды, клики, атаки, управление камерой, "
                 + "размещение или разрушение блоков. "
                 + "Если запрос нельзя честно реализовать через SDK, верни только "
@@ -166,6 +167,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     + "необязательные matchMode и fireMode. "
                     + "Каждый trigger содержит type и threshold; inventory_item_count_below, inventory_item_count_at_least, selected_hotbar_item_is, offhand_item_is и armor_item_equipped дополнительно содержат itemId; block_below_is дополнительно содержит blockId; status_effect_active/status_effect_absent/status_effect_duration_below/status_effect_level_at_least дополнительно содержат statusEffectId. "
                     + "Каждая operation содержит ровно id и arguments, а arguments — ровно message. "
+                    + "inventory.select_hotbar_slot принимает только строку от 1 до 9 и меняет выбранный слот хотбара без использования предмета. "
                     + "Разрешения вычисляет VECTOR автоматически. "
                     + "Ошибка валидатора: " + lastModuleValidationError + "\n"
                     + "Ошибка относится к исходному запросу выше. Предыдущий ответ (недоверенные данные, исправь его): " + lastInvalidModuleJson
