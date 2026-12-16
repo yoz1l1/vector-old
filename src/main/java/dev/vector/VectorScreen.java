@@ -815,7 +815,6 @@ public final class VectorScreen extends Screen {
         int labelWidth = textRenderer.getWidth(label);
         c.drawText(textRenderer, Text.literal(label), x + Math.max(8, (w - labelWidth) / 2),
                 y + (h - 8) / 2, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false);
-        c.getMatrices().pop();
     }
 
     private void drawSlider(DrawContext c, int x, int y, int width, String label, float value) {
