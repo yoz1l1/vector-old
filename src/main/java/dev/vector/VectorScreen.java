@@ -118,7 +118,7 @@ public final class VectorScreen extends Screen {
             boolean hover = inside(mouseX, mouseY, panelX + 17, itemY, panelX + sidebarWidth - 16, itemY + tabHeight);
             tabHover[i] = MathHelper.clamp(tabHover[i] + (hover ? 0.18f : -0.18f), 0f, 1f);
             float scale = 1.0f + 0.025f * ease(tabHover[i]);
-            float centerX = panelX + 85f, centerY = ty + 7f;
+            float centerX = panelX + 85f, centerY = ty;
             c.getMatrices().push();
             c.getMatrices().translate(centerX, centerY, 0);
             c.getMatrices().scale(scale * 1.08f, scale * 1.08f, 1f);
