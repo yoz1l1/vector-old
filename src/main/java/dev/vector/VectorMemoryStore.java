@@ -195,7 +195,12 @@ public final class VectorMemoryStore {
             for (int i = first; i < lines.length; i++) {
                 if (lines[i].isBlank()) continue;
                 try {
-                    result.add(JsonParser.parseString(lines[i]).getAsJsonObject());
+                    JsonObject entry = JsonParser.parseString(lines[i]).getAsJsonObject();
+                    // A syntactically valid JSON line can still have an invalid history schema.
+                    // Filter it here so one damaged record cannot break AI context construction.
+                    if (stringProperty(entry, "user") == null
+                            || stringProperty(entry, "assistant") == null) continue;
+                    result.add(entry);
                 } catch (Exception ignored) {}
             }
         } catch (IOException exception) {

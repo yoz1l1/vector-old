@@ -98,6 +98,23 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void recentHistorySkipsValidJsonWithNonStringDialogueFields() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
+        Files.writeString(history, """
+                {"user":{"text":"wrong type"},"assistant":"must be skipped"}
+                {"user":"wrong assistant type","assistant":["not a string"]}
+                {"user":"valid user","assistant":"valid assistant"}
+                """);
+
+        List<JsonObject> records = VectorMemoryStore.recentHistory(10);
+
+        assertEquals(1, records.size());
+        assertEquals("valid user", records.get(0).get("user").getAsString());
+        assertEquals("valid assistant", records.get(0).get("assistant").getAsString());
+    }
+
+    @Test
     void recentHistoryDoesNotScanBeyondConfiguredTail() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
