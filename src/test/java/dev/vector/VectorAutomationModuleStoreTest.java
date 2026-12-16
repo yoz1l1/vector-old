@@ -34,9 +34,9 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("«ниже 4 HP»"));
         assertTrue(contract.contains("«ниже 4 сердец»"));
         assertTrue(contract.contains("Do not output permissions"));
-        assertTrue(contract.contains("health_below threshold 10"));
+        assertTrue(contract.contains("health_below is strict (<)"));
         assertTrue(contract.contains("health_at_most"));
-        assertTrue(contract.contains("Convert hearts to HP"));
+        assertTrue(contract.contains("2 HP = 1 full heart"));
         assertTrue(contract.contains("4 или меньше иконок еды"));
         assertTrue(contract.contains("durability_below threshold 20"));
         assertTrue(contract.contains("matchMode all"));
