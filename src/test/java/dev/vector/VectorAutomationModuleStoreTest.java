@@ -41,6 +41,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("strict comparison"));
         assertTrue(contract.contains("inventory_item_count_below"));
         assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("saturation_below"));
         assertTrue(contract.contains("itemId=minecraft:diamond"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
         assertFalse(contract.contains("nearby_players_read"));
@@ -279,6 +280,35 @@ class VectorAutomationModuleStoreTest {
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidItemId));
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unexpectedItemId));
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
+    void saturationAutomationInfersDefaultOffPlayerStatusPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Low saturation reminder",
+                  "cooldownSeconds": 60,
+                  "triggers": [{"type": "saturation_below", "threshold": 3}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Food saturation is low"}}]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("player_status_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        var lowSaturation = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 0,
+                true, false, false, false, false, false, false, false, false,
+                0, 0, 0, 0, 64, 0, 0, 2.5f);
+        var healthySaturation = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 0,
+                true, false, false, false, false, false, false, false, false,
+                0, 0, 0, 0, 64, 0, 0, 3.0f);
+        assertTrue(rule.matches(lowSaturation));
+        assertFalse(rule.matches(healthySaturation));
     }
 
     @Test
