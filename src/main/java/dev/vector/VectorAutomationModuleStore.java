@@ -547,6 +547,9 @@ public final class VectorAutomationModuleStore {
         public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory) {
             if (VectorExtensionSdk.requiresItemId(type)) {
                 if (inventory == null || !VectorExtensionSdk.isValidItemId(itemId)) return false;
+                if ("selected_hotbar_item_is".equals(type)) {
+                    return threshold == 1 && inventory.selectedItemIs(itemId);
+                }
                 int itemCount = inventory.countItem(itemId);
                 return "inventory_item_count_below".equals(type)
                         ? itemCount < threshold
