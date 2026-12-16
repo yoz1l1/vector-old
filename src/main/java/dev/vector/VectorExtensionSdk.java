@@ -302,10 +302,10 @@ public final class VectorExtensionSdk {
                 .append("- «здоровье ниже 5 сердец» => health_below threshold 10. Convert hearts to HP by multiplying by 2. \n")
                 .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
-                .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \\n")
-                                .append("- «блок под ногами — камень» => block_below_is with blockId=minecraft:stone and threshold=1; this reads exactly one block below the current player. \\n")
-                .append("- «блочный свет ниже 5» => block_light_below threshold 5; «небесный свет ниже 8» => sky_light_below threshold 8; both refer only to the same block below the current player. \\n")
-.append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \\n")
+                .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \n")
+                                .append("- «блок под ногами — камень» => block_below_is with blockId=minecraft:stone and threshold=1; this reads exactly one block below the current player. \n")
+                .append("- «блочный свет ниже 5» => block_light_below threshold 5; «небесный свет ниже 8» => sky_light_below threshold 8; both refer only to the same block below the current player. \n")
+.append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \n")
                 .append("- «алмазов в инвентаре меньше 5» => inventory_item_count_below with itemId=minecraft:diamond and threshold=5; «есть хотя бы 3 железных слитка» => inventory_item_count_at_least with itemId=minecraft:iron_ingot and threshold=3. Count all occupied slots in the player inventory only. \n")
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
@@ -342,13 +342,13 @@ public final class VectorExtensionSdk {
     public static String getModelContract() {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
                 + "hunger_below: порог 1..19 единиц еды;\n"
-                + "saturation_below: порог 1..20 единиц насыщения еды; требуется player_status_read;\\n"
+                + "saturation_below: порог 1..20 единиц насыщения еды; требуется player_status_read;\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
                 + "health_at_most: порог 0..20 HP включительно;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
                 + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
-                + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"\n                + "block_below_is: threshold=1 and blockId is a namespaced block registry ID; compares only the block directly under the current player; requires world_info_read;\\n"\n                + "block_light_below/sky_light_below: threshold 1..15; compare block light or sky light at the block directly under the current player; -1 means unavailable; requires world_info_read;\\n"
+                + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"\n                + "block_below_is: threshold=1 and blockId is a namespaced block registry ID; compares only the block directly under the current player; requires world_info_read;\n"\n                + "block_light_below/sky_light_below: threshold 1..15; compare block light or sky light at the block directly under the current player; -1 means unavailable; requires world_info_read;\n"
                 + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\n"
                 + "biome_category: порог 0 пустыня, 1 джунгли, 2 океан, 3 снежный биом, 4 лес, 5 равнины, 6 саванна, 7 болото, 8 бедлендс, 9 тайга, 10 грибные поля, 11 биомы Незера, 12 биомы Энда; неизвестные/пользовательские биомы не совпадают; требуется world_info_read.\n"
                 + "player_y_below: порог -2048..2048 — срабатывает, когда координата Y игрока строго ниже порога; требуется player_position_read.\n"
@@ -362,7 +362,7 @@ public final class VectorExtensionSdk {
                 + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
                 + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\n"
                 + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"
-                + "selected_hotbar_item_is: threshold=1 and itemId is an exact namespaced item ID; checks the active hotbar slot; requires inventory_read;\\n"
+                + "selected_hotbar_item_is: threshold=1 and itemId is an exact namespaced item ID; checks the active hotbar slot; requires inventory_read;\n"
                 + "selected_hotbar_item_empty: порог 1 (включено), когда выбранный слот хотбара пуст; требуется inventory_read.\n"
                 + "inventory_empty: порог 1 (включено), когда все слоты инвентаря пусты; требуется inventory_read.\n"
                 + "inventory_occupied_slots_below: порог 1..41 — число занятых слотов меньше порога; требуется inventory_read.\n"
