@@ -106,6 +106,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
+            PoisonNoticeHud.tick(client);
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
                 else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
@@ -129,6 +130,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorExtensionManager.shutdown();
             voiceInput.close();
             if (promptVoiceInput != null) promptVoiceInput.close();
+            PoisonNoticeHud.reset();
             VoiceOutput.stop();
             LocalQwenRuntime.shutdown();
         });
@@ -136,6 +138,7 @@ public final class VectorClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             VectorHud.render(drawContext);
             VectorToastHud.render(drawContext);
+            PoisonNoticeHud.render(drawContext);
             if (recording && VectorConfig.showHud) {
                 long now = System.currentTimeMillis();
                 String label = "REC";

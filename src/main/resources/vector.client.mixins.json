@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.vector.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "vector-refmap.json",
+  "client": [
+    "ClientPlayNetworkHandlerMixin",
+    "MouseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
