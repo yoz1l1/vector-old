@@ -638,7 +638,8 @@ public final class VectorScreen extends Screen {
                 (95 - VectorConfig.backgroundOpacity) / 80.0f);
         drawSlider(c, x, y + 282, 300, "МАСШТАБ МЕНЮ", (VectorConfig.uiScale - 0.55f) / 0.45f);
         drawButton(c, x + 315, y + 246, 200, 26,
-                "КЛАВИША ТЕЛЕФОНА: " + keyName(VectorConfig.phoneKey), accent);
+                bindingAction != null && bindingAction.equals("phone")
+                        ? "НАЖМИ КЛАВИШУ..." : "ТЕЛЕФОН: " + keyName(VectorConfig.phoneKey), accent);
         drawSlider(c, x + 315, y + 282, 190, "МАСШТАБ ТЕЛЕФОНА",
                 (VectorConfig.phoneScale - 0.65f) / 0.50f);
         c.drawText(textRenderer, Text.literal("Размер обоих интерфейсов меняется сразу"), x, y + 310, 0xFF91A9B8, false);
