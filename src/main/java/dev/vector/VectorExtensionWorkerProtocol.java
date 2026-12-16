@@ -248,10 +248,23 @@ public final class VectorExtensionWorkerProtocol {
                         throw new IOException("Некорректные данные события player_snapshot.");
                     }
                 } else if ("world_snapshot".equals(event)) {
-                    requireKeys(payload, Set.of("event", "worldTime", "dimension", "raining", "thundering"));
+                    requireKeys(payload, Set.of("event", "worldTime", "dimension", "raining", "thundering",
+                            "blockBelowId", "blockLight", "skyLight"));
                     requireString(payload, "dimension", 3, 128);
+                    JsonElement blockIdValue = payload.get("blockBelowId");
+                    if (blockIdValue == null || !blockIdValue.isJsonPrimitive()
+                            || !blockIdValue.getAsJsonPrimitive().isString()) {
+                        throw new IOException("Поле blockBelowId должно быть строкой.");
+                    }
+                    String blockBelowId = blockIdValue.getAsString();
+                    boolean validBlockId = blockBelowId.isEmpty()
+                            || (blockBelowId.length() <= 128
+                            && blockBelowId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"));
                     if (!payload.get("dimension").getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                            || !validBlockId
                             || !isExactIntegerInRange(payload.get("worldTime"), 0, 23_999)
+                            || !isExactIntegerInRange(payload.get("blockLight"), -1, 15)
+                            || !isExactIntegerInRange(payload.get("skyLight"), -1, 15)
                             || !isBoolean(payload.get("raining"))
                             || !isBoolean(payload.get("thundering"))) {
                         throw new IOException("Некорректные данные события world_snapshot.");
