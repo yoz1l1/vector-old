@@ -22,4 +22,7 @@ public interface VectorExtension {
 
     /** Called only after explicit subscription and the player_status_read grant. */
     default void onPlayerSnapshot(VectorExtensionContext context, VectorExtensionSnapshot snapshot) throws Exception {}
+
+    /** Called only after explicit subscription and the inventory_read grant; contains IDs and counts from this player only. */
+    default void onInventorySnapshot(VectorExtensionContext context, VectorInventorySnapshot snapshot) throws Exception {}
 }
