@@ -185,13 +185,20 @@ public final class VectorPhoneScreen extends Screen {
         rounded(c, 12, 112, 336, 424, 24, 0xFF111E2A);
         rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
         c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 127, 0xFFDCEAF2, true);
-        c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ИСТОРИЯ"), 27, 143, 0xFF7395A8, false);
+        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 143, 0xFF7395A8, false);
         String contextStatus = requestPending ? "VECTOR ДУМАЕТ…"
                 : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "QWEN · ЛОКАЛЬНО"
-                : VectorConfig.shareConversationContext ? "ОБЛАКО · КОНТЕКСТ ВКЛ."
-                : "ОБЛАКО · КОНТЕКСТ ВЫКЛ.";
-        c.drawText(textRenderer, Text.literal(contextStatus), 177, 143,
+                : VectorConfig.shareConversationContext ? "КОНТЕКСТ: ВКЛЮЧЁН"
+                : "КОНТЕКСТ: ВЫКЛЮЧЕН";
+        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(contextStatus, 164)), 177, 143,
                 requestPending ? 0xFF79DDF5 : 0xFF8DAFC0, false);
+        String visibleStatus = status == null || status.isBlank() ? "" : textRenderer.trimToWidth(status, 304);
+        if (!visibleStatus.isBlank()) {
+            int statusColor = status.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
+                    || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
+                    ? 0xFFFFB8B8 : 0xFF85AFC2;
+            c.drawText(textRenderer, Text.literal(visibleStatus), 27, 157, statusColor, false);
+        }
 
         int viewportTop = 169;
         int viewportBottom = 521;
@@ -402,19 +409,16 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private void appendVisibleMessage(String role, String message) {
-        boolean saved = VectorPhoneChatStore.append(role, message);
-        if (saved) {
-            refreshMessages();
-            return;
-        }
-        // Keep the conversation usable even when the local history file is temporarily unwritable.
-        List<VectorPhoneChatStore.Message> fallback = new ArrayList<>(chatMessages);
-        fallback.add(new VectorPhoneChatStore.Message(System.currentTimeMillis(), role,
-                message == null ? "" : message.substring(0, Math.min(6000, message.length()))));
-        if (fallback.size() > 200) fallback = new ArrayList<>(fallback.subList(fallback.size() - 200, fallback.size()));
-        chatMessages = List.copyOf(fallback);
+        String safe = message == null ? "" : message.substring(0, Math.min(6000, message.length()));
+        // Update the visible transcript first; disk errors must never hide an AI reply.
+        List<VectorPhoneChatStore.Message> updated = new ArrayList<>(chatMessages);
+        updated.add(new VectorPhoneChatStore.Message(System.currentTimeMillis(), role, safe));
+        if (updated.size() > 200) updated = new ArrayList<>(updated.subList(updated.size() - 200, updated.size()));
+        chatMessages = List.copyOf(updated);
         bubbleLayoutDirty = true;
-        VectorToastHud.show("VECTOR", "Не удалось записать историю на диск. Сообщение останется в текущем окне.");
+        if (!VectorPhoneChatStore.append(role, safe)) {
+            VectorToastHud.show("VECTOR", "История не записалась на диск. Сообщение осталось в открытом диалоге.");
+        }
     }
 
     private void sendMessage() {
