@@ -174,6 +174,7 @@ public final class AIService {
             instructionParts.add(instructionText);
             instruction.add("parts", instructionParts);
             body.remove("messages");
+            body.remove("temperature");
             body.add("systemInstruction", instruction);
             JsonArray contents = new JsonArray();
             JsonObject content = new JsonObject();
