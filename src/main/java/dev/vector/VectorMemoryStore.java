@@ -167,19 +167,9 @@ public final class VectorMemoryStore {
         try (RandomAccessFile file = new RandomAccessFile(historyFile.toFile(), "r")) {
             long fileLength = file.length();
             long minimumPosition = Math.max(0L, fileLength - MAX_HISTORY_TAIL_BYTES);
-            long position = fileLength;
-            int newlineCount = 0;
-            byte[] chunk = new byte[8192];
-            while (position > minimumPosition && newlineCount <= boundedTurns) {
-                int count = (int) Math.min(chunk.length, position - minimumPosition);
-                position -= count;
-                file.seek(position);
-                file.readFully(chunk, 0, count);
-                for (int i = count - 1; i >= 0; i--) {
-                    if (chunk[i] == '\n') newlineCount++;
-                }
-            }
-
+            // Read the bounded tail, not merely the last N physical lines: malformed
+            // records must not hide earlier valid turns from the conversation context.
+            long position = minimumPosition;
             long tailLength = fileLength - position;
             if (tailLength <= 0 || tailLength > MAX_HISTORY_TAIL_BYTES) return result;
             byte[] tail = new byte[(int) tailLength];
@@ -191,17 +181,20 @@ public final class VectorMemoryStore {
                 if (firstLineBreak >= 0) text = text.substring(firstLineBreak + 1);
             }
             String[] lines = text.split("\\R");
-            int first = Math.max(0, lines.length - boundedTurns);
-            for (int i = first; i < lines.length; i++) {
+            List<JsonObject> newestFirst = new ArrayList<>(boundedTurns);
+            for (int i = lines.length - 1; i >= 0 && newestFirst.size() < boundedTurns; i--) {
                 if (lines[i].isBlank()) continue;
                 try {
                     JsonObject entry = JsonParser.parseString(lines[i]).getAsJsonObject();
                     // A syntactically valid JSON line can still have an invalid history schema.
-                    // Filter it here so one damaged record cannot break AI context construction.
+                    // Skip it and continue looking for the newest valid dialogue records.
                     if (stringProperty(entry, "user") == null
                             || stringProperty(entry, "assistant") == null) continue;
-                    result.add(entry);
+                    newestFirst.add(entry);
                 } catch (Exception ignored) {}
+            }
+            for (int i = newestFirst.size() - 1; i >= 0; i--) {
+                result.add(newestFirst.get(i));
             }
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось прочитать историю: " + exception.getMessage());
