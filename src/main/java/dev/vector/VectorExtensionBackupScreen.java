@@ -27,16 +27,13 @@ public final class VectorExtensionBackupScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
+        VectorUiStyle.drawBackdrop(context, width, height);
         int panelWidth = Math.min(620, width - 24);
         int left = (width - panelWidth) / 2;
         int top = Math.max(12, (height - 350) / 2);
-        context.fill(left, top, left + panelWidth, top + 350, 0xEE101B26);
-        context.drawText(textRenderer, Text.literal("ВОССТАНОВЛЕНИЕ РАСШИРЕНИЙ"),
-                left + 14, top + 14, 0xFF8BE0FF, false);
-        context.drawText(textRenderer, Text.literal("Восстановление всегда требует нового одобрения."),
-                left + 14, top + 32, 0xFF91A9B8, false);
-        context.drawText(textRenderer, Text.literal("Все разрешения после восстановления выключены."),
-                left + 14, top + 44, 0xFF91A9B8, false);
+        VectorUiStyle.drawPanel(context, left, top, panelWidth, 350);
+        VectorUiStyle.drawHeading(context, textRenderer, "ВОССТАНОВЛЕНИЕ РАСШИРЕНИЙ",
+                "Восстановление требует нового одобрения. Все права остаются выключенными.", left, top, panelWidth);
 
         int start = page * 8;
         if (backups.isEmpty()) {
@@ -47,12 +44,13 @@ public final class VectorExtensionBackupScreen extends Screen {
                 int row = i - start;
                 int y = top + 66 + row * 30;
                 String name = backups.get(i);
-                context.fill(left + 12, y, left + panelWidth - 12, y + 25, 0x66304455);
+                VectorUiStyle.drawCard(context, left + 12, y, panelWidth - 24, 25, false);
                 String visible = name.length() > 45 ? name.substring(0, 42) + "..." : name;
                 context.drawText(textRenderer, Text.literal(visible), left + 20, y + 9, 0xFFD8E5ED, false);
                 int buttonX = left + panelWidth - 142;
-                context.fill(buttonX, y + 2, buttonX + 118, y + 23, 0xFF23465A);
-                context.drawBorder(buttonX, y + 2, 118, 21, 0xFF5595B5);
+                context.fill(buttonX, y + 2, buttonX + 118, y + 23, 0xFF1E4357);
+                context.fill(buttonX, y + 2, buttonX + 2, y + 23, 0xFF55D8FF);
+                context.drawBorder(buttonX, y + 2, 118, 21, 0x665C9CB8);
                 context.drawCenteredTextWithShadow(textRenderer, Text.literal("ВОССТАНОВИТЬ"),
                         buttonX + 59, y + 8, 0xFFFFFFFF);
             }
@@ -69,8 +67,9 @@ public final class VectorExtensionBackupScreen extends Screen {
     }
 
     private void drawFooterButton(DrawContext context, int x, int y, int buttonWidth, String label) {
-        context.fill(x, y, x + buttonWidth, y + 22, 0xFF23465A);
-        context.drawBorder(x, y, buttonWidth, 22, 0xFF5595B5);
+        context.fill(x, y, x + buttonWidth, y + 22, 0xFF1C394A);
+        context.fill(x, y, x + 2, y + 22, 0xFF55D8FF);
+        context.drawBorder(x, y, buttonWidth, 22, 0x665C9CB8);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal(label),
                 x + buttonWidth / 2, y + 7, 0xFFFFFFFF);
     }
