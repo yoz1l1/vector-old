@@ -350,6 +350,7 @@ public final class VectorExtensionSdk {
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
                 + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
                 + "block_below_is: threshold=1 and blockId is a namespaced block registry ID; compares only the block directly under the current player; requires world_info_read.\n"
+                + "Example: block_below_is with blockId=minecraft:stone and threshold=1 checks exactly the block directly below the current player.\n"
                 + "block_light_below/sky_light_below: threshold 1..15; compare block light or sky light at the block directly under the current player; -1 means unavailable; requires world_info_read.\n"
                 + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\n"
                 + "biome_category: порог 0 пустыня, 1 джунгли, 2 океан, 3 снежный биом, 4 лес, 5 равнины, 6 саванна, 7 болото, 8 бедлендс, 9 тайга, 10 грибные поля, 11 биомы Незера, 12 биомы Энда; неизвестные/пользовательские биомы не совпадают; требуется world_info_read.\n"
