@@ -128,8 +128,12 @@ public final class VectorPhoneScreen extends Screen {
         rounded(c, 13, chatTop - 5, 314, chatBottom - chatTop + 10, 20, 0x661A2A38);
         c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ ЛОКАЛЬНО"), 25, chatTop + 2,
                 0xFF63869B, false);
-        c.drawText(textRenderer, Text.literal(requestPending ? "● VECTOR ПЕЧАТАЕТ" : "● ОТВЕТ ОТ AI-ПРОВАЙДЕРА"),
-                25, chatTop + 16, requestPending ? 0xFF79DDF5 : 0xFF7ED7B0, false);
+        String contextStatus = requestPending ? "● VECTOR ПЕЧАТАЕТ"
+                : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "● ЛОКАЛЬНАЯ МОДЕЛЬ"
+                : VectorConfig.shareConversationContext ? "● КОНТЕКСТ В ЗАПРОСЕ"
+                : "● ОБЛАЧНЫЙ КОНТЕКСТ ВЫКЛЮЧЕН";
+        c.drawText(textRenderer, Text.literal(contextStatus), 25, chatTop + 16,
+                requestPending ? 0xFF79DDF5 : 0xFF7ED7B0, false);
 
         int viewportTop = chatTop + 34;
         int viewportBottom = chatBottom - 8;
