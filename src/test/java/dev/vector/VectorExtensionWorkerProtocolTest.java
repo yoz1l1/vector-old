@@ -197,26 +197,49 @@ class VectorExtensionWorkerProtocolTest {
         String valid = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
-                 "dimension":"minecraft:overworld","raining":true,"thundering":false}}
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
                 """;
         var decoded = VectorExtensionWorkerProtocol.decode(valid, "worker_test");
         assertEquals("world_snapshot", decoded.payload.get("event").getAsString());
         assertEquals("minecraft:overworld", decoded.payload.get("dimension").getAsString());
+        assertEquals("minecraft:stone", decoded.payload.get("blockBelowId").getAsString());
+        assertEquals(4, decoded.payload.get("blockLight").getAsInt());
+        assertEquals(12, decoded.payload.get("skyLight").getAsInt());
 
         String fractionalTime = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000.5,
-                 "dimension":"minecraft:overworld","raining":true,"thundering":false}}
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
                 """;
         String invalidDimension = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
-                 "dimension":"../../outside","raining":true,"thundering":false}}
+                 "dimension":"../../outside","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
                 """;
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(fractionalTime, "worker_test"));
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(invalidDimension, "worker_test"));
+    }
+
+    @Test
+    void rejectsWorldSnapshotWithInvalidLocalBlockOrLightValues() {
+        String invalidBlock = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"minecraft:overworld","raining":false,"thundering":false,
+                 "blockBelowId":"../../outside","blockLight":4,"skyLight":12}}
+                """;
+        String invalidLight = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"minecraft:overworld","raining":false,"thundering":false,
+                 "blockBelowId":"minecraft:stone","blockLight":16,"skyLight":12}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidBlock, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidLight, "worker_test"));
     }
 
     @Test
