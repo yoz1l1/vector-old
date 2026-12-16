@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most", "inventory_item_count_below", "inventory_item_count_at_least"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit", "nearby_players_read", "player_list_read"),
@@ -49,6 +49,16 @@ class VectorExtensionSdkTest {
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("inventory_empty"));
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("inventory_occupied_slots_below"));
         assertEquals(41, VectorExtensionSdk.getTrigger("inventory_occupied_slots_below").maximumThreshold());
+        for (String id : java.util.Set.of("inventory_item_count_below", "inventory_item_count_at_least")) {
+            assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission(id));
+            assertEquals(1, VectorExtensionSdk.getTrigger(id).minimumThreshold());
+            assertEquals(VectorInventorySnapshot.MAX_TOTAL_ITEM_COUNT, VectorExtensionSdk.getTrigger(id).maximumThreshold());
+        }
+        assertTrue(VectorExtensionSdk.requiresItemId("inventory_item_count_below"));
+        assertFalse(VectorExtensionSdk.requiresItemId("health_below"));
+        assertTrue(VectorExtensionSdk.isValidItemId("minecraft:diamond"));
+        assertTrue(VectorExtensionSdk.isValidItemId("example:blue_gem"));
+        assertFalse(VectorExtensionSdk.isValidItemId("../diamond"));
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_slot"));
         assertEquals(0, VectorExtensionSdk.getTrigger("selected_hotbar_slot").minimumThreshold());
         assertEquals(8, VectorExtensionSdk.getTrigger("selected_hotbar_slot").maximumThreshold());
@@ -120,6 +130,9 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("selected_hotbar_item_empty"));
         assertTrue(contract.contains("inventory_empty"));
         assertTrue(contract.contains("inventory_occupied_slots_below"));
+        assertTrue(contract.contains("inventory_item_count_below"));
+        assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("itemId is a namespaced item registry ID"));
         assertTrue(contract.contains("selected_hotbar_slot"));
         assertTrue(contract.contains("selected_hotbar_item_count_below"));
         assertTrue(contract.contains("player_on_ground"));
