@@ -19,10 +19,12 @@ class VectorWorldSnapshotTest {
     void exposesOnlyTheBlockDirectlyBelowPlayerAndBoundedLightValues() {
         var snapshot = new VectorWorldSnapshot(
                 12_000, "minecraft:overworld", false, false,
-                "minecraft:stone", 4, 12);
+                "minecraft:stone", 4, 12, 5, 16);
         assertEquals("minecraft:stone", snapshot.blockBelowId());
         assertEquals(4, snapshot.blockLight());
         assertEquals(12, snapshot.skyLight());
+        assertEquals(5, snapshot.biomeCategory());
+        assertEquals(16, snapshot.structureCategory());
     }
 
     @Test
@@ -32,6 +34,8 @@ class VectorWorldSnapshotTest {
         assertEquals(VectorWorldSnapshot.NO_BLOCK_DATA, snapshot.blockBelowId());
         assertEquals(VectorWorldSnapshot.NO_LIGHT_DATA, snapshot.blockLight());
         assertEquals(VectorWorldSnapshot.NO_LIGHT_DATA, snapshot.skyLight());
+        assertEquals(VectorWorldSnapshot.NO_BIOME_DATA, snapshot.biomeCategory());
+        assertEquals(VectorWorldSnapshot.NO_STRUCTURE_DATA, snapshot.structureCategory());
     }
 
     @Test
@@ -45,6 +49,12 @@ class VectorWorldSnapshotTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new VectorWorldSnapshot(100, "minecraft:overworld",
                         false, false, "minecraft:stone", 4, -2));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, "minecraft:stone", 4, 12, 13, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, "minecraft:stone", 4, 12, 0, 17));
         assertThrows(IllegalArgumentException.class,
                 () -> new VectorWorldSnapshot(100, "minecraft:overworld",
                         false, false, null, 4, 12));

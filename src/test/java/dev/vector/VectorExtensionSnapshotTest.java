@@ -351,6 +351,42 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void playerStatusSnapshotRedactsWorldPositionAndInventoryFields() {
+        var full = new VectorExtensionSnapshot(7, 8.5f, 50, 7, 240, 6500,
+                true, true, 4, 8,
+                false, true, true, true, true, true, true, true, true,
+                12, 1, 5, 16, 64, 100, -200, 3.5f);
+
+        var status = full.forPlayerStatusRead();
+
+        assertEquals(7, status.foodLevel());
+        assertEquals(8.5f, status.health());
+        assertEquals(50, status.lowestEquippedDurabilityPercent());
+        assertEquals(7, status.experienceLevel());
+        assertEquals(240, status.airSupply());
+        assertEquals(3.5f, status.foodSaturation());
+        assertFalse(status.onGround());
+        assertTrue(status.sprinting());
+        assertTrue(status.sneaking());
+        assertTrue(status.swimming());
+        assertEquals(VectorExtensionSnapshot.NO_WORLD_TIME_DATA, status.worldTime());
+        assertFalse(status.raining());
+        assertFalse(status.thundering());
+        assertEquals(-1, status.selectedHotbarSlot());
+        assertEquals(-1, status.selectedHotbarItemCount());
+        assertEquals(-1, status.inventoryOccupiedSlots());
+        assertEquals(VectorExtensionSnapshot.NO_DIMENSION_DATA, status.dimension());
+        assertEquals(VectorExtensionSnapshot.NO_BIOME_DATA, status.biomeCategory());
+        assertEquals(VectorExtensionSnapshot.NO_STRUCTURE_DATA, status.structureCategory());
+        assertEquals(VectorExtensionSnapshot.NO_PLAYER_Y_DATA, status.playerY());
+        assertEquals(VectorExtensionSnapshot.NO_PLAYER_XZ_DATA, status.playerX());
+        assertEquals(VectorExtensionSnapshot.NO_PLAYER_XZ_DATA, status.playerZ());
+        assertFalse(status.matchesTrigger("world_dimension", 1));
+        assertFalse(status.matchesTrigger("inventory_empty", 1));
+        assertFalse(status.matchesTrigger("player_y_below", 100));
+    }
+
+    @Test
     void snapshotIsAnImmutableScalarRecordWithoutGameObjectAccessors() {
         var snapshot = new VectorExtensionSnapshot(12, 18.0f, 75);
 

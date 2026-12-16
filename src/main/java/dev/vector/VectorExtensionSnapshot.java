@@ -303,6 +303,20 @@ public record VectorExtensionSnapshot(int foodLevel, float health,
         }
     }
 
+    /**
+     * Returns only fields authorized by player_status_read.
+     * World, position and inventory values remain unavailable until their own
+     * independent permissions and snapshot subscriptions are granted.
+     */
+    VectorExtensionSnapshot forPlayerStatusRead() {
+        return new VectorExtensionSnapshot(
+                foodLevel, health, lowestEquippedDurabilityPercent, experienceLevel, airSupply,
+                NO_WORLD_TIME_DATA, false, false, -1, -1,
+                onGround, sprinting, sneaking, swimming, touchingWater, climbing, fallFlying, inLava, wet,
+                -1, NO_DIMENSION_DATA, NO_BIOME_DATA, NO_STRUCTURE_DATA,
+                NO_PLAYER_Y_DATA, NO_PLAYER_XZ_DATA, NO_PLAYER_XZ_DATA, foodSaturation);
+    }
+
     /** Captures only explicitly approved scalar fields on the client thread. */
     static VectorExtensionSnapshot capture(MinecraftClient client) {
         if (client == null || client.player == null) return null;

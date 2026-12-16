@@ -247,6 +247,8 @@ public final class VectorExtensionWorkerSupervisor {
         payload.addProperty("blockBelowId", snapshot.blockBelowId());
         payload.addProperty("blockLight", snapshot.blockLight());
         payload.addProperty("skyLight", snapshot.skyLight());
+        payload.addProperty("biomeCategory", snapshot.biomeCategory());
+        payload.addProperty("structureCategory", snapshot.structureCategory());
         boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
                 "event", extensionId, null, payload));
         if (sent) entry.lastWorldSnapshotSentNanos = nowNanos;

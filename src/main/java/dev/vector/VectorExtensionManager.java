@@ -80,7 +80,7 @@ public final class VectorExtensionManager {
                         playerSnapshotCaptured = true;
                     }
                     if (snapshot != null) {
-                        registered.extension.onPlayerSnapshot(registered.context, snapshot);
+                        registered.extension.onPlayerSnapshot(registered.context, snapshot.forPlayerStatusRead());
                     }
                 } else if (registered.context.isPlayerSnapshotSubscribed()) {
                     registered.context.unsubscribeFromPlayerSnapshots();
