@@ -49,6 +49,18 @@ public final class VectorPhoneScreen extends Screen {
                 Math.min(widthLimit, heightLimit)));
     }
 
+    static float displayedScale(float configured, int screenWidth, int screenHeight) {
+        return fitScale(configured * 0.78f, screenWidth, screenHeight);
+    }
+
+    static int bottomDockY(int screenHeight, int phoneHeight) {
+        return screenHeight - phoneHeight - 8;
+    }
+
+    static int rightDockX(int screenWidth, int phoneWidth) {
+        return screenWidth - phoneWidth - 12;
+    }
+
     private int selectionStart() { return Math.min(cursorPosition, selectionAnchor); }
     private int selectionEnd() { return Math.max(cursorPosition, selectionAnchor); }
     private boolean hasSelection() { return cursorPosition != selectionAnchor; }
@@ -122,11 +134,11 @@ public final class VectorPhoneScreen extends Screen {
         int sw = context.getScaledWindowWidth();
         int sh = context.getScaledWindowHeight();
         // Keep the handset compact while retaining the user's size slider.
-        phoneScale = fitScale(VectorConfig.phoneScale * 0.78f, sw, sh);
+        phoneScale = displayedScale(VectorConfig.phoneScale, sw, sh);
         int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
         int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
-        phoneX = sw - physicalWidth - 12;
-        int targetY = sh - physicalHeight - 8;
+        phoneX = rightDockX(sw, physicalWidth);
+        int targetY = bottomDockY(sh, physicalHeight);
         // The resting position is always bottom-right docked; the opening motion rises into it.
         phoneY = Math.round(targetY + (physicalHeight + 20) * (1f - openProgress));
 
