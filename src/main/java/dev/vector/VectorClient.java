@@ -124,10 +124,10 @@ public final class VectorClient implements ClientModInitializer {
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
             PoisonNoticeHud.tick(client);
+            // Only consume the phone shortcut when no screen owns keyboard input.
+            // Otherwise a typed character matching the shortcut could close the chat.
             while (phoneKey.wasPressed()) {
-                if (client.currentScreen instanceof VectorPhoneScreen phoneScreen) {
-                    phoneScreen.close();
-                } else if (client.currentScreen == null) {
+                if (client.currentScreen == null) {
                     client.setScreen(new VectorPhoneScreen());
                 }
             }
