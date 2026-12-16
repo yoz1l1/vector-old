@@ -121,12 +121,13 @@ public final class VectorPhoneScreen extends Screen {
 
         int sw = context.getScaledWindowWidth();
         int sh = context.getScaledWindowHeight();
-        phoneScale = fitScale(VectorConfig.phoneScale, sw, sh);
+        // Keep the handset compact while retaining the user's size slider.
+        phoneScale = fitScale(VectorConfig.phoneScale * 0.78f, sw, sh);
         int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
         int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
-        phoneX = sw - physicalWidth - 8;
-        int targetY = (sh - physicalHeight) / 2;
-        // The phone stays docked on the right and rises smoothly from below the viewport.
+        phoneX = sw - physicalWidth - 12;
+        int targetY = sh - physicalHeight - 8;
+        // The resting position is always bottom-right docked; the opening motion rises into it.
         phoneY = Math.round(targetY + (physicalHeight + 20) * (1f - openProgress));
 
         int dimAlpha = Math.round(112f * openProgress);
@@ -185,12 +186,12 @@ public final class VectorPhoneScreen extends Screen {
         rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
         c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 127, 0xFFDCEAF2, true);
         c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ИСТОРИЯ"), 27, 143, 0xFF7395A8, false);
-        String contextStatus = requestPending ? "VECTOR ОБРАБАТЫВАЕТ…"
-                : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "ЛОКАЛЬНАЯ МОДЕЛЬ"
-                : VectorConfig.shareConversationContext ? "КОНТЕКСТ РАЗРЕШЁН"
-                : "ОБЛАЧНЫЙ КОНТЕКСТ ВЫКЛЮЧЕН";
+        String contextStatus = requestPending ? "VECTOR ДУМАЕТ…"
+                : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "QWEN · ЛОКАЛЬНО"
+                : VectorConfig.shareConversationContext ? "ОБЛАКО · КОНТЕКСТ ВКЛ."
+                : "ОБЛАКО · КОНТЕКСТ ВЫКЛ.";
         c.drawText(textRenderer, Text.literal(contextStatus), 177, 143,
-                requestPending ? 0xFF79DDF5 : 0xFF7ED7B0, false);
+                requestPending ? 0xFF79DDF5 : 0xFF8DAFC0, false);
 
         int viewportTop = 169;
         int viewportBottom = 521;
@@ -323,9 +324,14 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private void drawSendGlyph(DrawContext c, int x, int y, int color) {
-        c.fill(x - 7, y - 1, x + 7, y + 2, color);
-        c.fill(x + 2, y - 6, x + 8, y, color);
-        c.fill(x + 2, y + 1, x + 8, y + 7, color);
+        // Small paper-plane mark: pointed nose, swept wings and a clean inner cut.
+        c.fill(x - 8, y - 2, x + 8, y + 2, color);
+        c.fill(x + 3, y - 5, x + 8, y - 2, color);
+        c.fill(x + 3, y + 2, x + 8, y + 5, color);
+        c.fill(x - 1, y + 2, x + 2, y + 7, color);
+        c.fill(x - 3, y + 4, x, y + 8, color);
+        c.fill(x - 5, y - 1, x + 3, y + 1, 0xFF17384A);
+        c.fill(x - 3, y + 1, x - 1, y + 4, 0xFF17384A);
     }
 
     private void drawCloseAffordance(DrawContext c) {
@@ -395,42 +401,74 @@ public final class VectorPhoneScreen extends Screen {
         return true;
     }
 
+    private void appendVisibleMessage(String role, String message) {
+        boolean saved = VectorPhoneChatStore.append(role, message);
+        if (saved) {
+            refreshMessages();
+            return;
+        }
+        // Keep the conversation usable even when the local history file is temporarily unwritable.
+        List<VectorPhoneChatStore.Message> fallback = new ArrayList<>(chatMessages);
+        fallback.add(new VectorPhoneChatStore.Message(System.currentTimeMillis(), role,
+                message == null ? "" : message.substring(0, Math.min(6000, message.length()))));
+        if (fallback.size() > 200) fallback = new ArrayList<>(fallback.subList(fallback.size() - 200, fallback.size()));
+        chatMessages = List.copyOf(fallback);
+        bubbleLayoutDirty = true;
+        VectorToastHud.show("VECTOR", "Не удалось записать историю на диск. Сообщение останется в текущем окне.");
+    }
+
     private void sendMessage() {
         if (requestPending || input.isBlank()) return;
         String outgoing = input.trim();
         String context = VectorPhoneChatStore.buildRecentContext(16, 8000);
-        if (!VectorPhoneChatStore.append("user", outgoing)) {
-            status = "Не удалось сохранить сообщение.";
-            return;
-        }
         input = "";
         cursorPosition = 0;
         selectionAnchor = 0;
         inputFocused = true;
-        refreshMessages();
+        appendVisibleMessage("user", outgoing);
         requestPending = true;
         status = "VECTOR формирует ответ";
         scrollOffset = 0;
+
         AIService.askPhoneChat(outgoing, context, answer -> {
             MinecraftClient current = MinecraftClient.getInstance();
-            if (current != null) current.execute(() -> {
-                VectorPhoneChatStore.append("assistant", answer);
-                refreshMessages();
+            if (current != null) {
+                current.execute(() -> {
+                    try {
+                        if (answer == null || answer.isBlank()) {
+                            appendVisibleMessage("error", "VECTOR вернул пустой ответ. Проверь выбранную модель и её журнал.");
+                            VectorToastHud.show("VECTOR · ОШИБКА", "Модель вернула пустой ответ.");
+                            status = "Пустой ответ модели";
+                        } else {
+                            appendVisibleMessage("assistant", answer);
+                            status = "Ответ получен";
+                        }
+                        scrollOffset = 0;
+                    } finally {
+                        requestPending = false;
+                    }
+                });
+            } else {
                 requestPending = false;
-                scrollOffset = 0;
-                status = "Ответ получен";
-            });
-            else requestPending = false;
+            }
         }, error -> {
             MinecraftClient current = MinecraftClient.getInstance();
-            if (current != null) current.execute(() -> {
-                VectorPhoneChatStore.append("error", "Не удалось получить ответ: " + error);
-                refreshMessages();
+            if (current != null) {
+                current.execute(() -> {
+                    try {
+                        String detail = error == null || error.isBlank()
+                                ? "Неизвестная ошибка AI-провайдера." : error;
+                        appendVisibleMessage("error", "Не удалось получить ответ: " + detail);
+                        VectorToastHud.show("VECTOR · ОШИБКА", detail);
+                        status = "Ошибка соединения";
+                        scrollOffset = 0;
+                    } finally {
+                        requestPending = false;
+                    }
+                });
+            } else {
                 requestPending = false;
-                scrollOffset = 0;
-                status = "Ошибка соединения";
-            });
-            else requestPending = false;
+            }
         });
     }
 
