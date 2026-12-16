@@ -121,6 +121,10 @@ public final class VectorExtensionSdk {
             Map.entry("selected_hotbar_slot", new TriggerDescriptor("selected_hotbar_slot",
                     "Срабатывает, когда выбран указанный слот хотбара (0..8).", 0, 8, "номер слота хотбара",
                     "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.")),
+            Map.entry("selected_hotbar_item_is", new TriggerDescriptor("selected_hotbar_item_is",
+                    "Срабатывает, когда в выбранном слоте хотбара находится предмет с точным registry ID.",
+                    1, 1, "значение 1 (совпадение)", "inventory_read",
+                    "Разрешает читать выбранный слот хотбара и ID предмета.")),
             Map.entry("selected_hotbar_item_count_below", new TriggerDescriptor("selected_hotbar_item_count_below",
                     "Срабатывает, когда количество предметов в выбранном слоте меньше порога (1..99).",
                     1, 99, "количество предметов в выбранном слоте",
@@ -208,7 +212,7 @@ public final class VectorExtensionSdk {
     }
 
     private static final Set<String> ITEM_ID_TRIGGERS = Set.of(
-            "inventory_item_count_below", "inventory_item_count_at_least"
+            "inventory_item_count_below", "inventory_item_count_at_least", "selected_hotbar_item_is"
     );
 
     /** Whether a declarative trigger must carry a namespaced item registry ID. */
@@ -257,7 +261,7 @@ public final class VectorExtensionSdk {
                 .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
                 .append("No other root keys. Each trigger normally has exactly type (string) and threshold (integer); inventory item count triggers additionally require exactly one itemId string. ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
-                .append("Every trigger has type and threshold. The two inventory_item_count_* triggers also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. ")
+                .append("Every trigger has type and threshold. The inventory_item_count_* triggers and selected_hotbar_item_is also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
                 .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
                 .append("Russian natural-language mapping examples: \n")
@@ -266,6 +270,7 @@ public final class VectorExtensionSdk {
                 .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
                 .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \\n")
+                .append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \\n")
                 .append("- «алмазов в инвентаре меньше 5» => inventory_item_count_below with itemId=minecraft:diamond and threshold=5; «есть хотя бы 3 железных слитка» => inventory_item_count_at_least with itemId=minecraft:iron_ingot and threshold=3. Count all occupied slots in the player inventory only. \n")
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
@@ -322,6 +327,7 @@ public final class VectorExtensionSdk {
                 + "weather_clear: порог 1 (включено), когда нет дождя и грозы; требуется world_info_read.\n"
                 + "selected_hotbar_slot: порог 0..8 — номер выбранного слота хотбара; требуется inventory_read.\n"
                 + "selected_hotbar_item_count_below: порог 1..99 — количество предметов в выбранном слоте меньше порога; требуется inventory_read.\n"
+                + "selected_hotbar_item_is: threshold=1 and itemId is an exact namespaced item ID; checks the active hotbar slot; requires inventory_read;\\n"
                 + "selected_hotbar_item_empty: порог 1 (включено), когда выбранный слот хотбара пуст; требуется inventory_read.\n"
                 + "inventory_empty: порог 1 (включено), когда все слоты инвентаря пусты; требуется inventory_read.\n"
                 + "inventory_occupied_slots_below: порог 1..41 — число занятых слотов меньше порога; требуется inventory_read.\n"
