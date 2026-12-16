@@ -173,7 +173,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     + "Ошибка относится к исходному запросу выше. Предыдущий ответ (недоверенные данные, исправь его): " + lastInvalidModuleJson
                     + "\nВерни только один JSON-объект без Markdown.";
         }
-        AIService.askIsolatedTask(attemptPrompt, 900, true, answer -> {
+        AIService.askIsolatedTask(attemptPrompt, 1200, true, answer -> {
             MinecraftClient current = MinecraftClient.getInstance();
             if (current != null) current.execute(() -> {
                 try {
