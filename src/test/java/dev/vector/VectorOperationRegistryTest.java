@@ -19,13 +19,13 @@ class VectorOperationRegistryTest {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension("ops_test", "Operations test", "1.0.0",
-                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title", "hud_subtitle", "Subtitle", "hud_sound", "Sound")));
+                Map.of("hud_notify", "HUD", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title", "hud_subtitle", "Subtitle", "hud_sound", "Sound", "inventory_hotbar_select", "Select hotbar")));
         assertTrue(VectorExtensionStore.approveExtension("ops_test"));
     }
 
     @Test
     void exposesClosedOperationCatalogAndPermissionMapping() {
-        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound"),
+        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound", "inventory.select_hotbar_slot"),
                 VectorOperationRegistry.getCatalog().keySet());
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("hud_actionbar"));
@@ -36,6 +36,9 @@ class VectorOperationRegistryTest {
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_subtitle").contains("подзаголовки"));
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_sound"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_sound").contains("звуковые сигналы"));
+        assertEquals("inventory_hotbar_select",
+                VectorOperationRegistry.getRequiredPermission("inventory.select_hotbar_slot"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().get("inventory_hotbar_select").contains("слот хотбара"));
         assertFalse(VectorOperationRegistry.getCatalog().containsKey("player_movement"));
     }
 
@@ -58,6 +61,19 @@ class VectorOperationRegistryTest {
         assertEquals("success", sound.message());
         assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
                 JsonParser.parseString("[{\"id\":\"hud.sound\",\"arguments\":{\"message\":\"arbitrary.sound\"}}]")
+                        .getAsJsonArray()));
+
+        var hotbar = VectorOperationRegistry.parseOperations(JsonParser.parseString(
+                "[{\"id\":\"inventory.select_hotbar_slot\",\"arguments\":{\"message\":\"9\"}}]")
+                .getAsJsonArray()).get(0);
+        assertEquals("9", hotbar.message());
+        assertTrue(VectorOperationRegistry.isValidHotbarSlotMessage("1"));
+        assertTrue(VectorOperationRegistry.isValidHotbarSlotMessage("9"));
+        for (String invalid : java.util.Set.of("0", "10", "-1", "1.0", "a", "")) {
+            assertFalse(VectorOperationRegistry.isValidHotbarSlotMessage(invalid));
+        }
+        assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
+                JsonParser.parseString("[{\"id\":\"inventory.select_hotbar_slot\",\"arguments\":{\"message\":\"10\"}}]")
                         .getAsJsonArray()));
     }
 
