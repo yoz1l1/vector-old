@@ -345,6 +345,52 @@ class VectorAutomationModuleStoreTest {
         assertFalse(absentRule.matches(player, null, null,
                 new VectorStatusEffectSnapshot(java.util.Set.of("minecraft:poison"))));
         assertEquals(java.util.Set.of("status_effects_read"), absentRule.requiredReadPermissions);
+
+        String durationProposal = """
+                {
+                  "displayName": "Speed almost expired",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "status_effect_duration_below",
+                    "threshold": 100,
+                    "statusEffectId": "minecraft:speed"
+                  }],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Speed is about to expire"}}]
+                }
+                """;
+        String durationId = VectorAutomationModuleStore.createPendingModule(durationProposal);
+        var durationRule = VectorAutomationModuleStore.loadRule(durationId);
+        var shortEffect = new VectorStatusEffectSnapshot(java.util.Map.of(
+                "minecraft:speed", new VectorStatusEffectSnapshot.EffectData(80, 0)));
+        var exactBoundary = new VectorStatusEffectSnapshot(java.util.Map.of(
+                "minecraft:speed", new VectorStatusEffectSnapshot.EffectData(100, 0)));
+        var infiniteEffect = new VectorStatusEffectSnapshot(java.util.Map.of(
+                "minecraft:speed", new VectorStatusEffectSnapshot.EffectData(
+                        VectorStatusEffectSnapshot.INFINITE_DURATION, 0)));
+        assertTrue(durationRule.matches(player, null, null, shortEffect));
+        assertFalse(durationRule.matches(player, null, null, exactBoundary));
+        assertFalse(durationRule.matches(player, null, null, infiniteEffect));
+
+        String levelProposal = """
+                {
+                  "displayName": "Strength level two",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "status_effect_level_at_least",
+                    "threshold": 2,
+                    "statusEffectId": "minecraft:strength"
+                  }],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Strength II or higher"}}]
+                }
+                """;
+        String levelId = VectorAutomationModuleStore.createPendingModule(levelProposal);
+        var levelRule = VectorAutomationModuleStore.loadRule(levelId);
+        var levelTwo = new VectorStatusEffectSnapshot(java.util.Map.of(
+                "minecraft:strength", new VectorStatusEffectSnapshot.EffectData(200, 1)));
+        var levelOne = new VectorStatusEffectSnapshot(java.util.Map.of(
+                "minecraft:strength", new VectorStatusEffectSnapshot.EffectData(200, 0)));
+        assertTrue(levelRule.matches(player, null, null, levelTwo));
+        assertFalse(levelRule.matches(player, null, null, levelOne));
     }
 
     @Test

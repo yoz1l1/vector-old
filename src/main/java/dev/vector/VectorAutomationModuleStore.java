@@ -597,8 +597,17 @@ public final class VectorAutomationModuleStore {
                 if (statusEffects == null || !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)
                         || threshold != 1) return false;
                 boolean active = statusEffects.contains(statusEffectId);
-                return "status_effect_active".equals(type) ? active
-                        : "status_effect_absent".equals(type) && !active;
+                return switch (type) {
+                    case "status_effect_active" -> threshold == 1 && active;
+                    case "status_effect_absent" -> threshold == 1 && !active;
+                    case "status_effect_duration_below" -> {
+                        int duration = statusEffects.durationTicks(statusEffectId);
+                        yield duration >= 0 && duration < threshold;
+                    }
+                    case "status_effect_level_at_least" ->
+                            statusEffects.effectLevel(statusEffectId) >= threshold;
+                    default -> false;
+                };
             }
             if (VectorExtensionSdk.requiresItemId(type)) {
                 if (inventory == null || !VectorExtensionSdk.isValidItemId(itemId)) return false;
