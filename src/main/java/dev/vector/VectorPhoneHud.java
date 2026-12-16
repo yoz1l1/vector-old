@@ -3,7 +3,6 @@ package dev.vector;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
 
 /** Minimal transparent shortcut hint, positioned to the left of the vanilla hotbar. */
 public final class VectorPhoneHud {
