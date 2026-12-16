@@ -25,8 +25,10 @@ class VectorOperationRegistryTest {
 
     @Test
     void exposesClosedOperationCatalogAndPermissionMapping() {
-        assertEquals(java.util.Set.of("hud.notify", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound", "inventory.select_hotbar_slot"),
+        assertEquals(java.util.Set.of("hud.notify", "hud.notify_voice", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound", "inventory.select_hotbar_slot"),
                 VectorOperationRegistry.getCatalog().keySet());
+        assertTrue(VectorOperationRegistry.getCatalog().get("hud.notify_voice").contains("произносит"));
+        assertEquals("hud_notify", VectorOperationRegistry.getRequiredPermission("hud.notify_voice"));
         assertTrue(VectorOperationRegistry.getRequiredPermissions().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("hud_actionbar"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_actionbar").contains("actionbar"));
@@ -49,6 +51,11 @@ class VectorOperationRegistryTest {
                         + "{\"id\":\"hud.actionbar\",\"arguments\":{\"message\":\"Status\"}},"
                         + "{\"id\":\"hud.title\",\"arguments\":{\"message\":\"Welcome\"}}]").getAsJsonArray());
         assertEquals(3, calls.size());
+        var voiceNotice = VectorOperationRegistry.parseOperations(JsonParser.parseString(
+                "[{\"id\":\"hud.notify_voice\",\"arguments\":{\"message\":\"Господин, будьте осторожны.\"}}]")
+                .getAsJsonArray()).get(0);
+        assertEquals("hud.notify_voice", voiceNotice.id());
+        assertEquals("Господин, будьте осторожны.", voiceNotice.message());
         assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
                 JsonParser.parseString("[{\"id\":\"player_movement\",\"arguments\":{\"message\":\"go\"}}]")
                         .getAsJsonArray()));
