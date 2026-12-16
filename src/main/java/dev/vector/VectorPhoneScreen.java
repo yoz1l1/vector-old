@@ -28,6 +28,9 @@ public final class VectorPhoneScreen extends Screen {
     private boolean inputFocused;
     private String status = "Локальная история чата";
     private float scrollOffset;
+    private List<VectorPhoneChatStore.Message> chatMessages = List.of();
+    private List<Bubble> cachedBubbles = List.of();
+    private boolean bubbleLayoutDirty = true;
     private int phoneX;
     private int phoneY;
     private float phoneScale;
@@ -39,6 +42,7 @@ public final class VectorPhoneScreen extends Screen {
 
     public VectorPhoneScreen() {
         super(Text.literal("VECTOR Phone"));
+        chatMessages = VectorPhoneChatStore.recentMessages(200);
     }
 
     public static boolean isOpen() {
@@ -173,11 +177,11 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private List<Bubble> buildBubbles(int viewportTop, int viewportBottom) {
-        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(200);
+        if (!bubbleLayoutDirty) return cachedBubbles;
         List<Bubble> bubbles = new ArrayList<>();
         int cursor = viewportTop + 8;
         int maxTextWidth = 250;
-        for (VectorPhoneChatStore.Message message : messages) {
+        for (VectorPhoneChatStore.Message message : chatMessages) {
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(message.text()), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
@@ -186,7 +190,14 @@ public final class VectorPhoneScreen extends Screen {
             bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, cursor));
             cursor += bubbleHeight + 9;
         }
-        return bubbles;
+        cachedBubbles = List.copyOf(bubbles);
+        bubbleLayoutDirty = false;
+        return cachedBubbles;
+    }
+
+    private void refreshMessages() {
+        chatMessages = VectorPhoneChatStore.recentMessages(200);
+        bubbleLayoutDirty = true;
     }
 
     private void renderBubble(DrawContext c, Bubble bubble) {
@@ -297,6 +308,7 @@ public final class VectorPhoneScreen extends Screen {
         if (inside(localX, localY, 268, 55, 292, 80)) {
             if (requestPending) return true;
             if (VectorPhoneChatStore.clear()) {
+                refreshMessages();
                 scrollOffset = 0;
                 status = "Новый диалог";
                 VectorToastHud.show("VECTOR", "История телефонного чата очищена.");
@@ -332,6 +344,7 @@ public final class VectorPhoneScreen extends Screen {
             status = "Не удалось сохранить сообщение.";
             return;
         }
+        refreshMessages();
         requestPending = true;
         status = "VECTOR формирует ответ";
         scrollOffset = 0;
@@ -339,6 +352,7 @@ public final class VectorPhoneScreen extends Screen {
             MinecraftClient current = MinecraftClient.getInstance();
             if (current != null) current.execute(() -> {
                 VectorPhoneChatStore.append("assistant", answer);
+                refreshMessages();
                 requestPending = false;
                 scrollOffset = 0;
                 status = "Ответ получен";
@@ -347,6 +361,7 @@ public final class VectorPhoneScreen extends Screen {
             MinecraftClient current = MinecraftClient.getInstance();
             if (current != null) current.execute(() -> {
                 VectorPhoneChatStore.append("error", "Не удалось получить ответ: " + error);
+                refreshMessages();
                 requestPending = false;
                 scrollOffset = 0;
                 status = "Ошибка соединения";
