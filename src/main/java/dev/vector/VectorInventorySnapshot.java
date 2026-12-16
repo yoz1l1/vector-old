@@ -53,6 +53,15 @@ public record VectorInventorySnapshot(List<Slot> slots, int selectedSlot) {
         return total;
     }
 
+    /** True only when the currently selected hotbar slot contains this exact item ID. */
+    public boolean selectedItemIs(String itemId) {
+        if (itemId == null || itemId.isBlank()) return false;
+        for (Slot slot : slots) {
+            if (slot.slot() == selectedSlot) return itemId.equals(slot.itemId());
+        }
+        return false;
+    }
+
     /** Captures occupied slots only, on the Minecraft client thread. */
     public static VectorInventorySnapshot capture(MinecraftClient client) {
         if (client == null || client.player == null) return null;
