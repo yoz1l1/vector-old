@@ -115,6 +115,24 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void recentHistoryFillsRequestedTurnCountAfterSkippingInvalidTailRecords() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
+        Files.writeString(history, """
+                {"user":"older valid turn","assistant":"older reply"}
+                {"user":"newer valid turn","assistant":"newer reply"}
+                {"user":{"text":"invalid user type"},"assistant":"ignored"}
+                {"user":"invalid assistant type","assistant":["ignored"]}
+                """);
+
+        List<JsonObject> records = VectorMemoryStore.recentHistory(2);
+
+        assertEquals(2, records.size());
+        assertEquals("older valid turn", records.get(0).get("user").getAsString());
+        assertEquals("newer valid turn", records.get(1).get("user").getAsString());
+    }
+
+    @Test
     void recentHistoryDoesNotScanBeyondConfiguredTail() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");
