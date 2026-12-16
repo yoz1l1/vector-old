@@ -187,6 +187,7 @@ public final class VectorAutomationModuleStore {
                     + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
                     exception);
         }
+        VectorAutomationRuntime.invalidate(id);
         return id;
     }
 
@@ -340,6 +341,7 @@ public final class VectorAutomationModuleStore {
                     + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
                     exception);
         }
+        VectorAutomationRuntime.invalidate(id);
         return id;
     }
 
