@@ -205,17 +205,34 @@ public final class VectorExtensionWorkerSupervisor {
             return false;
         }
         if (!VectorExtensionStore.verifyPackageIntegrity(extensionId)) return false;
-        JsonObject payload = new JsonObject();
-        payload.addProperty("event", "player_snapshot");
-        payload.addProperty("foodLevel", snapshot.foodLevel());
-        payload.addProperty("health", snapshot.health());
-        payload.addProperty("lowestEquippedDurabilityPercent",
-                snapshot.lowestEquippedDurabilityPercent());
-        payload.addProperty("foodSaturation", snapshot.foodSaturation());
+        JsonObject payload = buildPlayerSnapshotPayload(snapshot);
         boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
                 "event", extensionId, null, payload));
         if (sent) entry.lastSnapshotSentNanos = nowNanos;
         return sent;
+    }
+
+    /** Builds only player_status_read fields; inventory, world and position are separate events. */
+    static JsonObject buildPlayerSnapshotPayload(VectorExtensionSnapshot snapshot) {
+        if (snapshot == null) throw new IllegalArgumentException("snapshot is required");
+        JsonObject payload = new JsonObject();
+        payload.addProperty("event", "player_snapshot");
+        payload.addProperty("foodLevel", snapshot.foodLevel());
+        payload.addProperty("health", snapshot.health());
+        payload.addProperty("lowestEquippedDurabilityPercent", snapshot.lowestEquippedDurabilityPercent());
+        payload.addProperty("foodSaturation", snapshot.foodSaturation());
+        payload.addProperty("experienceLevel", snapshot.experienceLevel());
+        payload.addProperty("airSupply", snapshot.airSupply());
+        payload.addProperty("onGround", snapshot.onGround());
+        payload.addProperty("sprinting", snapshot.sprinting());
+        payload.addProperty("sneaking", snapshot.sneaking());
+        payload.addProperty("swimming", snapshot.swimming());
+        payload.addProperty("touchingWater", snapshot.touchingWater());
+        payload.addProperty("climbing", snapshot.climbing());
+        payload.addProperty("fallFlying", snapshot.fallFlying());
+        payload.addProperty("inLava", snapshot.inLava());
+        payload.addProperty("wet", snapshot.wet());
+        return payload;
     }
 
     /** Sends bounded world metadata only after an explicit world_info_read subscription. */

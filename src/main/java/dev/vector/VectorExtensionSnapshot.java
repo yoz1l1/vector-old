@@ -18,8 +18,10 @@ import java.util.List;
 import java.util.Comparator;
 
 /**
- * Immutable, read-only snapshot of approved scalar player values exposed by SDK v1.
- * It contains no Minecraft objects, inventories, NBT, world references, or mutable collections.
+ * Immutable internal scalar snapshot used by the local rule evaluator.
+ * It combines player, world, inventory summary and own-position fields; extension callbacks
+ * must use a permission-redacted view before exposing it across a capability boundary.
+ * It contains no Minecraft objects, NBT, world references, or mutable collections.
  */
 public record VectorExtensionSnapshot(int foodLevel, float health,
                                        int lowestEquippedDurabilityPercent, int experienceLevel,

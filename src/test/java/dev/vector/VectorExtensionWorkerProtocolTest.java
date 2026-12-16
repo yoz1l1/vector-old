@@ -21,13 +21,13 @@ class VectorExtensionWorkerProtocolTest {
                 () -> VectorExtensionWorkerProtocol.readHandshakeVersion(fractional));
 
         JsonObject extra = new JsonObject();
-        extra.addProperty("protocolVersion", 1);
+        extra.addProperty("protocolVersion", 2);
         extra.addProperty("capability", "hud_notify");
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.readHandshakeVersion(extra));
 
         JsonObject string = new JsonObject();
-        string.addProperty("protocolVersion", "1");
+        string.addProperty("protocolVersion", "2");
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.readHandshakeVersion(string));
     }
@@ -64,7 +64,7 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void decodingRequiresHostOwnedExtensionIdentity() {
         assertThrows(IOException.class, () -> VectorExtensionWorkerProtocol.decode(
-                "{\"protocolVersion\":1,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
+                "{\"protocolVersion\":2,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
                         + "\"requestId\":null,\"payload\":{}}", null
         ));
     }
@@ -72,11 +72,11 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void rejectsUnknownFieldsAndUnsupportedProtocolVersions() {
         String unknownField = """
-                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"heartbeat","extensionId":"worker_test",
                  "requestId":null,"payload":{},"trusted":true}
                 """;
         String unsupportedVersion = """
-                {"protocolVersion":2,"type":"heartbeat","extensionId":"worker_test",
+                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
                  "requestId":null,"payload":{}}
                 """;
 
@@ -101,9 +101,12 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void decodesHostMessagesForTheWorkerSideOfTheTransport() throws Exception {
         String hostEvent = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
-                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":1.5}}
+                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":1.5,
+                 "experienceLevel":12,"airSupply":300,"onGround":true,"sprinting":false,
+                 "sneaking":false,"swimming":false,"touchingWater":false,"climbing":false,
+                 "fallFlying":false,"inLava":false,"wet":false}}
                 """;
         assertEquals("event",
                 VectorExtensionWorkerProtocol.decode(hostEvent, "worker_test").type);
@@ -112,27 +115,44 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void rejectsPlayerSnapshotWithOutOfRangeFoodSaturation() {
         String invalidSaturation = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
-                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":20.1}}
+                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":20.1,
+                 "experienceLevel":12,"airSupply":300,"onGround":true,"sprinting":false,
+                 "sneaking":false,"swimming":false,"touchingWater":false,"climbing":false,
+                 "fallFlying":false,"inLava":false,"wet":false}}
                 """;
         assertThrows(java.io.IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(invalidSaturation, "worker_test"));
     }
 
     @Test
+    void playerStatusEventRejectsInventoryAndPositionFields() {
+        String extraInventoryField = """
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
+                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":5,
+                 "experienceLevel":12,"airSupply":300,"onGround":true,"sprinting":false,
+                 "sneaking":false,"swimming":false,"touchingWater":false,"climbing":false,
+                 "fallFlying":false,"inLava":false,"wet":false,"selectedHotbarSlot":0}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(extraInventoryField, "worker_test"));
+    }
+
+    @Test
     void validatesInboundWorkerPayloadFieldsAndNumericBounds() {
         String extraCapabilityField = """
-                {"protocolVersion":1,"type":"capability_request","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"capability_request","extensionId":"worker_test",
                  "requestId":"req_1","payload":{"capability":"hud_notify","message":"Hi","command":"op"}}
                 """;
         String malformedHeartbeat = """
-                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"heartbeat","extensionId":"worker_test",
                  "requestId":null,"payload":{"alive":true}}
                 """;
         String invalidHandshake = """
-                {"protocolVersion":1,"type":"hello","extensionId":"worker_test",
-                 "requestId":null,"payload":{"protocolVersion":1.5}}
+                {"protocolVersion":2,"type":"hello","extensionId":"worker_test",
+                 "requestId":null,"payload":{"protocolVersion":2.5}}
                 """;
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(extraCapabilityField, "worker_test"));
@@ -145,7 +165,7 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void acceptsBoundedInventorySnapshotAndRejectsInvalidSlots() throws Exception {
         String valid = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"inventory_snapshot","selectedSlot":0,"slots":[
                  {"slot":0,"itemId":"minecraft:stone","count":64},
                  {"slot":40,"itemId":"minecraft:diamond","count":2}]}}
@@ -154,13 +174,13 @@ class VectorExtensionWorkerProtocolTest {
         assertEquals(2, decoded.payload.getAsJsonArray("slots").size());
 
         String duplicateSlot = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"inventory_snapshot","selectedSlot":0,"slots":[
                  {"slot":0,"itemId":"minecraft:stone","count":64},
                  {"slot":0,"itemId":"minecraft:dirt","count":1}]}}
                 """;
         String invalidItemId = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"inventory_snapshot","selectedSlot":0,"slots":[
                  {"slot":0,"itemId":"../../escape","count":1}]}}
                 """;
@@ -173,17 +193,17 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void acceptsIntegerPositionSnapshotAndRejectsOutOfBoundsCoordinates() throws Exception {
         String valid = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"position_snapshot","x":120,"y":64,"z":-300}}
                 """;
         assertEquals(120, VectorExtensionWorkerProtocol.decode(valid, "worker_test")
                 .payload.get("x").getAsInt());
         String invalid = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"position_snapshot","x":30000001,"y":64,"z":0}}
                 """;
         String fractional = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"position_snapshot","x":1.5,"y":64,"z":0}}
                 """;
         assertThrows(IOException.class,
@@ -195,9 +215,9 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void acceptsBoundedWorldSnapshotAndRejectsMalformedWorldMetadata() throws Exception {
         String valid = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
-                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12,"biomeCategory":5,"structureCategory":16}}
                 """;
         var decoded = VectorExtensionWorkerProtocol.decode(valid, "worker_test");
         assertEquals("world_snapshot", decoded.payload.get("event").getAsString());
@@ -207,14 +227,14 @@ class VectorExtensionWorkerProtocolTest {
         assertEquals(12, decoded.payload.get("skyLight").getAsInt());
 
         String fractionalTime = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000.5,
-                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
+                 "dimension":"minecraft:overworld","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12,"biomeCategory":5,"structureCategory":16}}
                 """;
         String invalidDimension = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
-                 "dimension":"../../outside","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12}}
+                 "dimension":"../../outside","raining":true,"thundering":false,"blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12,"biomeCategory":5,"structureCategory":16}}
                 """;
         assertThrows(IOException.class,
                 () -> VectorExtensionWorkerProtocol.decode(fractionalTime, "worker_test"));
@@ -223,15 +243,37 @@ class VectorExtensionWorkerProtocolTest {
     }
 
     @Test
+    void rejectsWorldSnapshotWithOutOfRangeBiomeOrStructureCategory() {
+        String invalidBiome = """
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"minecraft:overworld","raining":false,"thundering":false,
+                 "blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12,
+                 "biomeCategory":13,"structureCategory":0}}
+                """;
+        String invalidStructure = """
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
+                 "dimension":"minecraft:overworld","raining":false,"thundering":false,
+                 "blockBelowId":"minecraft:stone","blockLight":4,"skyLight":12,
+                 "biomeCategory":5,"structureCategory":17}}
+                """;
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidBiome, "worker_test"));
+        assertThrows(IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidStructure, "worker_test"));
+    }
+
+    @Test
     void rejectsWorldSnapshotWithInvalidLocalBlockOrLightValues() {
         String invalidBlock = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
                  "dimension":"minecraft:overworld","raining":false,"thundering":false,
                  "blockBelowId":"../../outside","blockLight":4,"skyLight":12}}
                 """;
         String invalidLight = """
-                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"world_snapshot","worldTime":12000,
                  "dimension":"minecraft:overworld","raining":false,"thundering":false,
                  "blockBelowId":"minecraft:stone","blockLight":16,"skyLight":12}}
@@ -258,11 +300,11 @@ class VectorExtensionWorkerProtocolTest {
     @Test
     void rejectsDuplicateNestedKeysAndTrailingJsonValues() {
         String duplicateNested = """
-                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"heartbeat","extensionId":"worker_test",
                  "requestId":null,"payload":{"meta":{"role":"user","role":"host"}}}
                 """;
         String trailingValue = """
-                {"protocolVersion":1,"type":"heartbeat","extensionId":"worker_test",
+                {"protocolVersion":2,"type":"heartbeat","extensionId":"worker_test",
                  "requestId":null,"payload":{}} {}
                 """;
         assertThrows(IOException.class,
@@ -273,7 +315,7 @@ class VectorExtensionWorkerProtocolTest {
 
     @Test
     void rejectsExcessiveNestingAndElementCounts() {
-        String prefix = "{\"protocolVersion\":1,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
+        String prefix = "{\"protocolVersion\":2,\"type\":\"heartbeat\",\"extensionId\":\"worker_test\","
                 + "\"requestId\":null,\"payload\":";
         String deep = "{}";
         for (int i = 0; i < 40; i++) deep = "{\"nested\":" + deep + "}";

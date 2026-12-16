@@ -21,7 +21,7 @@ import com.google.gson.stream.JsonToken;
  * execute extension code, grant capabilities, or trust worker-supplied permission state.
  */
 public final class VectorExtensionWorkerProtocol {
-    public static final int PROTOCOL_VERSION = 1;
+    public static final int PROTOCOL_VERSION = 2;
     public static final int MAX_MESSAGE_BYTES = 64 * 1024;
 
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z][a-z0-9_-]{2,47}");
@@ -240,16 +240,29 @@ public final class VectorExtensionWorkerProtocol {
                 String event = payload.get("event").getAsString();
                 if ("player_snapshot".equals(event)) {
                     requireKeys(payload, Set.of("event", "foodLevel", "health",
-                            "lowestEquippedDurabilityPercent", "foodSaturation"));
+                            "lowestEquippedDurabilityPercent", "foodSaturation",
+                            "experienceLevel", "airSupply", "onGround", "sprinting", "sneaking",
+                            "swimming", "touchingWater", "climbing", "fallFlying", "inLava", "wet"));
                     if (!isExactIntegerInRange(payload.get("foodLevel"), 0, 20)
                             || !isNumberInRange(payload.get("health"), 0, 2048)
                             || !isExactIntegerInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)
-                            || !isNumberInRange(payload.get("foodSaturation"), -1, 20)) {
+                            || !isNumberInRange(payload.get("foodSaturation"), -1, 20)
+                            || !isExactIntegerInRange(payload.get("experienceLevel"), -1, 21_863)
+                            || !isExactIntegerInRange(payload.get("airSupply"), -1, 300)
+                            || !isBoolean(payload.get("onGround"))
+                            || !isBoolean(payload.get("sprinting"))
+                            || !isBoolean(payload.get("sneaking"))
+                            || !isBoolean(payload.get("swimming"))
+                            || !isBoolean(payload.get("touchingWater"))
+                            || !isBoolean(payload.get("climbing"))
+                            || !isBoolean(payload.get("fallFlying"))
+                            || !isBoolean(payload.get("inLava"))
+                            || !isBoolean(payload.get("wet"))) {
                         throw new IOException("Некорректные данные события player_snapshot.");
                     }
                 } else if ("world_snapshot".equals(event)) {
                     requireKeys(payload, Set.of("event", "worldTime", "dimension", "raining", "thundering",
-                            "blockBelowId", "blockLight", "skyLight"));
+                            "blockBelowId", "blockLight", "skyLight", "biomeCategory", "structureCategory"));
                     requireString(payload, "dimension", 3, 128);
                     JsonElement blockIdValue = payload.get("blockBelowId");
                     if (blockIdValue == null || !blockIdValue.isJsonPrimitive()
@@ -265,6 +278,8 @@ public final class VectorExtensionWorkerProtocol {
                             || !isExactIntegerInRange(payload.get("worldTime"), 0, 23_999)
                             || !isExactIntegerInRange(payload.get("blockLight"), -1, 15)
                             || !isExactIntegerInRange(payload.get("skyLight"), -1, 15)
+                            || !isExactIntegerInRange(payload.get("biomeCategory"), -1, 12)
+                            || !isExactIntegerInRange(payload.get("structureCategory"), -1, 16)
                             || !isBoolean(payload.get("raining"))
                             || !isBoolean(payload.get("thundering"))) {
                         throw new IOException("Некорректные данные события world_snapshot.");

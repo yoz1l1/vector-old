@@ -193,8 +193,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("swimming"));
         assertTrue(contract.contains("touchingWater"));
         assertTrue(contract.contains("climbing"));
-        assertTrue(contract.contains("selectedHotbarSlot"));
-        assertTrue(contract.contains("selectedHotbarItemCount"));
+        assertTrue(contract.contains("selectedSlot"));
+        assertFalse(contract.contains("selectedHotbarItemCount"));
         assertTrue(contract.contains("raining (boolean)"));
         assertTrue(contract.contains("thundering (boolean)"));
         assertTrue(contract.contains("blockBelowId"));

@@ -99,7 +99,7 @@ class VectorExtensionWorkerSupervisorTest {
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
         long readyAt = System.nanoTime();
-        assertTrue(supervisor.acceptHandshake("worker_test", 1, readyAt));
+        assertTrue(supervisor.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, readyAt));
         var queue = supervisor.getIncomingQueue("worker_test");
         supervisor.tick(readyAt + VectorExtensionWorkerSession.DEFAULT_HEARTBEAT_TIMEOUT_NANOS + 1L);
         assertTrue(process.forceDestroyed);
@@ -301,7 +301,7 @@ class VectorExtensionWorkerSupervisorTest {
         FakeProcess process = new FakeProcess();
         var supervisor = new VectorExtensionWorkerSupervisor(id -> process);
         assertEquals(VectorExtensionWorkerSupervisor.StartResult.STARTED, supervisor.start("worker_test"));
-        assertTrue(supervisor.acceptHandshake("worker_test", 1, System.nanoTime()));
+        assertTrue(supervisor.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, System.nanoTime()));
 
         JsonObject payload = new JsonObject();
         payload.addProperty("capability", "hud_notify");
@@ -436,6 +436,21 @@ class VectorExtensionWorkerSupervisorTest {
         assertFalse(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 100_000_000L),
                 "Snapshot events must be rate-limited.");
         assertTrue(supervisor.sendPlayerSnapshot("snapshot_worker", snapshot, start + 500_000_000L));
+
+        JsonObject statusPayload = VectorExtensionWorkerSupervisor.buildPlayerSnapshotPayload(
+                new VectorExtensionSnapshot(17, 18.0f, 64, 12, 300, -1,
+                        false, false, -1, -1,
+                        true, true, false, true, true, false, false, false, true,
+                        -1, -1, -1, -1, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, 4.0f));
+        assertEquals(12, statusPayload.get("experienceLevel").getAsInt());
+        assertEquals(300, statusPayload.get("airSupply").getAsInt());
+        assertTrue(statusPayload.get("onGround").getAsBoolean());
+        assertTrue(statusPayload.get("sprinting").getAsBoolean());
+        assertTrue(statusPayload.get("swimming").getAsBoolean());
+        assertTrue(statusPayload.get("wet").getAsBoolean());
+        assertFalse(statusPayload.has("selectedHotbarSlot"));
+        assertFalse(statusPayload.has("playerX"));
+        assertFalse(statusPayload.has("worldTime"));
 
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "snapshot_worker", "player_status_read", false));
