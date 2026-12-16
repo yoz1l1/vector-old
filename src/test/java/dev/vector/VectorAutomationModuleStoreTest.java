@@ -41,6 +41,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("strict comparison"));
         assertTrue(contract.contains("inventory_item_count_below"));
         assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("selected_hotbar_item_is"));
         assertTrue(contract.contains("saturation_below"));
         assertTrue(contract.contains("itemId=minecraft:diamond"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
@@ -309,6 +310,45 @@ class VectorAutomationModuleStoreTest {
                 0, 0, 0, 0, 64, 0, 0, 3.0f);
         assertTrue(rule.matches(lowSaturation));
         assertFalse(rule.matches(healthySaturation));
+    }
+
+    @Test
+    void selectedHotbarItemModuleMatchesOnlyTheActiveSlotAndRequiresInventoryGrant() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Diamond sword equipped",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "selected_hotbar_item_is",
+                    "threshold": 1,
+                    "itemId": "minecraft:diamond_sword"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Diamond sword selected"}
+                  }]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("inventory_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        var activeSword = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(4, "minecraft:diamond_sword", 1),
+                new VectorInventorySnapshot.Slot(5, "minecraft:bow", 1)), 4);
+        var swordInDifferentSlot = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(4, "minecraft:bow", 1),
+                new VectorInventorySnapshot.Slot(5, "minecraft:diamond_sword", 1)), 4);
+
+        assertTrue(rule.matches(player, activeSword));
+        assertFalse(rule.matches(player, swordInDifferentSlot));
+        assertFalse(rule.matches(player, null));
+        assertEquals(java.util.Set.of("inventory_read"), rule.requiredReadPermissions);
     }
 
     @Test
