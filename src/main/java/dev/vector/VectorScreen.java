@@ -154,6 +154,9 @@ public final class VectorScreen extends Screen {
         // Keep hover coordinates aligned with the slightly enlarged content controls.
         pointerX = x + (mouseX - x) / 1.025;
         pointerY = y + (mouseY - y - contentOffsetY) / 1.025;
+        // Clip each tab's drawing area to the panel so buttons and labels cannot
+        // escape the content frame on smaller GUI resolutions.
+        c.enableScissor(x, y + 29, panelX + panelWidth - 14, panelY + panelHeight - 48);
         c.getMatrices().push();
         c.getMatrices().translate(x, y + 29 + contentOffsetY, 0);
         c.getMatrices().scale(1.025f, 1.025f, 1f);
@@ -170,6 +173,7 @@ public final class VectorScreen extends Screen {
             case MEMORY -> renderMemory(c, x, y + 29, accent);
         }
         c.getMatrices().pop();
+        c.disableScissor();
         c.drawText(textRenderer, Text.literal(keyName(VectorConfig.menuKey) + "  /  ЗАКРЫТЬ"), panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
         c.getMatrices().pop();
         super.render(c, mouseX, mouseY, delta);
@@ -628,7 +632,11 @@ public final class VectorScreen extends Screen {
         drawSlider(c, x, y + 246, 300, "ПРОЗРАЧНОСТЬ ПАНЕЛИ",
                 (95 - VectorConfig.backgroundOpacity) / 80.0f);
         drawSlider(c, x, y + 282, 300, "МАСШТАБ МЕНЮ", (VectorConfig.uiScale - 0.55f) / 0.45f);
-        c.drawText(textRenderer, Text.literal("Размер применяется сразу и сохраняется"), x, y + 310, 0xFF91A9B8, false);
+        drawButton(c, x + 315, y + 246, 200, 26,
+                "КЛАВИША ТЕЛЕФОНА: " + keyName(VectorConfig.phoneKey), accent);
+        drawSlider(c, x + 315, y + 282, 190, "МАСШТАБ ТЕЛЕФОНА",
+                (VectorConfig.phoneScale - 0.65f) / 0.50f);
+        c.drawText(textRenderer, Text.literal("Размер обоих интерфейсов меняется сразу"), x, y + 310, 0xFF91A9B8, false);
     }
 
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
@@ -799,13 +807,15 @@ public final class VectorScreen extends Screen {
     }
 
     private void setSliderValue(double mouseX) {
-        int x = "tts".equals(sliderTarget) ? panelX + 470 : panelX + 176;
-        int width = "tts".equals(sliderTarget) ? 255 : 300;
+        int x = "tts".equals(sliderTarget) ? panelX + 470
+                : "phonescale".equals(sliderTarget) ? panelX + 513 : panelX + 176;
+        int width = "tts".equals(sliderTarget) ? 255 : "phonescale".equals(sliderTarget) ? 190 : 300;
         float value = (float)Math.max(0.0, Math.min(1.0, (mouseX - x) / (double)width));
         if ("sound".equals(sliderTarget)) VectorConfig.soundVolume = value;
         else if ("opacity".equals(sliderTarget)) VectorConfig.backgroundOpacity = 95 - Math.round(value * 80f);
         else if ("tts".equals(sliderTarget)) VectorConfig.ttsVolume = value;
         else if ("uiscale".equals(sliderTarget)) VectorConfig.uiScale = 0.55f + value * 0.45f;
+        else if ("phonescale".equals(sliderTarget)) VectorConfig.phoneScale = 0.65f + value * 0.50f;
     }
 
     private void drawPalette(DrawContext c, int x, int y, int[] colors, int selected) {
@@ -923,6 +933,8 @@ public final class VectorScreen extends Screen {
         double contentOffsetY = (1f - contentFade) * 5f;
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
+        if (!inside(mx, my, x, y + 29,
+                panelX + panelWidth - 14, panelY + panelHeight - 48)) return true;
         if (tab == Tab.MEMORY) {
             java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
             int pageCount = Math.max(1, (entries.size() + 4) / 5);
@@ -1304,6 +1316,8 @@ public final class VectorScreen extends Screen {
             if (inside(mx,my,x,y+214,x+240,y+226)) { sliderTarget="hue"; updatePicker(mx,my,true); return true; }
             if (inside(mx,my,x,y+246,x+300,y+268)) { sliderTarget="opacity"; setSliderValue(mx); VectorConfig.save(); return true; }
             if (inside(mx,my,x,y+282,x+300,y+304)) { sliderTarget="uiscale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,x+315,y+246,x+515,y+273)) { bindingAction="phone"; return true; }
+            if (inside(mx,my,x+315,y+282,x+505,y+304)) { sliderTarget="phonescale"; setSliderValue(mx); VectorConfig.save(); return true; }
             return super.mouseClicked(mx,my,button);
         }
         if (tab == Tab.SOUNDS) {
@@ -1416,6 +1430,7 @@ public final class VectorScreen extends Screen {
         if (bindingAction != null) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) { bindingAction = null; return true; }
             if (bindingAction.equals("ptt")) VectorClient.rebindPushToTalk(keyCode);
+            else if (bindingAction.equals("phone")) VectorClient.rebindPhone(keyCode);
             else VectorClient.rebindMenu(keyCode);
             bindingAction = null; playUiSound(); return true;
         }
