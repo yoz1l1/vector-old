@@ -8,6 +8,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,8 @@ public final class VectorHud {
     private static volatile long shownAt;
     private static volatile String providerNotice = "";
     private static volatile long responseToken;
+    private static volatile boolean showResponseText = true;
+    private static final long HUD_DISPLAY_DURATION_MS = 5500L;
     private static float scrollPosition;
 
     private VectorHud() {}
@@ -29,31 +32,46 @@ public final class VectorHud {
         response = "";
         providerNotice = "";
         shownAt = System.currentTimeMillis();
-        visibleUntil = shownAt + 5000L;
+        visibleUntil = shownAt + HUD_DISPLAY_DURATION_MS;
     }
 
     public static void setStreamingResponse(String value) {
-        response = value == null ? "" : value;
+        // Keep the complete response stable; never print one word at a time
+        // while speech synthesis is playing.
+        if (showResponseText) response = value == null ? "" : value;
         visibleUntil = Long.MAX_VALUE;
     }
 
     public static void setResponse(String value) {
-        response = VectorConfig.ttsEnabled ? "" : (value == null ? "" : value);
+        setResponse(value, VectorConfig.ttsEnabled, true);
+    }
+
+    public static void setResponse(String value, boolean speak, boolean showText) {
+        String message = value == null ? "" : value;
+        showResponseText = showText;
+        if (!showText) {
+            request = "";
+            response = "";
+        } else {
+            response = message;
+        }
         if (shownAt == 0L) shownAt = System.currentTimeMillis();
         long token = ++responseToken;
-        visibleUntil = VectorConfig.ttsEnabled ? Long.MAX_VALUE : System.currentTimeMillis() + 5000L;
-        if (value != null && !value.isBlank() && !value.startsWith("Анализирую")) {
+        boolean shouldSpeak = speak && VectorConfig.ttsEnabled
+                && !message.isBlank() && !message.startsWith("Анализирую");
+        boolean processing = message.startsWith("Анализирую");
+        visibleUntil = (shouldSpeak || processing) ? Long.MAX_VALUE : System.currentTimeMillis() + HUD_DISPLAY_DURATION_MS;
+        if (shouldSpeak) {
             if (VectorConfig.voiceSounds) playVoiceSound();
-            if (VectorConfig.ttsEnabled) {
-                VoiceOutput.speak(value, () -> {
-                    if (responseToken == token) {
-                        request = "";
-                        response = "";
-                        visibleUntil = 0L;
-                        shownAt = 0L;
-                    }
-                });
-            }
+            VoiceOutput.speak(message, () -> {
+                if (responseToken == token) {
+                    request = "";
+                    response = "";
+                    visibleUntil = 0L;
+                    shownAt = 0L;
+                    showResponseText = true;
+                }
+            });
         }
     }
 
@@ -112,14 +130,15 @@ public final class VectorHud {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.options == null || client.options.hudHidden) return;
 
+        int sw = context.getScaledWindowWidth();
+        int sh = context.getScaledWindowHeight();
+        if (VectorConfig.showHud) renderPhoneShortcut(context, client, sw, sh);
+
         long now = System.currentTimeMillis();
         if (now >= visibleUntil || (request.isBlank() && response.isBlank())) {
             clear();
             return;
         }
-
-        int sw = context.getScaledWindowWidth();
-        int sh = context.getScaledWindowHeight();
         int panelWidth = Math.min(310, sw - 18);
         if (panelWidth < 150) return;
         int textWidth = panelWidth - 28;
@@ -173,6 +192,28 @@ public final class VectorHud {
         }
         context.getMatrices().pop();
         context.disableScissor();
+    }
+
+    private static void renderPhoneShortcut(DrawContext context, MinecraftClient client, int sw, int sh) {
+        // Compact phone-shaped marker placed immediately to the left of the hotbar.
+        int x = sw / 2 - 121;
+        int y = sh - 35;
+        rounded(context, x - 1, y - 1, 24, 36, 7, 0xFF02070B);
+        rounded(context, x, y, 22, 34, 6, 0xFF263746);
+        rounded(context, x + 2, y + 3, 18, 27, 4, 0xFF102432);
+        context.fill(x + 8, y + 1, x + 14, y + 2, 0xFF8DA8B7);
+        context.fill(x + 9, y + 31, x + 13, y + 32, 0xFF8DA8B7);
+
+        // Key cap: a thin black outline keeps the shortcut legible over the world.
+        rounded(context, x + 4, y + 11, 14, 13, 4, 0xFF03070A);
+        rounded(context, x + 5, y + 12, 12, 11, 3, 0xFF31566C);
+        String key = GLFW.glfwGetKeyName(VectorConfig.menuKey, 0);
+        if (key == null || key.isBlank()) key = "J";
+        key = key.toUpperCase(java.util.Locale.ROOT);
+        if (key.length() > 2) key = key.substring(0, 2);
+        int keyWidth = client.textRenderer.getWidth(key);
+        context.drawText(client.textRenderer, Text.literal(key), x + 11 - keyWidth / 2,
+                y + 15, 0xFFFFFFFF, true);
     }
 
     private static void rounded(DrawContext c, int x, int y, int w, int h, int radius, int color) {

@@ -45,6 +45,7 @@ public final class VectorClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
+        UserModuleManager.load(FabricLoader.getInstance().getConfigDir());
         VoiceOutput.refreshVoices();
 
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -92,8 +93,12 @@ public final class VectorClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
             while (menuKey.wasPressed()) {
-                if (client.currentScreen == null) client.setScreen(new VectorScreen());
-                else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
+                if (client.currentScreen == null) {
+                    client.setScreen(new VectorPhoneScreen());
+                } else if (client.currentScreen instanceof VectorPhoneScreen
+                        || client.currentScreen instanceof VectorScreen) {
+                    client.setScreen(null);
+                }
             }
 
             boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null && pushToTalkKey.isPressed();

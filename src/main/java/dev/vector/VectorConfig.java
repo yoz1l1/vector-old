@@ -26,7 +26,7 @@ public final class VectorConfig {
     public static int accentColor = 0x55D8FF;
     public static int outlineColor = 0x527A91;
     public static int backgroundOpacity = 82;
-    public static float uiScale = 0.82f;
+    public static float uiScale = 0.90f;
     public static boolean uiSounds = true;
     public static boolean voiceSounds = true;
     public static float soundVolume = 0.65f;
@@ -45,6 +45,10 @@ public final class VectorConfig {
     public static String groqModel = "openai/gpt-oss-120b";
     public static String geminiModel = "gemini-2.5-flash";
     public static boolean aiAutoFallback = true;
+    /** Keeps a short in-memory conversation history for follow-up requests. */
+    public static boolean conversationContextEnabled = true;
+    public static boolean inventoryAssistantEnabled = true;
+    public static boolean gameSettingsAssistantEnabled = true;
     public static String aiModel = "openai/gpt-oss-120b";
     public static String customPrompt = "";
 
@@ -71,7 +75,10 @@ public final class VectorConfig {
             accentColor = getInt(json, "accentColor", 0x55D8FF);
             outlineColor = getInt(json, "outlineColor", 0x527A91);
             backgroundOpacity = Math.max(15, Math.min(95, getInt(json, "backgroundOpacity", 82)));
-            uiScale = Math.max(0.55f, Math.min(1.0f, getFloat(json, "uiScale", 0.67f)));
+            float savedUiScale = getFloat(json, "uiScale", 0.90f);
+            // Migrate the previous default scales to the slightly larger default.
+            if (Math.abs(savedUiScale - 0.82f) < 0.001f || Math.abs(savedUiScale - 0.67f) < 0.001f) savedUiScale = 0.90f;
+            uiScale = Math.max(0.55f, Math.min(1.0f, savedUiScale));
             uiSounds = getBoolean(json, "uiSounds", true);
             voiceSounds = getBoolean(json, "voiceSounds", true);
             soundVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "soundVolume", 0.65f)));
@@ -91,6 +98,9 @@ public final class VectorConfig {
             groqModel = getString(json, "groqModel", "openai/gpt-oss-120b");
             geminiModel = getString(json, "geminiModel", "gemini-2.5-flash");
             aiAutoFallback = getBoolean(json, "aiAutoFallback", true);
+            conversationContextEnabled = getBoolean(json, "conversationContextEnabled", true);
+            inventoryAssistantEnabled = getBoolean(json, "inventoryAssistantEnabled", true);
+            gameSettingsAssistantEnabled = getBoolean(json, "gameSettingsAssistantEnabled", true);
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b");
             customPrompt = getString(json, "customPrompt", "");
         } catch (Exception exception) {
@@ -131,6 +141,9 @@ public final class VectorConfig {
         json.addProperty("groqModel", groqModel);
         json.addProperty("geminiModel", geminiModel);
         json.addProperty("aiAutoFallback", aiAutoFallback);
+        json.addProperty("conversationContextEnabled", conversationContextEnabled);
+        json.addProperty("inventoryAssistantEnabled", inventoryAssistantEnabled);
+        json.addProperty("gameSettingsAssistantEnabled", gameSettingsAssistantEnabled);
         json.addProperty("aiModel", aiModel);
         json.addProperty("customPrompt", customPrompt);
         try {

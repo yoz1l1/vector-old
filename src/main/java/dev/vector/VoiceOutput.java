@@ -135,15 +135,11 @@ public final class VoiceOutput {
     private static void synthesizeAndPlay(String text, long generation, String voice, Runnable onFinished) {
         try {
             ensureInstalled(voice);
-            StringBuilder spoken = new StringBuilder();
             for (String part : splitText(text, 700)) {
                 if (generation != GENERATION.get()) return;
                 byte[] audio = synthesize(part, generation, voice);
                 if (generation != GENERATION.get()) return;
-                String prefix = spoken.toString();
-                playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)), generation,
-                        part, progress -> VectorHud.setStreamingResponse(prefix + progress));
-                spoken.append(part).append(" ");
+                playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)), generation);
             }
             if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
         } catch (Exception e) {
@@ -371,7 +367,7 @@ public final class VoiceOutput {
             ProcessBuilder builder = new ProcessBuilder(
                     exe.toString(), "--model", voices.resolve(modelFile(voice)).toString(),
                     "--config", voices.resolve(configFile(voice)).toString(),
-                    "--length_scale", "0.82", "--sentence_silence", "0.10",
+                    "--length_scale", "0.90", "--sentence_silence", "0.18",
                     "--output_file", wav.toString());
             builder.directory(exe.getParent().toFile());
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
@@ -423,8 +419,7 @@ public final class VoiceOutput {
         return parts;
     }
 
-    private static void playAudio(byte[] bytes, float volume, long generation, String spokenText,
-                                  java.util.function.Consumer<String> onProgress) throws Exception {
+    private static void playAudio(byte[] bytes, float volume, long generation) throws Exception {
         try (AudioInputStream audio = AudioSystem.getAudioInputStream(new ByteArrayInputStream(bytes))) {
             javax.sound.sampled.AudioFormat format = audio.getFormat();
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
@@ -437,17 +432,6 @@ public final class VoiceOutput {
                 activeLine = line;
                 line.start();
             }
-            long totalFrames = audio.getFrameLength();
-            long playedFrames = 0L;
-            String[] words = spokenText.trim().split("\\s+");
-            int[] wordEnds = new int[words.length];
-            int cursor = 0;
-            for (int i = 0; i < words.length; i++) {
-                int found = spokenText.indexOf(words[i], cursor);
-                cursor = (found < 0 ? cursor : found) + words[i].length();
-                wordEnds[i] = cursor;
-            }
-            int lastWord = -1;
             byte[] buffer = new byte[8192];
             int read;
             while ((read = audio.read(buffer, 0, buffer.length)) != -1) {
@@ -455,18 +439,7 @@ public final class VoiceOutput {
                     if (generation != GENERATION.get() || activeLine != line || !line.isOpen()) break;
                 }
                 line.write(buffer, 0, read);
-                playedFrames += read / Math.max(1, format.getFrameSize());
-                if (totalFrames > 0 && words.length > 0 && onProgress != null) {
-                    int targetChar = (int)(playedFrames / (double) totalFrames * spokenText.length());
-                    int word = 0;
-                    while (word + 1 < wordEnds.length && wordEnds[word + 1] <= targetChar) word++;
-                    if (word != lastWord) {
-                        lastWord = word;
-                        onProgress.accept(spokenText.substring(0, wordEnds[word]));
-                    }
-                }
             }
-            if (onProgress != null && generation == GENERATION.get()) onProgress.accept(spokenText);
             boolean drain;
             synchronized (PLAYBACK_LOCK) {
                 drain = generation == GENERATION.get() && activeLine == line;

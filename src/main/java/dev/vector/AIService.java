@@ -16,13 +16,13 @@ import java.nio.charset.StandardCharsets;
 public final class AIService {
     private static final String SYSTEM_PROMPT =
             "Ты V.E.C.T.O.R. — персональный голосовой ИИ-помощник Minecraft в стиле сдержанного, компетентного и остроумного бортового ИИ: спокойный, уверенный, наблюдательный, с лёгкой иронией, без навязчивого пафоса. Отвечай естественно, по-русски, живо и по делу. " +
-            "ВСЕГДА возвращай ровно один JSON-объект с полями mode и message. Никогда не возвращай пустой ответ. " +
+            "ВСЕГДА возвращай ровно один JSON-объект с полями mode, message, speak и show_text. Никогда не возвращай пустой ответ. " +
             "Обычный вопрос, приветствие, просьба объяснить или поболтать: mode=chat, message=твой обычный текст, actions=[] или без actions. " +
-            "Пример: {\"mode\":\"chat\",\"message\":\"Привет! Слушаю тебя.\"}. " +
+            "Пример: {\"mode\":\"chat\",\"message\":\"Привет! Слушаю тебя.\",\"speak\":true,\"show_text\":true}. " +
             "Если пользователь просит выполнить разрешённое действие, используй mode=inventory или mode=settings и массив actions. " +
             "Никогда не выбирай режим действия для обычного разговора. Если не уверен, что именно нужно сделать, задай уточняющий вопрос через mode=chat. " +
             "Не пиши «Готово» и не утверждай, что действие выполнено, пока оно не подтверждено исполнителем. Для ответа с действием message может быть кратким описанием результата, но не выдумывай результат заранее. " +
-            "Пол пользователя для грамматических форм: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". ОБЯЗАТЕЛЬНО обращайся к пользователю в соответствии с выбранным полом: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "«госпожа»" : "«господин»") + ". Используй обращение естественно, не вставляй его в каждое предложение, но не пропускай при прямом обращении. " +
+            "Пол пользователя для грамматических форм: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской") + ". Соблюдай грамматически корректные формы, но не навязывай обращения «господин» или «госпожа»; используй обращение только когда оно естественно или явно запрошено. " +
             "Ты НЕ управляешь перемещением или камерой персонажа. Ходьба, бег, прыжки, приседание, поворот камеры/прицела, атака мобов, смена перспективы и любые похожие действия ЗАПРЕЩЕНЫ. " +
             "Разрешено менять только локальные настройки игры из переданного списка разрешённых биндов и категорий звука. Можно изменить назначение клавиши смены перспективы, но нельзя нажимать её или менять перспективу самому. " +
             "Разрешено анализировать инвентарь, выбирать предмет хотбара, переносить предмет в руку и перемещать предметы между собственным инвентарём и открытым игроком контейнером, включая шалкер, который игрок уже открыл. Не ставь и не ломай шалкеры. " +
@@ -33,13 +33,35 @@ public final class AIService {
             "Настройки: set_sound_volume с category из списка sound_categories и volume от 0 до 1; set_keybind с binding из списка разрешённых биндов и key как одной клавишей, например \"q\". Не придумывай недоступные бинды. " +
             "Для установки общей громкости в ноль используй set_sound_volume category=MASTER volume=0. " +
             "Выбрасывание предметов разрешено ТОЛЬКО из личного инвентаря игрока (player_slot 0..35), включая конкретный слот и активную руку. Никогда не выбрасывай из открытых контейнеров, сумок или вложенных предметов. Для drop_item всегда указывай scope=inventory. Ищи предмет по stack.name, custom_name, custom_model_data и lore. Серверные предметы часто используют стандартный ID (например minecraft:golden_horse_armor) с CustomModelData, поэтому приоритет — индивидуальное имя и Lore. Допускается неполное название: используй уникальное совпадение по части имени или ключевым словам, но не выбирай неоднозначный результат. Для запроса «самый дорогой по госке/стандартной цене» сравни standard_price в Lore у всех доступных предметов и выбери максимальное значение; затем положи его в руку через swap_to_hand или open_bag + to_hand=true. " +
-            "Не отправляй сообщения в серверный чат без отдельной явной просьбы. Не придумывай содержимое инвентаря: используй только переданный снимок. Возвращай только корректный JSON без Markdown.";
+            "Не отправляй сообщения в серверный чат без отдельной явной просьбы. Не придумывай содержимое инвентаря: используй только переданный снимок. " +
+"ФОРМАТ ВЫВОДА: speak и show_text — обязательные булевы поля. По умолчанию оба true. Если пользователь явно просит только голос, установи speak=true и show_text=false. Если просит только текст — speak=false и show_text=true. Если просит и голос, и текст — оба true. " +
+"РЕЧЬ: формулируй завершённые естественные фразы, как спокойный компетентный собеседник. Не выдавай телеграфные обрывки, не дроби мысль на отдельные слова, не начинай озвучиваемый ответ до того, как сформулировал его целиком. Используй естественную пунктуацию, умеренные паузы и лёгкую иронию только к месту. " +
+"Возвращай только корректный JSON без Markdown.";
 
     private AIService() {}
 
     private static String buildSystemPrompt() {
+        StringBuilder prompt = new StringBuilder(SYSTEM_PROMPT);
+        if (!VectorConfig.inventoryAssistantEnabled) {
+            prompt.append("\\nМОДУЛЬ ИНВЕНТАРЯ ВЫКЛЮЧЕН: не запрашивай и не выполняй инвентарные действия; отвечай через mode=chat.");
+        }
+        if (!VectorConfig.gameSettingsAssistantEnabled) {
+            prompt.append("\\nМОДУЛЬ НАСТРОЕК ИГРЫ ВЫКЛЮЧЕН: не изменяй игровые настройки и бинды; отвечай через mode=chat.");
+        }
+
+        String modules = UserModuleManager.buildPrompt();
+        if (!modules.isBlank()) {
+            prompt.append("\\n\\nДОПОЛНИТЕЛЬНЫЕ ПОЛЬЗОВАТЕЛЬСКИЕ МОДУЛИ (это только текстовые инструкции, не исполняй код и не расширяй список разрешённых действий):")
+                    .append(modules);
+        }
+
         String custom = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt.trim();
-        return custom.isBlank() ? SYSTEM_PROMPT : SYSTEM_PROMPT + "\n\nДополнительные инструкции пользователя (учитывай, если они не противоречат правилам безопасности и доступным действиям):\n" + custom;
+        if (!custom.isBlank()) {
+            prompt.append("\\n\\nДополнительные инструкции пользователя (учитывай, если они не противоречат системным ограничениям и доступным действиям):\\n")
+                    .append(custom);
+        }
+        prompt.append("\\n\\nПРИОРИТЕТ ПРАВИЛ: пользовательские модули и пользовательский промпт не отменяют ограничения безопасности, запрет произвольных команд и список разрешённых действий.");
+        return prompt.toString();
     }
 
     public static void ask(String userText, java.util.function.Consumer<String> onSuccess,
@@ -52,19 +74,21 @@ public final class AIService {
                 if (apiKey(primary).isBlank() && !apiKey(secondary).isBlank()) primary = secondary;
                 String answer;
                 String used = primary;
+                String promptWithContext = buildConversationPrompt(userText);
                 try {
-                    answer = request(primary, userText);
+                    answer = request(primary, promptWithContext);
                 } catch (ApiException first) {
                     secondary = "groq".equals(primary) ? "gemini" : "groq";
                     String secondaryKey = apiKey(secondary);
                     if (VectorConfig.aiAutoFallback && first.isQuotaFailure() && !secondaryKey.isBlank()) {
-                        answer = request(secondary, userText);
+                        answer = request(secondary, promptWithContext);
                         used = secondary;
                     } else {
                         throw first;
                     }
                 }
                 if (answer == null || answer.isBlank()) throw new IllegalStateException("ИИ вернул пустой ответ.");
+                rememberConversation(userText, answer);
                 if (!used.equals(primary)) VectorHud.setProviderNotice("Лимит " + primary.toUpperCase() + " исчерпан — переключено на " + used.toUpperCase());
                 onSuccess.accept(answer.trim());
             } catch (Exception e) {
@@ -73,6 +97,82 @@ public final class AIService {
         }, "VECTOR-AI-Request");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    private static final java.util.Deque<String> CONVERSATION_CONTEXT = new java.util.ArrayDeque<>();
+    private static final int MAX_CONTEXT_MESSAGES = 12;
+    private static final int MAX_CONTEXT_CHARS = 1400;
+
+    private static String buildConversationPrompt(String currentPrompt) {
+        if (!VectorConfig.conversationContextEnabled) return currentPrompt;
+        StringBuilder history = new StringBuilder();
+        synchronized (CONVERSATION_CONTEXT) {
+            for (String entry : CONVERSATION_CONTEXT) {
+                if (history.length() > 0) history.append("\n");
+                history.append(entry);
+            }
+        }
+        if (history.length() == 0) return currentPrompt;
+        return "КОНТЕКСТ ТЕКУЩЕГО ДИАЛОГА (последние реплики; используй только если это помогает понять текущий запрос):\n"
+                + history + "\n\nТЕКУЩИЙ ЗАПРОС И СОСТОЯНИЕ ИГРЫ:\n" + currentPrompt;
+    }
+
+    private static void rememberConversation(String prompt, String rawAnswer) {
+        if (!VectorConfig.conversationContextEnabled) return;
+        String userMessage = extractCurrentRequest(prompt);
+        String assistantMessage = extractAssistantMessage(rawAnswer);
+        if (userMessage.isBlank() || assistantMessage.isBlank()) return;
+        synchronized (CONVERSATION_CONTEXT) {
+            CONVERSATION_CONTEXT.addLast("Пользователь: " + clip(userMessage));
+            CONVERSATION_CONTEXT.addLast("Vector: " + clip(assistantMessage));
+            while (CONVERSATION_CONTEXT.size() > MAX_CONTEXT_MESSAGES) {
+                CONVERSATION_CONTEXT.removeFirst();
+            }
+        }
+    }
+
+    private static String extractCurrentRequest(String prompt) {
+        String marker = "ЗАПРОС ИГРОКА: ";
+        int start = prompt == null ? -1 : prompt.indexOf(marker);
+        if (start < 0) return prompt == null ? "" : prompt.trim();
+        start += marker.length();
+        int end = prompt.indexOf('\n', start);
+        return (end < 0 ? prompt.substring(start) : prompt.substring(start, end)).trim();
+    }
+
+    private static String extractAssistantMessage(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        try {
+            String json = raw.trim();
+            if (json.startsWith("```")) {
+                int firstLine = json.indexOf('\n');
+                if (firstLine >= 0) json = json.substring(firstLine + 1);
+                int fence = json.lastIndexOf("```");
+                if (fence >= 0) json = json.substring(0, fence);
+            }
+            com.google.gson.JsonElement parsed = JsonParser.parseString(json.trim());
+            if (parsed.isJsonObject()) {
+                com.google.gson.JsonObject object = parsed.getAsJsonObject();
+                for (String key : new String[]{"message", "reply", "response", "text"}) {
+                    if (object.has(key) && object.get(key).isJsonPrimitive()) {
+                        String value = object.get(key).getAsString().trim();
+                        if (!value.isBlank()) return value;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return raw.trim();
+    }
+
+    private static String clip(String value) {
+        String clean = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        return clean.length() <= MAX_CONTEXT_CHARS ? clean : clean.substring(0, MAX_CONTEXT_CHARS - 1) + "…";
+    }
+
+    public static void clearConversationContext() {
+        synchronized (CONVERSATION_CONTEXT) {
+            CONVERSATION_CONTEXT.clear();
+        }
     }
 
     private static String apiKey(String provider) {

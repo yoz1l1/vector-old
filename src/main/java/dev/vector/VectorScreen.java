@@ -25,6 +25,13 @@ public final class VectorScreen extends Screen {
     private final float[] tabHover = new float[7];
     private boolean promptFocused;
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
+    private boolean moduleEditorOpen;
+    private int moduleEditorFocus = -1;
+    private String moduleNameDraft = "";
+    private String moduleDescriptionDraft = "";
+    private String moduleInstructionsDraft = "";
+    private String moduleStatus = "";
+    private String selectedUserModuleId;
     private String bindingAction;
     private String sliderTarget;
     private String colorTarget = "background";
@@ -33,12 +40,28 @@ public final class VectorScreen extends Screen {
     private long lastClickAt;
 
     public VectorScreen() {
+        this("OVERVIEW");
+    }
+
+    public VectorScreen(String initialTab) {
         super(Text.literal("V.E.C.T.O.R."));
+        if (initialTab != null) {
+            try {
+                tab = Tab.valueOf(initialTab.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                tab = Tab.OVERVIEW;
+            }
+        }
         modelDraft = "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? VectorConfig.geminiModel : VectorConfig.groqModel;
         loadPickerColor();
     }
 
     @Override public boolean shouldPause() { return false; }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Keep the world and ordinary chat visible behind the VECTOR panel.
+    }
 
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
@@ -336,16 +359,75 @@ public final class VectorScreen extends Screen {
         drawButton(c, x, y + 215, 158, 27, "СОХРАНИТЬ КЛЮЧИ", accent);
         drawButton(c, x + 170, y + 215, 160, 27, VectorConfig.aiEnabled ? "ОТКЛЮЧИТЬ ИИ" : "ВКЛЮЧИТЬ ИИ", accent);
         drawButton(c, x, y + 252, 330, 25, "АВТОПЕРЕКЛЮЧЕНИЕ: " + (VectorConfig.aiAutoFallback ? "ВКЛ" : "ВЫКЛ"), accent);
-        c.drawText(textRenderer, Text.literal("Переключение при лимите / HTTP 429. Ключи хранятся локально."), x, y + 286, 0xFFB5C9D8, false);
+        drawButton(c, x, y + 282, 330, 27,
+                "КОНТЕКСТ ДИАЛОГА: " + (VectorConfig.conversationContextEnabled ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН"), accent);
+        c.drawText(textRenderer, Text.literal("Помнит 6 последних обменов до закрытия игры и понимает продолжение темы."), x, y + 310, 0xFFB5C9D8, false);
     }
 
     private void renderModules(DrawContext c, int x, int y, int accent) {
+        if (moduleEditorOpen) {
+            renderModuleEditor(c, x, y, accent);
+            return;
+        }
+
         moduleY = y;
-        drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
-        drawModule(c, "GROQ AI", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("groq") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "GEMINI AI", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "НЕ АКТИВЕН", VectorConfig.aiProvider.equals("gemini") && VectorConfig.aiEnabled, accent);
-        drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
-        drawModule(c, "MOD ADAPTERS", "ТРЕБУЮТ ИНТЕГРАЦИИ", false, accent);
+        drawModule(c, "VOICE INPUT", VectorConfig.voiceEnabled ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН",
+                VectorConfig.voiceEnabled, accent);
+        drawModule(c, "AI ASSISTANT", VectorConfig.aiEnabled ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН",
+                VectorConfig.aiEnabled, accent);
+        drawModule(c, "INVENTORY ASSISTANT",
+                VectorConfig.inventoryAssistantEnabled ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН",
+                VectorConfig.inventoryAssistantEnabled, accent);
+        drawModule(c, "GAME SETTINGS",
+                VectorConfig.gameSettingsAssistantEnabled ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН",
+                VectorConfig.gameSettingsAssistantEnabled, accent);
+
+        java.util.List<UserModuleManager.UserModule> modules = UserModuleManager.getModules();
+        for (UserModuleManager.UserModule module : modules) {
+            String label = "CUSTOM: " + module.name();
+            if (label.length() > 25) label = label.substring(0, 24) + "…";
+            drawModule(c, label, module.enabled() ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН",
+                    module.enabled(), accent);
+        }
+
+        int actionsY = moduleY + 5;
+        drawButton(c, x, actionsY, 170, 27,
+                modules.size() >= 3 ? "ЛИМИТ МОДУЛЕЙ: 3/3" : "СОЗДАТЬ МОДУЛЬ", accent);
+        drawButton(c, x + 182, actionsY, 170, 27, "УДАЛИТЬ ВЫБРАННЫЙ", accent);
+        c.drawText(textRenderer, Text.literal("Пользовательские модули добавляют инструкции ИИ, но не запускают код."),
+                x, actionsY + 38, 0xFF91A9B8, false);
+        if (!moduleStatus.isBlank()) {
+            c.drawText(textRenderer, Text.literal(moduleStatus), x, actionsY + 52, 0xFFFFC58B, false);
+        }
+    }
+
+    private void renderModuleEditor(DrawContext c, int x, int y, int accent) {
+        c.drawText(textRenderer, Text.literal("НОВЫЙ ПОЛЬЗОВАТЕЛЬСКИЙ МОДУЛЬ"), x, y,
+                0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("Название"), x, y + 22, 0xFFE2EDF4, false);
+        drawInput(c, x, y + 35, 360, 25, moduleNameDraft, moduleEditorFocus == 0);
+        c.drawText(textRenderer, Text.literal("Краткое описание"), x, y + 68, 0xFFE2EDF4, false);
+        drawInput(c, x, y + 81, 360, 25, moduleDescriptionDraft, moduleEditorFocus == 1);
+        c.drawText(textRenderer, Text.literal("Инструкции для ИИ"), x, y + 114, 0xFFE2EDF4, false);
+        drawRounded(c, x, y + 128, 520, 132, 9, 0xCC233A4A);
+        drawRounded(c, x + 1, y + 1 + 128, 518, 130, 8,
+                moduleEditorFocus == 2 ? 0xFF152F3F : 0xFF10232F);
+        String[] lines = moduleInstructionsDraft.split("\\n", -1);
+        int lineY = y + 137;
+        for (int i = 0; i < lines.length && lineY < y + 252; i++) {
+            for (var wrapped : textRenderer.wrapLines(Text.literal(lines[i]), 496)) {
+                if (lineY >= y + 252) break;
+                c.drawText(textRenderer, wrapped, x + 10, lineY, 0xFFE6F1F7, false);
+                lineY += 10;
+            }
+        }
+        drawButton(c, x, y + 270, 165, 28, "СОХРАНИТЬ", accent);
+        drawButton(c, x + 179, y + 270, 165, 28, "ОТМЕНА", accent);
+        c.drawText(textRenderer, Text.literal("До 3 модулей · инструкции до 3000 символов · данные хранятся локально."),
+                x, y + 307, 0xFF91A9B8, false);
+        if (!moduleStatus.isBlank()) {
+            c.drawText(textRenderer, Text.literal(moduleStatus), x, y + 322, 0xFFFFC58B, false);
+        }
     }
 
     private void renderSettings(DrawContext c, int x, int y, int accent) {
@@ -719,6 +801,11 @@ public final class VectorScreen extends Screen {
             return super.mouseClicked(mx, my, button);
         }
         if (tab == Tab.AI) {
+            if (inside(mx, my, x, y + 282, x + 330, y + 309)) {
+                VectorConfig.conversationContextEnabled = !VectorConfig.conversationContextEnabled;
+                if (!VectorConfig.conversationContextEnabled) AIService.clearConversationContext();
+                VectorConfig.save(); playUiSound(); return true;
+            }
             if (inside(mx, my, x, y + 130, x + 330, y + 155)) { groqKeyFocused=true; geminiKeyFocused=keyFocused=modelFocused=false; return true; }
             if (inside(mx, my, x, y + 177, x + 330, y + 202)) { geminiKeyFocused=true; groqKeyFocused=keyFocused=modelFocused=false; return true; }
             if (inside(mx, my, x, y + 80, x + 330, y + 105)) { modelFocused=true; keyFocused=groqKeyFocused=geminiKeyFocused=false; return true; }
@@ -740,6 +827,94 @@ public final class VectorScreen extends Screen {
             if (inside(mx, my, x, y + 252, x + 330, y + 277)) { VectorConfig.aiAutoFallback=!VectorConfig.aiAutoFallback; VectorConfig.save(); playUiSound(); return true; }
             return true;
         }
+        if (tab == Tab.MODULES) {
+            int contentX = panelX + 198;
+            int contentY = panelY + 66 + 29;
+            if (moduleEditorOpen) {
+                if (inside(mx, my, contentX, contentY + 35, contentX + 360, contentY + 60)) {
+                    moduleEditorFocus = 0; return true;
+                }
+                if (inside(mx, my, contentX, contentY + 81, contentX + 360, contentY + 106)) {
+                    moduleEditorFocus = 1; return true;
+                }
+                if (inside(mx, my, contentX, contentY + 128, contentX + 520, contentY + 260)) {
+                    moduleEditorFocus = 2; return true;
+                }
+                if (inside(mx, my, contentX, contentY + 270, contentX + 165, contentY + 298)) {
+                    try {
+                        UserModuleManager.addModule(moduleNameDraft, moduleDescriptionDraft, moduleInstructionsDraft);
+                        moduleEditorOpen = false;
+                        moduleEditorFocus = -1;
+                        moduleNameDraft = moduleDescriptionDraft = moduleInstructionsDraft = "";
+                        moduleStatus = "";
+                    } catch (RuntimeException error) {
+                        moduleStatus = error.getMessage() == null ? "Не удалось создать модуль." : error.getMessage();
+                    }
+                    playUiSound();
+                    return true;
+                }
+                if (inside(mx, my, contentX + 179, contentY + 270, contentX + 344, contentY + 298)) {
+                    moduleEditorOpen = false;
+                    moduleEditorFocus = -1;
+                    moduleStatus = "";
+                    return true;
+                }
+                return true;
+            }
+
+            int rowY = contentY;
+            if (inside(mx, my, panelX + 185, rowY, panelX + panelWidth - 20, rowY + 30)) {
+                VectorConfig.voiceEnabled = !VectorConfig.voiceEnabled;
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            rowY += 38;
+            if (inside(mx, my, panelX + 185, rowY, panelX + panelWidth - 20, rowY + 30)) {
+                VectorConfig.aiEnabled = !VectorConfig.aiEnabled;
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            rowY += 38;
+            if (inside(mx, my, panelX + 185, rowY, panelX + panelWidth - 20, rowY + 30)) {
+                VectorConfig.inventoryAssistantEnabled = !VectorConfig.inventoryAssistantEnabled;
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            rowY += 38;
+            if (inside(mx, my, panelX + 185, rowY, panelX + panelWidth - 20, rowY + 30)) {
+                VectorConfig.gameSettingsAssistantEnabled = !VectorConfig.gameSettingsAssistantEnabled;
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            rowY += 38;
+            java.util.List<UserModuleManager.UserModule> modules = UserModuleManager.getModules();
+            for (UserModuleManager.UserModule module : modules) {
+                if (inside(mx, my, panelX + 185, rowY, panelX + panelWidth - 20, rowY + 30)) {
+                    selectedUserModuleId = module.id();
+                    UserModuleManager.toggle(module.id());
+                    playUiSound(); return true;
+                }
+                rowY += 38;
+            }
+            int actionsY = rowY + 5;
+            if (inside(mx, my, contentX, actionsY, contentX + 170, actionsY + 27)) {
+                if (modules.size() >= 3) {
+                    moduleStatus = "Удалить один из существующих модулей, чтобы создать новый.";
+                } else {
+                    moduleEditorOpen = true;
+                    moduleEditorFocus = 0;
+                    moduleStatus = "";
+                }
+                playUiSound(); return true;
+            }
+            if (inside(mx, my, contentX + 182, actionsY, contentX + 352, actionsY + 27)) {
+                if (selectedUserModuleId != null && UserModuleManager.remove(selectedUserModuleId)) {
+                    selectedUserModuleId = null;
+                    moduleStatus = "Модуль удалён.";
+                } else {
+                    moduleStatus = "Сначала выбери пользовательский модуль в списке.";
+                }
+                playUiSound(); return true;
+            }
+            return true;
+        }
+
         if (tab == Tab.SETTINGS) {
             if (inside(mx,my,x,y+22,x+94,y+48)) { colorTarget="background"; loadPickerColor(); return true; }
             if (inside(mx,my,x+101,y+22,x+195,y+48)) { colorTarget="accent"; loadPickerColor(); return true; }
@@ -811,6 +986,11 @@ public final class VectorScreen extends Screen {
     }
 
     @Override public boolean charTyped(char chr, int modifiers) {
+        if (tab == Tab.MODULES && moduleEditorOpen && moduleEditorFocus >= 0
+                && !Character.isISOControl(chr)) {
+            appendModuleEditorText(String.valueOf(chr));
+            return true;
+        }
         if (tab == Tab.PROMPT && promptFocused && !Character.isISOControl(chr) && promptDraft.length() < 12000) {
             promptDraft += chr;
             return true;
@@ -829,6 +1009,35 @@ public final class VectorScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (tab == Tab.MODULES && moduleEditorOpen) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                moduleEditorOpen = false;
+                moduleEditorFocus = -1;
+                return true;
+            }
+            if (moduleEditorFocus >= 0) {
+                if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_A) {
+                    setModuleEditorText("");
+                    return true;
+                }
+                if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_V && client != null) {
+                    String clipboard = client.keyboard.getClipboard();
+                    if (clipboard != null) appendModuleEditorText(clipboard);
+                    return true;
+                }
+                if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+                    String value = getModuleEditorText();
+                    if (!value.isEmpty()) setModuleEditorText(value.substring(0, value.length() - 1));
+                    return true;
+                }
+                if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                    if (moduleEditorFocus < 2) moduleEditorFocus++;
+                    else appendModuleEditorText("\\n");
+                    return true;
+                }
+                return true;
+            }
+        }
         if (tab == Tab.PROMPT && promptFocused) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) { promptFocused = false; return true; }
             if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_V && client != null) {
@@ -874,6 +1083,35 @@ public final class VectorScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_ENTER) { groqKeyFocused=geminiKeyFocused=modelFocused=false; return true; }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private String getModuleEditorText() {
+        return switch (moduleEditorFocus) {
+            case 0 -> moduleNameDraft;
+            case 1 -> moduleDescriptionDraft;
+            case 2 -> moduleInstructionsDraft;
+            default -> "";
+        };
+    }
+
+    private void setModuleEditorText(String value) {
+        switch (moduleEditorFocus) {
+            case 0 -> moduleNameDraft = value;
+            case 1 -> moduleDescriptionDraft = value;
+            case 2 -> moduleInstructionsDraft = value;
+            default -> { }
+        }
+    }
+
+    private void appendModuleEditorText(String value) {
+        if (value == null || value.isEmpty()) return;
+        String current = getModuleEditorText();
+        int max = moduleEditorFocus == 0 ? 40 : moduleEditorFocus == 1 ? 100 : 3000;
+        int available = max - current.length();
+        if (available <= 0) return;
+        String addition = value.replace("\r", "").replace("\u0000", "");
+        if (moduleEditorFocus != 2) addition = addition.replaceAll("[\\\\n\\\\t]", " ");
+        setModuleEditorText(current + addition.substring(0, Math.min(available, addition.length())));
     }
 
     private String keyName(int code) {
