@@ -272,11 +272,10 @@ public final class VectorExtensionSdk {
                 .append("Supported triggers and allowed threshold ranges:\n");
         for (TriggerDescriptor trigger : TRIGGERS.values().stream()
                 .sorted(java.util.Comparator.comparing(TriggerDescriptor::id)).toList()) {
-            contract.append("- ").append(trigger.id()).append(": ")
-                    .append(trigger.description()).append(" Threshold ")
+            contract.append("- ").append(trigger.id()).append(" threshold ")
                     .append(trigger.minimumThreshold()).append("..")
                     .append(trigger.maximumThreshold()).append(" ")
-                    .append(trigger.thresholdUnit()).append(".\n");
+                    .append(trigger.thresholdUnit()).append(".\\n");
         }
         contract.append("Supported operations:\n");
         for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet().stream()
