@@ -16,6 +16,41 @@ class VectorWorldSnapshotTest {
     }
 
     @Test
+    void exposesOnlyTheBlockDirectlyBelowPlayerAndBoundedLightValues() {
+        var snapshot = new VectorWorldSnapshot(
+                12_000, "minecraft:overworld", false, false,
+                "minecraft:stone", 4, 12);
+        assertEquals("minecraft:stone", snapshot.blockBelowId());
+        assertEquals(4, snapshot.blockLight());
+        assertEquals(12, snapshot.skyLight());
+    }
+
+    @Test
+    void legacyWorldSnapshotMarksLocalBlockAndLightAsUnavailable() {
+        var snapshot = new VectorWorldSnapshot(
+                6_000, "minecraft:overworld", false, false);
+        assertEquals(VectorWorldSnapshot.NO_BLOCK_DATA, snapshot.blockBelowId());
+        assertEquals(VectorWorldSnapshot.NO_LIGHT_DATA, snapshot.blockLight());
+        assertEquals(VectorWorldSnapshot.NO_LIGHT_DATA, snapshot.skyLight());
+    }
+
+    @Test
+    void rejectsInvalidLocalBlockAndLightValues() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, "../../outside", 4, 12));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, "minecraft:stone", 16, 12));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, "minecraft:stone", 4, -2));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VectorWorldSnapshot(100, "minecraft:overworld",
+                        false, false, null, 4, 12));
+    }
+
+    @Test
     void rejectsInvalidTimeAndDimension() {
         assertThrows(IllegalArgumentException.class,
                 () -> new VectorWorldSnapshot(24_000, "minecraft:overworld", false, false));
