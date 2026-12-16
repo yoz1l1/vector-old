@@ -109,11 +109,13 @@ public final class VectorScreen extends Screen {
         drawRounded(c, panelX + 9, panelY + 54, sidebarWidth - 18, panelHeight - 68, 13, 0x66304050);
         c.fill(panelX + sidebarWidth, panelY + 58, panelX + sidebarWidth + 1, panelY + panelHeight - 18, outline);
         String[] labels = {"ОБЗОР", "ГОЛОС", "ИИ", "МОДУЛИ", "ПЕРСОНАЛИЗАЦИЯ", "ЗВУКИ", "ДОСТУП", "QWEN", "ПАМЯТЬ"};
-        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 8));
+        int tabStep = Math.max(12, Math.min(43, Math.round((panelHeight - 86) / 8.5f)));
+        int tabHeight = Math.min(33, Math.max(11, tabStep - 2));
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * tabStep;
+            int itemY = ty - tabHeight / 2;
             boolean selected = tab == Tab.values()[i];
-            boolean hover = inside(mouseX, mouseY, panelX + 17, ty - 7, panelX + sidebarWidth - 16, ty + 22);
+            boolean hover = inside(mouseX, mouseY, panelX + 17, itemY, panelX + sidebarWidth - 16, itemY + tabHeight);
             tabHover[i] = MathHelper.clamp(tabHover[i] + (hover ? 0.18f : -0.18f), 0f, 1f);
             float scale = 1.0f + 0.025f * ease(tabHover[i]);
             float centerX = panelX + 85f, centerY = ty + 7f;
@@ -121,18 +123,21 @@ public final class VectorScreen extends Screen {
             c.getMatrices().translate(centerX, centerY, 0);
             c.getMatrices().scale(scale * 1.08f, scale * 1.08f, 1f);
             c.getMatrices().translate(-centerX, -centerY, 0);
-            int itemX = panelX + 18, itemY = ty - 8, itemW = sidebarWidth - 34;
+            int itemX = panelX + 18, itemW = sidebarWidth - 34;
             int fill = selected ? 0xDD294C62 : hover ? 0x99506F83 : 0x333C5364;
-            drawRounded(c, itemX, itemY, itemW, 33, 11, selected ? 0xFF527D94 : 0x66566F80);
-            drawRounded(c, itemX + 1, itemY + 1, itemW - 2, 31, 10, fill);
-            if (selected) {
-                drawRounded(c, itemX + 2, itemY + 2, itemW - 4, 29, 9, 0xFF3D7894);
-                drawRounded(c, itemX + 3, itemY + 3, itemW - 6, 27, 8, fill);
+            drawRounded(c, itemX, itemY, itemW, tabHeight, Math.min(11, tabHeight / 2),
+                    selected ? 0xFF527D94 : 0x66566F80);
+            drawRounded(c, itemX + 1, itemY + 1, itemW - 2, tabHeight - 2,
+                    Math.min(10, Math.max(4, tabHeight / 2)), fill);
+            if (selected && tabHeight > 15) {
+                drawRounded(c, itemX + 2, itemY + 2, itemW - 4, tabHeight - 4, 7, 0xFF3D7894);
+                drawRounded(c, itemX + 3, itemY + 3, itemW - 6, tabHeight - 6, 6, fill);
             }
             String index = "0" + (i + 1);
-            c.drawText(textRenderer, Text.literal(index), panelX + 25, ty + 3,
+            int textY = ty - 4;
+            c.drawText(textRenderer, Text.literal(index), panelX + 25, textY,
                     selected ? accent : 0xFF7892A4, false);
-            c.drawText(textRenderer, Text.literal(labels[i]), panelX + 48, ty + 3,
+            c.drawText(textRenderer, Text.literal(labels[i]), panelX + 48, textY,
                     selected || hover ? 0xFFFFFFFF : 0xFFC5D6E2, false);
             c.getMatrices().pop();
         }
@@ -156,7 +161,7 @@ public final class VectorScreen extends Screen {
         pointerY = y + (mouseY - y - contentOffsetY) / 1.025;
         // Clip each tab's drawing area to the panel so buttons and labels cannot
         // escape the content frame on smaller GUI resolutions.
-        c.enableScissor(x, y + 29, panelX + panelWidth - 14, panelY + panelHeight - 48);
+        c.enableScissor(x, y + 29, panelX + panelWidth - 14, panelY + panelHeight - 30);
         c.getMatrices().push();
         c.getMatrices().translate(x, y + 29 + contentOffsetY, 0);
         c.getMatrices().scale(1.025f, 1.025f, 1f);
@@ -918,10 +923,12 @@ public final class VectorScreen extends Screen {
         my = (my - height / 2.0f) / uiScale + height / 2.0f;
         if (button != 0) return super.mouseClicked(mx, my, button);
         lastClickX = mx; lastClickY = my; lastClickAt = System.currentTimeMillis();
-        int tabStep = Math.max(34, Math.min(43, (panelHeight - 103) / 8));
+        int tabStep = Math.max(12, Math.min(43, Math.round((panelHeight - 86) / 8.5f)));
+        int tabHeight = Math.min(33, Math.max(11, tabStep - 2));
         for (int i = 0; i < Tab.values().length; i++) {
             int ty = panelY + 69 + i * tabStep;
-            if (inside(mx, my, panelX + 17, ty - 7, panelX + 178, ty + 22)) {
+            int itemY = ty - tabHeight / 2;
+            if (inside(mx, my, panelX + 17, itemY, panelX + 160, itemY + tabHeight)) {
                 if (tab != Tab.values()[i]) { tab = Tab.values()[i]; tabChangedAt = System.currentTimeMillis(); playUiSound(); }
                 keyFocused = modelFocused = ttsKeyFocused = groqKeyFocused = geminiKeyFocused = false;
                 promptFocused = false;
@@ -934,7 +941,7 @@ public final class VectorScreen extends Screen {
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
         if (!inside(mx, my, x, y + 29,
-                panelX + panelWidth - 14, panelY + panelHeight - 48)) return true;
+                panelX + panelWidth - 14, panelY + panelHeight - 30)) return true;
         if (tab == Tab.MEMORY) {
             java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
             int pageCount = Math.max(1, (entries.size() + 4) / 5);
