@@ -44,6 +44,8 @@ public final class VectorExtensionManager {
         VectorExtensionSnapshot snapshot = VectorExtensionSnapshot.capture(client);
         VectorInventorySnapshot inventorySnapshot = null;
         boolean inventorySnapshotCaptured = false;
+        VectorWorldSnapshot worldSnapshot = null;
+        boolean worldSnapshotCaptured = false;
         long nowNanos = System.nanoTime();
         for (Map.Entry<String, RegisteredExtension> entry : new java.util.ArrayList<>(EXTENSIONS.entrySet())) {
             String id = entry.getKey();
@@ -95,6 +97,22 @@ public final class VectorExtensionManager {
                         registered.lastInventorySnapshotNanos = nowNanos;
                     }
                 }
+
+                if (registered.context.isWorldSnapshotSubscribed()
+                        && !registered.context.hasPermission("world_info_read")) {
+                    registered.context.unsubscribeFromWorldSnapshots();
+                    registered.lastWorldSnapshotNanos = Long.MIN_VALUE;
+                } else if (registered.context.isWorldSnapshotSubscribed()
+                        && shouldSendWorldSnapshot(nowNanos, registered.lastWorldSnapshotNanos)) {
+                    if (!worldSnapshotCaptured) {
+                        worldSnapshot = VectorWorldSnapshot.capture(client);
+                        worldSnapshotCaptured = true;
+                    }
+                    if (canDeliverWorldSnapshot(registered.context, worldSnapshot)) {
+                        registered.extension.onWorldSnapshot(registered.context, worldSnapshot);
+                        registered.lastWorldSnapshotNanos = nowNanos;
+                    }
+                }
             } catch (Exception exception) {
                 deactivate(id, registered);
                 fail(id, registered, "event", exception);
@@ -122,6 +140,20 @@ public final class VectorExtensionManager {
         }
     }
 
+    /** World callbacks require an active local snapshot, subscription, and current grant. */
+    static boolean canDeliverWorldSnapshot(VectorExtensionContext context,
+                                           VectorWorldSnapshot snapshot) {
+        return context != null && snapshot != null
+                && context.isWorldSnapshotSubscribed()
+                && context.hasPermission("world_info_read");
+    }
+
+    /** At most two world callbacks per second; monotonic clock wrap is treated as due. */
+    static boolean shouldSendWorldSnapshot(long nowNanos, long previousNanos) {
+        return previousNanos == Long.MIN_VALUE || nowNanos < previousNanos
+                || nowNanos - previousNanos >= 500_000_000L;
+    }
+
     private static void deactivate(String id, RegisteredExtension registered) {
         try {
             registered.extension.onDisable(registered.context);
@@ -131,6 +163,7 @@ public final class VectorExtensionManager {
         } finally {
             registered.context.clearSubscriptions();
             registered.lastInventorySnapshotNanos = Long.MIN_VALUE;
+            registered.lastWorldSnapshotNanos = Long.MIN_VALUE;
             registered.active = false;
         }
     }
@@ -170,6 +203,7 @@ public final class VectorExtensionManager {
         private final VectorExtensionContext context;
         private boolean active;
         private long lastInventorySnapshotNanos = Long.MIN_VALUE;
+        private long lastWorldSnapshotNanos = Long.MIN_VALUE;
 
         private RegisteredExtension(VectorExtension extension, VectorExtensionContext context) {
             this.extension = extension;
