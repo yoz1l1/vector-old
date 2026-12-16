@@ -50,7 +50,11 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     static float displayedScale(float configured, int screenWidth, int screenHeight) {
-        return fitScale(configured * 0.78f, screenWidth, screenHeight);
+        float preferred = MathHelper.clamp(configured, 0.65f, 1.15f) * 0.64f;
+        float widthLimit = Math.max(0.01f, (screenWidth - 16f) / BASE_WIDTH);
+        // Keep a visible margin above the screen bottom while still docking to it.
+        float heightLimit = Math.max(0.01f, (screenHeight - 16f) * 0.82f / BASE_HEIGHT);
+        return Math.max(0.01f, Math.min(preferred, Math.min(widthLimit, heightLimit)));
     }
 
     static int bottomDockY(int screenHeight, int phoneHeight) {
