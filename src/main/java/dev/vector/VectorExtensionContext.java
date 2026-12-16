@@ -13,6 +13,7 @@ public final class VectorExtensionContext {
     private final String extensionId;
     private boolean playerSnapshotSubscribed;
     private boolean inventorySnapshotSubscribed;
+    private boolean worldSnapshotSubscribed;
 
     VectorExtensionContext(String extensionId) {
         this.extensionId = Objects.requireNonNull(extensionId, "extensionId");
@@ -54,6 +55,7 @@ public final class VectorExtensionContext {
 
     public void unsubscribeFromInventorySnapshots() {
         inventorySnapshotSubscribed = false;
+        worldSnapshotSubscribed = false;
     }
 
     boolean isInventorySnapshotSubscribed() {
@@ -62,6 +64,21 @@ public final class VectorExtensionContext {
 
     boolean isPlayerSnapshotSubscribed() {
         return playerSnapshotSubscribed;
+    }
+
+    /** Subscribe to bounded local world snapshots; requires world_info_read. */
+    public void subscribeToWorldSnapshots() {
+        requirePermission("world_info_read");
+        worldSnapshotSubscribed = true;
+    }
+
+    /** Stop receiving local world snapshots. */
+    public void unsubscribeFromWorldSnapshots() {
+        worldSnapshotSubscribed = false;
+    }
+
+    boolean isWorldSnapshotSubscribed() {
+        return worldSnapshotSubscribed;
     }
 
     void clearSubscriptions() {
