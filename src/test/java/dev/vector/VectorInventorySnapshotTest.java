@@ -68,20 +68,20 @@ class VectorInventorySnapshotTest {
     @Test
     void offhandAndArmorLookupsUseOnlyTheirDedicatedPlayerSlots() {
         var equipped = new VectorInventorySnapshot(List.of(
-                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1),
+                new VectorInventorySnapshot.Slot(12, "minecraft:torch", 1),
                 new VectorInventorySnapshot.Slot(37, "minecraft:elytra", 1),
                 new VectorInventorySnapshot.Slot(40, "minecraft:totem_of_undying", 1)), 0);
 
         assertTrue(equipped.armorItemEquipped("minecraft:elytra"));
-        assertFalse(equipped.armorItemEquipped("minecraft:shield"));
+        assertFalse(equipped.armorItemEquipped("minecraft:torch"));
         assertTrue(equipped.offhandItemIs("minecraft:totem_of_undying"));
-        assertFalse(equipped.offhandItemIs("minecraft:shield"));
+        assertFalse(equipped.offhandItemIs("minecraft:torch"));
         assertFalse(equipped.offhandItemIs(null));
 
-        var shieldInInventory = new VectorInventorySnapshot(List.of(
-                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1)), 0);
-        assertFalse(shieldInInventory.offhandItemIs("minecraft:shield"));
-        assertFalse(shieldInInventory.armorItemEquipped("minecraft:shield"));
+        var torchInInventory = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:torch", 1)), 0);
+        assertFalse(torchInInventory.offhandItemIs("minecraft:torch"));
+        assertFalse(torchInInventory.armorItemEquipped("minecraft:torch"));
     }
 
     @Test

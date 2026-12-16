@@ -352,7 +352,7 @@ public final class VectorExtensionSdk {
                 .append("«еда ниже 5» => hunger_below threshold 5; «4 или меньше иконок еды» => hunger_below threshold 9; saturation_below is separate 0..20. \\n")
                 .append("«скорость активна/отсутствует» => status_effect_active/status_effect_absent with statusEffectId=minecraft:speed; «скорость меньше 5 секунд» => status_effect_duration_below threshold 100; «сила II или выше» => status_effect_level_at_least threshold 2. \\n")
                 .append("«блок под ногами — камень» => block_below_is blockId=minecraft:stone; block_light_below/sky_light_below inspect that block. \\n")
-                .append("«выбран алмазный меч» => selected_hotbar_item_is; «щит во второй руке» => offhand_item_is; «на мне элитры» => armor_item_equipped; «алмазов в инвентаре меньше 5» => inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
+                .append("«выбран алмазный меч» => selected_hotbar_item_is; «факел во второй руке» => offhand_item_is; «на мне элитры» => armor_item_equipped; «алмазов в инвентаре меньше 5» => inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
                 .append("durability_below threshold 20 means lowest remaining durability; «когда идёт дождь» => weather_raining; «в лаве» => player_in_lava. \\n")
                 .append("«здоровье ниже 10 HP И я в Незере» => matchMode all; «когда здоровье падает ниже 10 HP» => fireMode on_enter; «пока ниже» => repeat with cooldownSeconds. \\n")
                 .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")

@@ -264,10 +264,10 @@ class VectorAutomationModuleStoreTest {
     void equipmentTriggersMatchOnlyOffhandAndArmorSlots() throws Exception {
         String offhandProposal = """
                 {
-                  "displayName": "Offhand shield reminder",
+                  "displayName": "Offhand torch reminder",
                   "cooldownSeconds": 30,
-                  "triggers": [{"type": "offhand_item_is", "threshold": 1, "itemId": "minecraft:shield"}],
-                  "operations": [{"id": "hud.notify", "arguments": {"message": "Shield in offhand"}}]
+                  "triggers": [{"type": "offhand_item_is", "threshold": 1, "itemId": "minecraft:torch"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Torch in offhand"}}]
                 }
                 """;
         String armorProposal = """
@@ -284,17 +284,17 @@ class VectorAutomationModuleStoreTest {
         var armorRule = VectorAutomationModuleStore.loadRule(armorId);
         var player = new VectorExtensionSnapshot(20, 20.0f, -1);
 
-        var shieldInOffhand = new VectorInventorySnapshot(java.util.List.of(
-                new VectorInventorySnapshot.Slot(40, "minecraft:shield", 1)));
-        var shieldInBackpack = new VectorInventorySnapshot(java.util.List.of(
-                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1)));
+        var torchInOffhand = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(40, "minecraft:torch", 1)));
+        var torchInBackpack = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:torch", 1)));
         var elytraWorn = new VectorInventorySnapshot(java.util.List.of(
                 new VectorInventorySnapshot.Slot(37, "minecraft:elytra", 1)));
         var elytraInBackpack = new VectorInventorySnapshot(java.util.List.of(
                 new VectorInventorySnapshot.Slot(12, "minecraft:elytra", 1)));
 
-        assertTrue(offhandRule.matches(player, shieldInOffhand));
-        assertFalse(offhandRule.matches(player, shieldInBackpack));
+        assertTrue(offhandRule.matches(player, torchInOffhand));
+        assertFalse(offhandRule.matches(player, torchInBackpack));
         assertTrue(armorRule.matches(player, elytraWorn));
         assertFalse(armorRule.matches(player, elytraInBackpack));
         assertEquals(java.util.Set.of("inventory_read"), offhandRule.requiredReadPermissions);
