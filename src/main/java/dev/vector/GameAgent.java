@@ -21,6 +21,16 @@ import net.minecraft.sound.SoundCategory;
 public final class GameAgent {
     private static boolean waiting;
     private static PendingBagTransfer pendingBag;
+    private static final java.util.Set<String> ALLOWED_GAME_BINDINGS = java.util.Set.of(
+            "key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop",
+            "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand",
+            "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5",
+            "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9"
+    );
+
+    static boolean isAllowedGameBinding(String bindingId) {
+        return bindingId != null && ALLOWED_GAME_BINDINGS.contains(bindingId);
+    }
 
     private static final class PendingBagTransfer {
         final String itemName; final int targetSlot; final boolean toHand; final int originalSlot; final int hotbarSlot; int ticks;
@@ -205,7 +215,7 @@ public final class GameAgent {
         out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
         out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
         out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
-        java.util.Set<String> allowedBindings = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
+        java.util.Set<String> allowedBindings = ALLOWED_GAME_BINDINGS;
         for (KeyBinding binding : client.options.allKeys) if (allowedBindings.contains(binding.getTranslationKey())) out.append(binding.getTranslationKey()).append('=').append(binding.getBoundKeyLocalizedText().getString()).append('\n');
         return out.toString();
     }
@@ -559,7 +569,7 @@ public final class GameAgent {
         if ("set_keybind".equals(type)) {
             String bindingId = action.get("binding").getAsString();
             String keyName = action.get("key").getAsString().trim().toLowerCase(java.util.Locale.ROOT);
-            java.util.Set<String> allowed = java.util.Set.of("key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop", "key.playerlist", "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4", "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9");
+            java.util.Set<String> allowed = ALLOWED_GAME_BINDINGS;
             if (!allowed.contains(bindingId)) throw new IllegalArgumentException("Эту клавишу VECTOR менять не может: " + bindingId);
             java.util.Set<String> namedKeys = java.util.Set.of("space", "tab", "escape", "enter", "backspace", "left_shift", "right_shift", "left_control", "right_control", "left_alt", "right_alt", "caps_lock", "grave", "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash");
             if (!keyName.matches("[a-z0-9]") && !keyName.matches("f([1-9]|1[0-2])") && !namedKeys.contains(keyName)) throw new IllegalArgumentException("Неизвестная клавиша: " + keyName);
