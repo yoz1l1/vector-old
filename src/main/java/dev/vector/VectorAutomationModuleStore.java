@@ -228,17 +228,24 @@ public final class VectorAutomationModuleStore {
         for (var element : sourceTriggers) {
             if (!element.isJsonObject()) throw new IOException("Каждое условие должно быть объектом.");
             JsonObject trigger = element.getAsJsonObject();
-            requireKeys(trigger, Set.of("type", "threshold"), "условия");
             String type = requiredString(trigger, "type", 32);
             VectorExtensionSdk.TriggerDescriptor descriptor = VectorExtensionSdk.getTrigger(type);
             if (descriptor == null) throw new IOException("Неизвестное событие SDK: " + type + ".");
+            boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
+            requireKeys(trigger, needsItemId
+                    ? Set.of("type", "threshold", "itemId") : Set.of("type", "threshold"), "условия");
+            String itemId = needsItemId
+                    ? requiredString(trigger, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
+            if (needsItemId && !VectorExtensionSdk.isValidItemId(itemId)) {
+                throw new IOException("Для inventory_item_count_* требуется корректный namespaced itemId, например minecraft:diamond.");
+            }
             int threshold = requiredInt(trigger, "threshold");
             if (threshold < descriptor.minimumThreshold() || threshold > descriptor.maximumThreshold()) {
                 throw new IOException("Порог события " + type + " должен быть от "
                         + descriptor.minimumThreshold() + " до " + descriptor.maximumThreshold()
                         + " " + descriptor.thresholdUnit() + ".");
             }
-            triggers.add(new TriggerCondition(type, threshold));
+            triggers.add(new TriggerCondition(type, threshold, itemId));
         }
         if (!model.has("operations") || !model.get("operations").isJsonArray()) {
             throw new IOException("Поле operations должно быть массивом операций.");
@@ -278,6 +285,7 @@ public final class VectorAutomationModuleStore {
             JsonObject stored = new JsonObject();
             stored.addProperty("type", condition.type());
             stored.addProperty("threshold", condition.threshold());
+            if (condition.itemId() != null) stored.addProperty("itemId", condition.itemId());
             storedTriggers.add(stored);
         }
         spec.add("triggers", storedTriggers);
@@ -380,15 +388,23 @@ public final class VectorAutomationModuleStore {
             for (var element : spec.getAsJsonArray("triggers")) {
                 if (!element.isJsonObject()) throw new IOException("Условие автоматизации должно быть объектом.");
                 JsonObject condition = element.getAsJsonObject();
-                requireKeys(condition, Set.of("type", "threshold"), "условия автоматизации");
                 String type = requiredString(condition, "type", 32);
                 VectorExtensionSdk.TriggerDescriptor descriptor = VectorExtensionSdk.getTrigger(type);
+                boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
+                requireKeys(condition, needsItemId
+                        ? Set.of("type", "threshold", "itemId") : Set.of("type", "threshold"),
+                        "условия автоматизации");
+                String itemId = needsItemId
+                        ? requiredString(condition, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
+                if (needsItemId && !VectorExtensionSdk.isValidItemId(itemId)) {
+                    throw new IOException("Недопустимый itemId в условии автоматизации.");
+                }
                 int value = requiredInt(condition, "threshold");
                 if (descriptor == null || value < descriptor.minimumThreshold()
                         || value > descriptor.maximumThreshold()) {
                     throw new IOException("Недопустимое условие автоматизации: " + type + ".");
                 }
-                triggers.add(new TriggerCondition(type, value));
+                triggers.add(new TriggerCondition(type, value, itemId));
             }
             String matchMode = spec.has("matchMode") ? requiredString(spec, "matchMode", 8) : "any";
             if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
@@ -519,8 +535,23 @@ public final class VectorAutomationModuleStore {
         }
     }
 
-    public record TriggerCondition(String type, int threshold) {
+    public record TriggerCondition(String type, int threshold, String itemId) {
+        public TriggerCondition(String type, int threshold) {
+            this(type, threshold, null);
+        }
+
         public boolean matches(VectorExtensionSnapshot snapshot) {
+            return matches(snapshot, null);
+        }
+
+        public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory) {
+            if (VectorExtensionSdk.requiresItemId(type)) {
+                if (inventory == null || !VectorExtensionSdk.isValidItemId(itemId)) return false;
+                int itemCount = inventory.countItem(itemId);
+                return "inventory_item_count_below".equals(type)
+                        ? itemCount < threshold
+                        : "inventory_item_count_at_least".equals(type) && itemCount >= threshold;
+            }
             return snapshot != null && snapshot.matchesTrigger(type, threshold);
         }
     }
@@ -534,10 +565,14 @@ public final class VectorAutomationModuleStore {
         public final boolean fireOnEnter;
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
+            return matches(snapshot, null);
+        }
+
+        public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory) {
             if (snapshot == null) return false;
             if (!triggers.isEmpty()) return matchAllTriggers
-                    ? triggers.stream().allMatch(condition -> condition.matches(snapshot))
-                    : triggers.stream().anyMatch(condition -> condition.matches(snapshot));
+                    ? triggers.stream().allMatch(condition -> condition.matches(snapshot, inventory))
+                    : triggers.stream().anyMatch(condition -> condition.matches(snapshot, inventory));
             return snapshot.matchesTrigger(trigger, threshold);
         }
         public final java.util.List<VectorOperationRegistry.OperationCall> operations;
