@@ -99,6 +99,18 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "Звуковой сигнал HUD воспроизведён: " + signal + ".");
                     return true;
                 });
+        register(operations, new OperationDescriptor("inventory.select_hotbar_slot",
+                "Выбирает слот хотбара текущего игрока (1–9), не используя предмет и не взаимодействуя с миром.",
+                "inventory_hotbar_select",
+                "Разрешает менять только выбранный слот собственного хотбара (1–9). Не использует предметы, не атакует и не перемещает игрока.",
+                1),
+                (client, id, message) -> {
+                    if (client.player == null || !isValidHotbarSlotMessage(message)) return false;
+                    int slot = Integer.parseInt(message);
+                    client.player.getInventory().selectedSlot = slot - 1;
+                    VectorExtensionManager.log(id, "Выбран слот хотбара " + slot + ".");
+                    return true;
+                });
         OPERATIONS = Map.copyOf(operations);
     }
 
@@ -129,6 +141,11 @@ public final class VectorOperationRegistry {
     public static String getRequiredPermission(String operationId) {
         RegisteredOperation operation = OPERATIONS.get(operationId);
         return operation == null ? null : operation.descriptor().permissionId();
+    }
+
+    /** Only the player's nine hotbar slots can be selected. */
+    static boolean isValidHotbarSlotMessage(String message) {
+        return message != null && message.length() == 1 && message.charAt(0) >= '1' && message.charAt(0) <= '9';
     }
 
     public static List<OperationCall> parseOperations(JsonArray source) throws IOException {
@@ -165,6 +182,9 @@ public final class VectorOperationRegistry {
             if ("chat.send".equals(id) && message.startsWith("/")) {
                 throw new IOException("Операция chat.send не может отправлять slash-команды.");
             }
+            if ("inventory.select_hotbar_slot".equals(id) && !isValidHotbarSlotMessage(message)) {
+                throw new IOException("inventory.select_hotbar_slot принимает только номер слота от 1 до 9.");
+            }
             calls.add(new OperationCall(id, message));
         }
         return List.copyOf(calls);
@@ -178,7 +198,9 @@ public final class VectorOperationRegistry {
                 || call.message().length() > operation.descriptor().maximumMessageLength()
                 || ("chat.send".equals(call.id()) && call.message().startsWith("/"))
                 || ("hud.sound".equals(call.id())
-                && !Set.of("success", "alert", "reminder").contains(call.message()))) return false;
+                && !Set.of("success", "alert", "reminder").contains(call.message()))
+                || ("inventory.select_hotbar_slot".equals(call.id())
+                && !isValidHotbarSlotMessage(call.message()))) return false;
         try {
             return operation.handler().execute(client, extensionId, call.message());
         } catch (RuntimeException exception) {
