@@ -15,8 +15,10 @@ repositories {
     mavenCentral()
 }
 
-mixin {
-    defaultRefmapName = "vector-refmap.json"
+loom {
+    mixin {
+        defaultRefmapName = "vector-refmap.json"
+    }
 }
 
 dependencies {
@@ -26,7 +28,6 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     implementation "com.alphacephei:vosk:0.3.45"
     include "com.alphacephei:vosk:0.3.45"
-    annotationProcessor "net.fabricmc:sponge-mixin:0.13.3+mixin.0.8.5"
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
 }
 
