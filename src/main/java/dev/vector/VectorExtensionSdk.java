@@ -204,6 +204,22 @@ public final class VectorExtensionSdk {
         return Map.copyOf(catalog);
     }
 
+    private static final Set<String> ITEM_ID_TRIGGERS = Set.of(
+            "inventory_item_count_below", "inventory_item_count_at_least"
+    );
+
+    /** Whether a declarative trigger must carry a namespaced item registry ID. */
+    public static boolean requiresItemId(String triggerId) {
+        return ITEM_ID_TRIGGERS.contains(triggerId);
+    }
+
+    /** Validates the bounded registry-ID syntax used by inventory snapshots. */
+    public static boolean isValidItemId(String itemId) {
+        return itemId != null && itemId.length() >= 3
+                && itemId.length() <= VectorInventorySnapshot.MAX_ITEM_ID_LENGTH
+                && itemId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    }
+
     public static TriggerDescriptor getTrigger(String id) {
         return TRIGGERS.get(id);
     }
