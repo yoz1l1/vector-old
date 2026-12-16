@@ -135,7 +135,7 @@ public final class AIService {
                 + history + "\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + question;
     }
 
-    private static String buildPhoneChatSystemPrompt() {
+    static String buildPhoneChatSystemPrompt() {
         String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 2000);
         if (custom.isBlank()) return PHONE_CHAT_SYSTEM_PROMPT;
         return PHONE_CHAT_SYSTEM_PROMPT + "\nПользовательские предпочтения по стилю: "
