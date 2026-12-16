@@ -92,8 +92,8 @@ public final class AIService {
                 if (!VectorConfig.aiEnabled || (local && !VectorConfig.localAiEnabled)) {
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 }
-                String allowedContext = local || VectorConfig.shareConversationContext
-                        ? recentContext : "";
+                String allowedContext = shouldIncludeConversationContext(
+                        local, VectorConfig.shareConversationContext) ? recentContext : "";
                 String prompt = buildPhoneChatPrompt(allowedContext, question);
                 String provider = local ? "local"
                         : "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? "gemini" : "groq";
