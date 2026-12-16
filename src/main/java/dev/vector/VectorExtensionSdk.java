@@ -48,6 +48,9 @@ public final class VectorExtensionSdk {
             Map.entry("hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
+            Map.entry("saturation_below", new TriggerDescriptor("saturation_below",
+                    "Срабатывает, когда насыщение еды игрока ниже порога.", 1, 20, "единиц насыщения",
+                    "player_status_read", "Разрешает читать уровень насыщения еды игрока.")),
             Map.entry("health_below", new TriggerDescriptor("health_below",
                     "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
@@ -262,6 +265,7 @@ public final class VectorExtensionSdk {
                 .append("- «здоровье ниже 5 сердец» => health_below threshold 10. Convert hearts to HP by multiplying by 2. \n")
                 .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
+                .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \\n")
                 .append("- «алмазов в инвентаре меньше 5» => inventory_item_count_below with itemId=minecraft:diamond and threshold=5; «есть хотя бы 3 железных слитка» => inventory_item_count_at_least with itemId=minecraft:iron_ingot and threshold=3. Count all occupied slots in the player inventory only. \n")
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
@@ -298,6 +302,7 @@ public final class VectorExtensionSdk {
     public static String getModelContract() {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
                 + "hunger_below: порог 1..19 единиц еды;\n"
+                + "saturation_below: порог 1..20 единиц насыщения еды; требуется player_status_read;\\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
                 + "health_at_most: порог 0..20 HP включительно;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
