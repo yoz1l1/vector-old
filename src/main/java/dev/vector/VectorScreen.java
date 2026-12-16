@@ -647,8 +647,11 @@ public final class VectorScreen extends Screen {
         drawSlider(c, x, y + 246, 300, "ПРОЗРАЧНОСТЬ ПАНЕЛИ",
                 (95 - VectorConfig.backgroundOpacity) / 80.0f);
         drawSlider(c, x, y + 282, 300, "МАСШТАБ МЕНЮ", (VectorConfig.uiScale - 0.55f) / 0.45f);
-        drawButton(c, x + 315, y + 246, 200, 26,
-                "КЛАВИША: " + VectorPhoneHud.compactKey(VectorClient.getPhoneKeyLabel()), accent);
+        drawRounded(c, x + 315, y + 246, 200, 26, 8, 0xCC1A2D3C);
+        drawRounded(c, x + 315, y + 246, 3, 26, 2, accent);
+        String phoneBinding = "ТЕЛЕФОН · " + VectorPhoneHud.compactKey(VectorClient.getPhoneKeyLabel());
+        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(phoneBinding, 184)),
+                x + 325, y + 255, 0xFFE5F0F6, false);
         c.drawText(textRenderer, Text.literal("Меняется в ESC → Настройки → Управление"),
                 x + 315, y + 273, 0xFF91A9B8, false);
         drawSlider(c, x + 315, y + 292, 190, "МАСШТАБ ТЕЛЕФОНА",
