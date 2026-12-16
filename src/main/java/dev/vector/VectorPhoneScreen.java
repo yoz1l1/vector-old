@@ -78,8 +78,10 @@ public final class VectorPhoneScreen extends Screen {
                 Math.max(0.35f, (sh - 12f) / BASE_HEIGHT));
         int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
         int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
-        phoneX = Math.round(sw + 10 - (physicalWidth + 20) * openProgress);
-        phoneY = (sh - physicalHeight) / 2;
+        phoneX = sw - physicalWidth - 10;
+        int targetY = (sh - physicalHeight) / 2;
+        // The phone stays docked on the right and rises smoothly from below the viewport.
+        phoneY = Math.round(targetY + (physicalHeight + 20) * (1f - openProgress));
 
         int dimAlpha = Math.round(112f * openProgress);
         if (dimAlpha > 0) context.fill(0, 0, sw, sh, (dimAlpha << 24) | 0x00040A10);
