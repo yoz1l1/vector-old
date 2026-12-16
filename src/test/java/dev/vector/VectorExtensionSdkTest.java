@@ -249,6 +249,35 @@ class VectorExtensionSdkTest {
     }
 
     @Test
+    void worldSnapshotSubscriptionRequiresGrantAndIsRateLimited() {
+        VectorPermissionStore.initialize(gameDirectory);
+        assertTrue(VectorPermissionStore.registerNewExtension("world_reader", Set.of("world_info_read")));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("world_reader", true));
+        VectorExtensionContext context = new VectorExtensionContext("world_reader");
+        var snapshot = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:stone", 4, 12);
+
+        assertFalse(VectorExtensionManager.canDeliverWorldSnapshot(context, snapshot));
+        assertThrows(SecurityException.class, context::subscribeToWorldSnapshots);
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "world_reader", "world_info_read", true));
+        context.subscribeToWorldSnapshots();
+        assertTrue(VectorExtensionManager.canDeliverWorldSnapshot(context, snapshot));
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "world_reader", "world_info_read", false));
+        assertFalse(VectorExtensionManager.canDeliverWorldSnapshot(context, snapshot));
+        context.unsubscribeFromWorldSnapshots();
+        assertFalse(VectorExtensionManager.canDeliverWorldSnapshot(context, snapshot));
+
+        assertTrue(VectorExtensionManager.shouldSendWorldSnapshot(5_000_000_000L, Long.MIN_VALUE));
+        assertFalse(VectorExtensionManager.shouldSendWorldSnapshot(5_499_999_999L, 5_000_000_000L));
+        assertTrue(VectorExtensionManager.shouldSendWorldSnapshot(5_500_000_000L, 5_000_000_000L));
+        assertTrue(VectorExtensionManager.shouldSendWorldSnapshot(
+                Long.MIN_VALUE + 1_000_000L, Long.MAX_VALUE - 1_000_000L));
+    }
+
+    @Test
     void snapshotSubscriptionRequiresGrantAndCanBeRevoked() {
         VectorPermissionStore.initialize(gameDirectory);
         assertTrue(VectorPermissionStore.registerNewExtension("snapshot_test",
