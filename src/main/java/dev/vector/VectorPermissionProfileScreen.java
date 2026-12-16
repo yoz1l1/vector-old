@@ -286,6 +286,10 @@ public final class VectorPermissionProfileScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
+        VectorUiStyle.drawBackdrop(context, width, height);
+        int panelWidth = Math.min(700, width - 24);
+        int panelLeft = (width - panelWidth) / 2;
+        VectorUiStyle.drawPanel(context, panelLeft, 8, panelWidth, height - 16);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("МОИ НАБОРЫ РАЗРЕШЕНИЙ"),
                 width / 2, 16, 0xFF8BE0FF);
         context.drawCenteredTextWithShadow(textRenderer,
@@ -319,6 +323,8 @@ public final class VectorPermissionProfileScreen extends Screen {
             int row = i / 2;
             int px = listX + column * (columnWidth + columnGap);
             int py = listTop + row * rowHeight;
+            VectorUiStyle.drawCard(context, px, py, columnWidth, rowHeight - 2,
+                    selectedPermissions.contains(permissionId));
             String description = descriptions.getOrDefault(permissionId, "");
             context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(description, columnWidth - 8)),
                     px + 4, py + 23, 0xFF91A9B8, false);
