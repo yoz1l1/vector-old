@@ -58,7 +58,7 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     static int bottomDockY(int screenHeight, int phoneHeight) {
-        return screenHeight - phoneHeight - 8;
+        return screenHeight - phoneHeight;
     }
 
     static int rightDockX(int screenWidth, int phoneWidth) {
