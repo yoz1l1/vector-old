@@ -55,8 +55,18 @@ public final class VectorPhoneHud {
         if (name != null && !name.isBlank()) return name.toUpperCase(java.util.Locale.ROOT);
         return switch (code) {
             case GLFW.GLFW_KEY_SPACE -> "SPC";
+            case GLFW.GLFW_KEY_ESCAPE -> "ESC";
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> "ENT";
+            case GLFW.GLFW_KEY_TAB -> "TAB";
             case GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT -> "SH";
-            default -> "K";
+            case GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL -> "CTRL";
+            case GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_RIGHT_ALT -> "ALT";
+            case GLFW.GLFW_KEY_UP -> "↑";
+            case GLFW.GLFW_KEY_DOWN -> "↓";
+            case GLFW.GLFW_KEY_LEFT -> "←";
+            case GLFW.GLFW_KEY_RIGHT -> "→";
+            default -> code >= GLFW.GLFW_KEY_F1 && code <= GLFW.GLFW_KEY_F12
+                    ? "F" + (code - GLFW.GLFW_KEY_F1 + 1) : "K";
         };
     }
 
