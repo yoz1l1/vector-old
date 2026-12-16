@@ -178,12 +178,18 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     String id = VectorAutomationModuleStore.createPendingModule(answer);
                     generating = false;
                     resetBuilderButtons();
-                    showNotice("Модуль " + id + " зарегистрирован как ожидающий одобрения. "
-                            + "Открой МОДУЛИ, одобри модуль, затем включай разрешения операций отдельно во вкладке ДОСТУП.");
+                    if (parent instanceof VectorScreen vectorScreen) {
+                        vectorScreen.focusExtension(id);
+                        current.setScreen(parent);
+                    }
+                    showNotice("Модуль " + id + " создан и выбран. Одобри его в МОДУЛИ, затем выдай запрошенные права. "
+                            + "После этого он загрузится на ближайшем клиентском тике — перезапуск не нужен.");
                 } catch (IOException | RuntimeException exception) {
                     String reason = exception.getMessage() == null ? "Некорректная структура JSON." : exception.getMessage();
-                    if (repairAttempt < 2 && !reason.contains("Запрос не поддерживается") && !reason.contains("зарегистрирован, но")
-                            && !reason.contains("не удалось записать") && !reason.contains("SHA-256")) {
+                    if (repairAttempt < 2 && !reason.contains("Запрос не поддерживается")
+                            && !reason.contains("зарегистрирован, но") && !reason.contains("не удалось записать")
+                            && !reason.contains("SHA-256") && !reason.contains("Не удалось зарегистрировать расширение")
+                            && !reason.contains("Не удалось сохранить реестр расширений")) {
                         lastModuleValidationError = reason;
                         lastInvalidModuleJson = answer.length() > 8000 ? answer.substring(0, 8000) : answer;
                         showNotice("Формат ответа не прошёл проверку. VECTOR просит ИИ исправить его...");
