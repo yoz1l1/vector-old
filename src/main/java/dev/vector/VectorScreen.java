@@ -940,7 +940,7 @@ public final class VectorScreen extends Screen {
         double contentOffsetY = (1f - contentFade) * 5f;
         mx = x + (mx - x) / 1.025;
         my = y + (my - y - contentOffsetY) / 1.025;
-        if (!inside(mx, my, x, y + 29,
+        if (!inside(mx, my, x, y,
                 panelX + panelWidth - 14, panelY + panelHeight - 30)) return true;
         if (tab == Tab.MEMORY) {
             java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
