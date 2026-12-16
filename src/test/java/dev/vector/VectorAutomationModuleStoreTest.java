@@ -84,6 +84,28 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void createsModuleWithHotbarSelectionAndDerivesItsOwnPermission() throws Exception {
+        String response = """
+                {
+                  "displayName": "Select hotbar slot",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "player_on_ground", "threshold": 1}],
+                  "operations": [{"id": "inventory.select_hotbar_slot", "arguments": {"message": "2"}}]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(response);
+
+        assertTrue(VectorExtensionStore.isRegistered(id));
+        assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
+        assertTrue(VectorPermissionStore.getExtensionPermissions(id).containsKey("inventory_hotbar_select"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_hotbar_select"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("inventory.select_hotbar_slot", rule.operations.get(0).id());
+        assertEquals("2", rule.operations.get(0).message());
+    }
+
+    @Test
     void extractsOnlyFirstJsonObjectAndStillRejectsUnknownRootFields() {
         String response = """
                 Result:
