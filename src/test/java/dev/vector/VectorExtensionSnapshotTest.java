@@ -25,6 +25,25 @@ class VectorExtensionSnapshotTest {
     }
 
     @Test
+    void saturationTriggerUsesIndependentBoundedFoodSaturationValue() {
+        var snapshot = new VectorExtensionSnapshot(20, 20.0f, -1, 0,
+                300, 6000, false, false, 4, 0,
+                true, false, false, false, false, false, false, false, false,
+                0, 0, 0, 0, 64, 0, 0, 2.5f);
+
+        assertTrue(snapshot.matchesTrigger("saturation_below", 3));
+        assertFalse(snapshot.matchesTrigger("saturation_below", 2));
+        assertFalse(snapshot.matchesTrigger("saturation_below", 1));
+        assertFalse(new VectorExtensionSnapshot(20, 20.0f, -1)
+                .matchesTrigger("saturation_below", 3));
+        assertFalse(snapshot.matchesTrigger("saturation_below", 21));
+        assertThrows(IllegalArgumentException.class, () -> new VectorExtensionSnapshot(
+                20, 20.0f, -1, 0, 300, 6000, false, false, 4, 0,
+                true, false, false, false, false, false, false, false, false,
+                0, 0, 0, 0, 64, 0, 0, 20.1f));
+    }
+
+    @Test
     void airSupplyTriggerUsesBoundedRemainingAirValue() {
         var snapshot = new VectorExtensionSnapshot(20, 20.0f, -1, 0, 40);
         assertTrue(snapshot.matchesTrigger("air_below", 41));
