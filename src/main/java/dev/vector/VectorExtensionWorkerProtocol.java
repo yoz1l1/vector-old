@@ -240,10 +240,11 @@ public final class VectorExtensionWorkerProtocol {
                 String event = payload.get("event").getAsString();
                 if ("player_snapshot".equals(event)) {
                     requireKeys(payload, Set.of("event", "foodLevel", "health",
-                            "lowestEquippedDurabilityPercent"));
+                            "lowestEquippedDurabilityPercent", "foodSaturation"));
                     if (!isExactIntegerInRange(payload.get("foodLevel"), 0, 20)
                             || !isNumberInRange(payload.get("health"), 0, 2048)
-                            || !isExactIntegerInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)) {
+                            || !isExactIntegerInRange(payload.get("lowestEquippedDurabilityPercent"), -1, 100)
+                            || !isNumberInRange(payload.get("foodSaturation"), -1, 20)) {
                         throw new IOException("Некорректные данные события player_snapshot.");
                     }
                 } else if ("world_snapshot".equals(event)) {
