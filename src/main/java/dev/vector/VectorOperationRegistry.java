@@ -102,7 +102,7 @@ public final class VectorOperationRegistry {
         register(operations, new OperationDescriptor("inventory.select_hotbar_slot",
                 "Выбирает слот хотбара текущего игрока (1–9), не используя предмет и не взаимодействуя с миром.",
                 "inventory_hotbar_select",
-                "Разрешает менять только выбранный слот собственного хотбара (1–9). Не использует предметы, не атакует и не перемещает игрока.",
+                "Разрешает выбирать слот хотбара текущего игрока (1–9). Не использует предметы, не взаимодействует с миром и не перемещает игрока.",
                 1),
                 (client, id, message) -> {
                     if (client.player == null || !isValidHotbarSlotMessage(message)) return false;
