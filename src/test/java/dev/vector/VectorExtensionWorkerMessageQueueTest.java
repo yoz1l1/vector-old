@@ -94,6 +94,7 @@ class VectorExtensionWorkerMessageQueueTest {
         latestPayload.addProperty("foodLevel", 18);
         latestPayload.addProperty("health", 18.0);
         latestPayload.addProperty("lowestEquippedDurabilityPercent", 80);
+        latestPayload.addProperty("foodSaturation", 6.0);
 
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(
