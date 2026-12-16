@@ -45,6 +45,8 @@ public final class VectorAutomationRuntime {
             clearAllOnEnterState(PREVIOUS_MATCH);
             return;
         }
+        VectorInventorySnapshot inventorySnapshot = null;
+        boolean inventorySnapshotCaptured = false;
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
@@ -93,7 +95,13 @@ public final class VectorAutomationRuntime {
                 if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
                 continue;
             }
-            boolean matches = rule.matches(snapshot);
+            if (rule.requiredReadPermissions.contains("inventory_read") && !inventorySnapshotCaptured) {
+                // Capture own inventory at most once per client tick, and only after
+                // the module has an active inventory_read grant.
+                inventorySnapshot = VectorInventorySnapshot.capture(client);
+                inventorySnapshotCaptured = true;
+            }
+            boolean matches = rule.matches(snapshot, inventorySnapshot);
             if (rule.fireOnEnter) {
                 if (!shouldFireOnEnter(PREVIOUS_MATCH, id, matches)) continue;
             } else if (!matches) {
