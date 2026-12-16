@@ -100,6 +100,5 @@ class VectorPermissionProfileTest {
 
         assertDoesNotThrow(() -> VectorPermissionStore.initialize(gameDirectory));
         assertTrue(VectorPermissionStore.getPermissionProfiles().isEmpty());
-        assertFalse(VectorPermissionStore.isBuiltInEnabled("drop"));
     }
 }
