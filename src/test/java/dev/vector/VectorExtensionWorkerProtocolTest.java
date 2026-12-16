@@ -103,10 +103,21 @@ class VectorExtensionWorkerProtocolTest {
         String hostEvent = """
                 {"protocolVersion":1,"type":"event","extensionId":"worker_test",
                  "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
-                 "health":20,"lowestEquippedDurabilityPercent":100}}
+                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":1.5}}
                 """;
         assertEquals("event",
                 VectorExtensionWorkerProtocol.decode(hostEvent, "worker_test").type);
+    }
+
+    @Test
+    void rejectsPlayerSnapshotWithOutOfRangeFoodSaturation() {
+        String invalidSaturation = """
+                {"protocolVersion":1,"type":"event","extensionId":"worker_test",
+                 "requestId":null,"payload":{"event":"player_snapshot","foodLevel":20,
+                 "health":20,"lowestEquippedDurabilityPercent":100,"foodSaturation":20.1}}
+                """;
+        assertThrows(java.io.IOException.class,
+                () -> VectorExtensionWorkerProtocol.decode(invalidSaturation, "worker_test"));
     }
 
     @Test
