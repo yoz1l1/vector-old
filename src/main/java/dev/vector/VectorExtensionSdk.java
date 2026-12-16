@@ -101,6 +101,18 @@ public final class VectorExtensionSdk {
                     "Срабатывает, когда координата блока игрока Z выше порога (-30000001..30000001); значения ±30000001 нужны для включения крайних координат зоны.",
                     -30_000_001, 30_000_001, "порог координаты блока Z",
                     "player_position_read", "Разрешает читать координату блока игрока Z.")),
+            Map.entry("block_below_is", new TriggerDescriptor("block_below_is",
+                    "Срабатывает, когда блок непосредственно под текущим игроком совпадает с registry ID.", 1, 1,
+                    "значение 1 (совпадение)", "world_info_read",
+                    "Разрешает читать ID одного блока непосредственно под текущим игроком.")),
+            Map.entry("block_light_below", new TriggerDescriptor("block_light_below",
+                    "Срабатывает, когда уровень блочного света в блоке непосредственно под игроком ниже порога.",
+                    1, 15, "уровней блочного света (0..15)", "world_info_read",
+                    "Разрешает читать локальные уровни света около текущей позиции игрока.")),
+            Map.entry("sky_light_below", new TriggerDescriptor("sky_light_below",
+                    "Срабатывает, когда уровень небесного света в блоке непосредственно под игроком ниже порога.",
+                    1, 15, "уровней небесного света (0..15)", "world_info_read",
+                    "Разрешает читать локальные уровни света около текущей позиции игрока.")),
             Map.entry("structure_category", new TriggerDescriptor("structure_category",
                     "Срабатывает внутри выбранной категории уже обнаруженной структуры (0..16).",
                     0, 16, "код категории структуры: 0 деревня, 1 шахта, 2 аванпост, 3 пустынный храм, 4 иглу, 5 храм джунглей, 6 хижина ведьмы, 7 крепость, 8 океанский монумент, 9 руины океана, 10 затонувший корабль, 11 разрушенный портал, 12 крепость Незера, 13 бастион, 14 город Энда, 15 лесной особняк, 16 древний город",
@@ -215,6 +227,27 @@ public final class VectorExtensionSdk {
             "inventory_item_count_below", "inventory_item_count_at_least", "selected_hotbar_item_is"
     );
 
+    private static final Set<String> BLOCK_ID_TRIGGERS = Set.of("block_below_is");
+    private static final Set<String> WORLD_SNAPSHOT_TRIGGERS = Set.of(
+            "block_below_is", "block_light_below", "sky_light_below"
+    );
+
+    /** Whether a declarative trigger must carry a namespaced block registry ID. */
+    public static boolean requiresBlockId(String triggerId) {
+        return BLOCK_ID_TRIGGERS.contains(triggerId);
+    }
+
+    /** Whether a declarative trigger requires the local world snapshot. */
+    public static boolean requiresWorldSnapshot(String triggerId) {
+        return WORLD_SNAPSHOT_TRIGGERS.contains(triggerId);
+    }
+
+    /** Validates a bounded namespaced block registry identifier. */
+    public static boolean isValidBlockId(String blockId) {
+        return blockId != null && blockId.length() >= 3 && blockId.length() <= 128
+                && blockId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    }
+
     /** Whether a declarative trigger must carry a namespaced item registry ID. */
     public static boolean requiresItemId(String triggerId) {
         return ITEM_ID_TRIGGERS.contains(triggerId);
@@ -259,9 +292,9 @@ public final class VectorExtensionSdk {
         contract.append("VECTOR module schema v3. Root keys: displayName (string), cooldownSeconds (integer ")
                 .append(MIN_COOLDOWN_SECONDS).append("..").append(MAX_COOLDOWN_SECONDS)
                 .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
-                .append("No other root keys. Each trigger normally has exactly type (string) and threshold (integer); inventory item count triggers additionally require exactly one itemId string. ")
+                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count and selected hotbar item triggers also require itemId, block_below_is also requires blockId. ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
-                .append("Every trigger has type and threshold. The inventory_item_count_* triggers and selected_hotbar_item_is also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. ")
+                .append("Every trigger has type and threshold. The inventory_item_count_* triggers and selected_hotbar_item_is also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. The block_below_is trigger requires blockId, a namespaced block registry ID such as minecraft:stone; for all other triggers blockId is forbidden. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
                 .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
                 .append("Russian natural-language mapping examples: \n")
@@ -270,7 +303,9 @@ public final class VectorExtensionSdk {
                 .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
                 .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \\n")
-                .append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \\n")
+                                .append("- «блок под ногами — камень» => block_below_is with blockId=minecraft:stone and threshold=1; this reads exactly one block below the current player. \\n")
+                .append("- «блочный свет ниже 5» => block_light_below threshold 5; «небесный свет ниже 8» => sky_light_below threshold 8; both refer only to the same block below the current player. \\n")
+.append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \\n")
                 .append("- «алмазов в инвентаре меньше 5» => inventory_item_count_below with itemId=minecraft:diamond and threshold=5; «есть хотя бы 3 железных слитка» => inventory_item_count_at_least with itemId=minecraft:iron_ingot and threshold=3. Count all occupied slots in the player inventory only. \n")
                 .append("- «прочность ниже 20 процентов» => durability_below threshold 20; it checks the lowest remaining durability among held/equipped damageable items. \n")
                 .append("- «когда идёт дождь» => weather_raining threshold 1; «во время грозы» => weather_thundering threshold 1; «в лаве» => player_in_lava threshold 1. \n")
@@ -313,7 +348,7 @@ public final class VectorExtensionSdk {
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"
                 + "experience_level_below: порог 1..21863 уровней опыта игрока.\n"
                 + "air_below: порог 1..299 единиц оставшегося запаса воздуха игрока.\n"
-                + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"
+                + "world_time_below: порог 1..23999 тиков времени суток; для него требуется world_info_read.\n"\n                + "block_below_is: threshold=1 and blockId is a namespaced block registry ID; compares only the block directly under the current player; requires world_info_read;\\n"\n                + "block_light_below/sky_light_below: threshold 1..15; compare block light or sky light at the block directly under the current player; -1 means unavailable; requires world_info_read;\\n"
                 + "world_dimension: порог 0 обычный мир (minecraft:overworld), 1 Незер (minecraft:the_nether), 2 Энд (minecraft:the_end); пользовательские измерения не совпадают; требуется world_info_read.\n"
                 + "biome_category: порог 0 пустыня, 1 джунгли, 2 океан, 3 снежный биом, 4 лес, 5 равнины, 6 саванна, 7 болото, 8 бедлендс, 9 тайга, 10 грибные поля, 11 биомы Незера, 12 биомы Энда; неизвестные/пользовательские биомы не совпадают; требуется world_info_read.\n"
                 + "player_y_below: порог -2048..2048 — срабатывает, когда координата Y игрока строго ниже порога; требуется player_position_read.\n"
