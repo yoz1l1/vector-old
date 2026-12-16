@@ -31,6 +31,22 @@ class VectorInventorySnapshotTest {
     }
 
     @Test
+    void countsExactItemIdsAcrossOccupiedSlotsOnly() {
+        var snapshot = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 3),
+                new VectorInventorySnapshot.Slot(9, "minecraft:stone", 64),
+                new VectorInventorySnapshot.Slot(10, "minecraft:diamond", 2),
+                new VectorInventorySnapshot.Slot(40, "example:diamond", 7)), 0);
+
+        assertEquals(5, snapshot.countItem("minecraft:diamond"));
+        assertEquals(7, snapshot.countItem("example:diamond"));
+        assertEquals(0, snapshot.countItem("minecraft:emerald"));
+        assertEquals(0, snapshot.countItem(null));
+        assertEquals(VectorInventorySnapshot.MAX_SLOTS * 99,
+                VectorInventorySnapshot.MAX_TOTAL_ITEM_COUNT);
+    }
+
+    @Test
     void snapshotCopiesItsSlotList() {
         List<VectorInventorySnapshot.Slot> source = new ArrayList<>();
         source.add(new VectorInventorySnapshot.Slot(0, "minecraft:stone", 1));
