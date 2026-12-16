@@ -118,8 +118,8 @@ public final class VectorPhoneScreen extends Screen {
         drawVectorGlyph(c, 37, 68);
         c.drawText(textRenderer, Text.literal("VECTOR"), 59, 55, 0xFFF5FAFE, true);
         c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ЧАТ"), 59, 68, 0xFF8DA8BA, false);
-        drawSmallButton(c, 268, 55, 24, 25, "＋", now);
-        drawSmallButton(c, 296, 55, 24, 25, "×", now);
+        drawSmallButton(c, 268, 55, 24, 25, "＋", mouseX, mouseY);
+        drawSmallButton(c, 296, 55, 24, 25, "×", mouseX, mouseY);
 
         int chatTop = 99;
         int chatBottom = 496;
@@ -137,10 +137,7 @@ public final class VectorPhoneScreen extends Screen {
         cachedScrollMaximum = Math.max(0, contentHeight - (viewportBottom - viewportTop));
         scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
 
-        c.enableScissor(phoneX + Math.round(14 * phoneScale),
-                phoneY + Math.round(viewportTop * phoneScale),
-                phoneX + Math.round((BASE_WIDTH - 14) * phoneScale),
-                phoneY + Math.round(viewportBottom * phoneScale));
+        c.enableScissor(14, viewportTop, BASE_WIDTH - 14, viewportBottom);
         c.getMatrices().push();
         float scrollY = cachedScrollMaximum - scrollOffset;
         c.getMatrices().translate(0, -scrollY, 0);
@@ -247,10 +244,11 @@ public final class VectorPhoneScreen extends Screen {
         c.fill(x + 22, y + 3, x + 24, y + 8, 0xFFEAF4F8);
     }
 
-    private void drawSmallButton(DrawContext c, int x, int y, int w, int h, String label, long now) {
-        boolean hover = inside(phoneX + x * phoneScale, phoneY + y * phoneScale,
-                phoneX + (x + w) * phoneScale, phoneY + (y + h) * phoneScale,
-                pointerX(), pointerY());
+    private void drawSmallButton(DrawContext c, int x, int y, int w, int h, String label,
+                                 double mouseX, double mouseY) {
+        double localMouseX = (mouseX - phoneX) / phoneScale;
+        double localMouseY = (mouseY - phoneY) / phoneScale;
+        boolean hover = inside(localMouseX, localMouseY, x, y, x + w, y + h);
         rounded(c, x, y, w, h, 9, hover ? 0xFF33576A : 0xFF1A2B38);
         c.drawCenteredTextWithShadow(textRenderer, Text.literal(label), x + w / 2, y + 8,
                 hover ? 0xFFFFFFFF : 0xFFB4C8D4);
@@ -279,9 +277,6 @@ public final class VectorPhoneScreen extends Screen {
             c.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
         }
     }
-
-    private double pointerX() { return client == null ? 0 : client.mouse.getX() * width / client.getWindow().getWidth(); }
-    private double pointerY() { return client == null ? 0 : client.mouse.getY() * height / client.getWindow().getHeight(); }
 
     private boolean inside(double x, double y, double left, double top, double right, double bottom) {
         return x >= left && x <= right && y >= top && y <= bottom;
