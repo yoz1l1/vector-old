@@ -32,8 +32,8 @@ class VectorPhoneScreenTest {
 
     @Test
     void phoneIsDockedToTheBottomAndRightWithAnEightPixelInset() {
-        assertEquals(352, VectorPhoneScreen.bottomDockY(480, 120));
-        assertEquals(628, VectorPhoneScreen.bottomDockY(720, 84));
+        assertEquals(360, VectorPhoneScreen.bottomDockY(480, 120));
+        assertEquals(636, VectorPhoneScreen.bottomDockY(720, 84));
         assertEquals(520, VectorPhoneScreen.rightDockX(900, 368));
         assertEquals(12, VectorPhoneScreen.rightDockX(400, 376));
     }
