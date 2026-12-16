@@ -119,7 +119,7 @@ public final class VectorPhoneChatStore {
     private static void prune() throws IOException {
         if (file == null || !Files.isRegularFile(file)) return;
         long size = Files.size(file);
-        if (size <= MAX_FILE_BYTES) return;
+        if (size <= MAX_FILE_BYTES && countValidMessages(file) <= MAX_MESSAGES) return;
         List<Message> messages = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             String line;
@@ -143,6 +143,18 @@ public final class VectorPhoneChatStore {
             }
         }
         moveAtomically(temporary, file);
+    }
+
+    private static int countValidMessages(Path source) throws IOException {
+        int count = 0;
+        try (BufferedReader reader = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (parse(line) != null) count++;
+                if (count > MAX_MESSAGES) return count;
+            }
+        }
+        return count;
     }
 
     private static Message parse(String line) {
