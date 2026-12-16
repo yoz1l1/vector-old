@@ -239,6 +239,13 @@ public final class VectorExtensionBuilderScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
+        VectorUiStyle.drawBackdrop(context, width, height);
+        int panelWidth = Math.min(580, width - 24);
+        int panelLeft = (width - panelWidth) / 2;
+        int panelTop = Math.max(12, height / 2 - 112);
+        VectorUiStyle.drawPanel(context, panelLeft, panelTop, panelWidth, 236);
+        VectorUiStyle.drawPill(context, textRenderer, "SDK · JSON · БЕЗ ИСПОЛНЯЕМОГО КОДА",
+                panelLeft + 16, panelTop + 51, 260, 0xFF55D8FF);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("КОНСТРУКТОР РАСШИРЕНИЙ"),
                 width / 2, height / 2 - 78, 0xFF8BE0FF);
         context.drawCenteredTextWithShadow(textRenderer,
