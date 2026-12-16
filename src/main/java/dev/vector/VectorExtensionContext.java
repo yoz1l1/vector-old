@@ -55,7 +55,6 @@ public final class VectorExtensionContext {
 
     public void unsubscribeFromInventorySnapshots() {
         inventorySnapshotSubscribed = false;
-        worldSnapshotSubscribed = false;
     }
 
     boolean isInventorySnapshotSubscribed() {
@@ -84,6 +83,7 @@ public final class VectorExtensionContext {
     void clearSubscriptions() {
         playerSnapshotSubscribed = false;
         inventorySnapshotSubscribed = false;
+        worldSnapshotSubscribed = false;
     }
 
     /** Persistent, extension-specific data directory, kept outside the mod JAR. */
