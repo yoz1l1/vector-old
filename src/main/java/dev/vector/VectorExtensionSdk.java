@@ -275,7 +275,7 @@ public final class VectorExtensionSdk {
             contract.append("- ").append(trigger.id()).append(" threshold ")
                     .append(trigger.minimumThreshold()).append("..")
                     .append(trigger.maximumThreshold()).append(" ")
-                    .append(trigger.thresholdUnit()).append(".\\n");
+                    .append(trigger.thresholdUnit()).append(".\n");
         }
         contract.append("Supported operations:\n");
         for (Map.Entry<String, String> operation : VectorOperationRegistry.getCatalog().entrySet().stream()
