@@ -74,11 +74,17 @@ public final class VectorExtensionDraftReviewScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
+        VectorUiStyle.drawBackdrop(context, width, height);
+        int panelLeft = 12, panelTop = 12;
+        int panelWidth = width - 24, panelHeight = height - 24;
+        VectorUiStyle.drawPanel(context, panelLeft, panelTop, panelWidth, panelHeight);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal("СОХРАНЁННЫЕ ЧЕРНОВИКИ"),
                 width / 2, 18, 0xFF8BE0FF);
         int listWidth = Math.min(174, Math.max(120, width / 3));
         int textX = 28 + listWidth;
         int textWidth = Math.max(100, width - textX - 18);
+        VectorUiStyle.drawCard(context, 12, 42, listWidth + 26, height - 84, false);
+        VectorUiStyle.drawCard(context, textX - 10, 42, textWidth + 16, height - 84, true);
         if (!loadError.isBlank()) {
             context.drawText(textRenderer, Text.literal("Ошибка: " + loadError),
                     textX, 52, 0xFFFF8B8B, false);
