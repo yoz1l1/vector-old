@@ -151,7 +151,7 @@ class VectorConfigTest {
         assertTrue(VectorConfig.showHud);
         assertEquals("V.E.C.T.O.R.", VectorConfig.assistantName);
         assertEquals(86, VectorConfig.pushToTalkKey);
-        assertEquals(0.67f, VectorConfig.uiScale);
+        assertEquals(0.82f, VectorConfig.uiScale);
         assertEquals(0.65f, VectorConfig.soundVolume);
         assertEquals(4096, VectorConfig.localContextTokens);
         assertEquals(5L * 1024L * 1024L * 1024L, VectorConfig.localStorageLimitBytes);
@@ -174,6 +174,7 @@ class VectorConfigTest {
         VectorConfig.load(tempDir);
 
         assertEquals("V.E.C.T.O.R.", VectorConfig.assistantName);
+        assertEquals(0.82f, VectorConfig.uiScale);
         assertEquals("groq", VectorConfig.aiProvider);
         assertFalse(VectorConfig.localAiEnabled);
         assertEquals("", VectorConfig.groqApiKey);

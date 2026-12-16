@@ -165,7 +165,7 @@ public final class VectorConfig {
             accentColor = getInt(json, "accentColor", 0x55D8FF);
             outlineColor = getInt(json, "outlineColor", 0x527A91);
             backgroundOpacity = Math.max(15, Math.min(95, getInt(json, "backgroundOpacity", 82)));
-            uiScale = Math.max(0.55f, Math.min(1.0f, getFloat(json, "uiScale", 0.67f)));
+            uiScale = Math.max(0.55f, Math.min(1.0f, getFloat(json, "uiScale", 0.82f)));
             uiSounds = getBoolean(json, "uiSounds", true);
             voiceSounds = getBoolean(json, "voiceSounds", true);
             soundVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "soundVolume", 0.65f)));
