@@ -14,12 +14,12 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most", "inventory_item_count_below", "inventory_item_count_at_least", "saturation_below", "selected_hotbar_item_is", "block_below_is", "block_light_below", "sky_light_below"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most", "inventory_item_count_below", "inventory_item_count_at_least", "saturation_below", "selected_hotbar_item_is", "block_below_is", "block_light_below", "sky_light_below", "status_effect_active", "status_effect_absent"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit", "nearby_players_read", "player_list_read"),
                 VectorExtensionSdk.getBlockedCapabilityIds());
-        assertEquals(java.util.Set.of("player_status_read", "world_info_read", "inventory_read", "player_position_read"),
+        assertEquals(java.util.Set.of("player_status_read", "world_info_read", "inventory_read", "player_position_read", "status_effects_read"),
                 VectorExtensionSdk.getTriggerPermissions().keySet());
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("hunger_below"));
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("saturation_below"));
@@ -36,6 +36,16 @@ class VectorExtensionSdkTest {
         assertTrue(VectorExtensionSdk.requiresWorldSnapshot("sky_light_below"));
         assertFalse(VectorExtensionSdk.requiresWorldSnapshot("world_time_below"));
         assertTrue(VectorExtensionSdk.isValidBlockId("minecraft:stone"));
+        assertTrue(VectorExtensionSdk.requiresStatusEffectId("status_effect_active"));
+        assertTrue(VectorExtensionSdk.requiresStatusEffectId("status_effect_absent"));
+        assertFalse(VectorExtensionSdk.requiresStatusEffectId("health_below"));
+        assertTrue(VectorExtensionSdk.requiresStatusEffectSnapshot("status_effect_active"));
+        assertEquals("status_effects_read", VectorExtensionSdk.getRequiredPermission("status_effect_active"));
+        assertEquals("status_effects_read", VectorExtensionSdk.getRequiredPermission("status_effect_absent"));
+        assertTrue(VectorExtensionSdk.isValidStatusEffectId("minecraft:speed"));
+        assertTrue(VectorExtensionSdk.isValidStatusEffectId("example:custom_effect"));
+        assertFalse(VectorExtensionSdk.isValidStatusEffectId("../../speed"));
+        assertFalse(VectorExtensionSdk.isValidStatusEffectId("Minecraft:Speed"));
         assertFalse(VectorExtensionSdk.isValidBlockId("../../outside"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_time_period"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_dimension"));
@@ -147,6 +157,9 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("inventory_occupied_slots_below"));
         assertTrue(contract.contains("inventory_item_count_below"));
         assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("status_effect_active"));
+        assertTrue(contract.contains("status_effect_absent"));
+        assertTrue(contract.contains("statusEffectId"));
         assertTrue(contract.contains("itemId is a namespaced item registry ID"));
         assertTrue(contract.contains("selected_hotbar_slot"));
         assertTrue(contract.contains("selected_hotbar_item_count_below"));

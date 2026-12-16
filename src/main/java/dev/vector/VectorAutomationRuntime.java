@@ -49,6 +49,8 @@ public final class VectorAutomationRuntime {
         boolean inventorySnapshotCaptured = false;
         VectorWorldSnapshot worldSnapshot = null;
         boolean worldSnapshotCaptured = false;
+        VectorStatusEffectSnapshot statusEffectSnapshot = null;
+        boolean statusEffectSnapshotCaptured = false;
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
@@ -113,7 +115,15 @@ public final class VectorAutomationRuntime {
                 worldSnapshot = VectorWorldSnapshot.capture(client);
                 worldSnapshotCaptured = true;
             }
-            boolean matches = rule.matches(snapshot, inventorySnapshot, worldSnapshot);
+            boolean needsStatusEffects = rule.triggers.stream()
+                    .anyMatch(condition -> VectorExtensionSdk.requiresStatusEffectSnapshot(condition.type()));
+            if (needsStatusEffects && !statusEffectSnapshotCaptured) {
+                // Capture active effect IDs from this player only, after the module's
+                // status_effects_read permission has been explicitly enabled.
+                statusEffectSnapshot = VectorStatusEffectSnapshot.capture(client);
+                statusEffectSnapshotCaptured = true;
+            }
+            boolean matches = rule.matches(snapshot, inventorySnapshot, worldSnapshot, statusEffectSnapshot);
             if (rule.fireOnEnter) {
                 if (!shouldFireOnEnter(PREVIOUS_MATCH, id, matches)) continue;
             } else if (!matches) {

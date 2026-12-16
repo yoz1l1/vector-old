@@ -41,7 +41,8 @@ public final class VectorExtensionSdk {
             "player_status_read", "Разрешает читать здоровье, голод, уровень опыта, запас воздуха и сводку прочности экипировки.",
             "world_info_read", "Разрешает читать время, измерение, погоду, биом и тип уже обнаруженной структуры.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
-            "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока X/Y/Z, включая высоту Y. Данные других игроков недоступны."
+            "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока X/Y/Z, включая высоту Y. Данные других игроков недоступны.",
+            "status_effects_read", "Разрешает проверять точные ID активных эффектов зелий текущего игрока. Данные других игроков не читаются."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.ofEntries(
@@ -51,6 +52,14 @@ public final class VectorExtensionSdk {
             Map.entry("saturation_below", new TriggerDescriptor("saturation_below",
                     "Срабатывает, когда насыщение еды игрока ниже порога.", 1, 20, "единиц насыщения",
                     "player_status_read", "Разрешает читать уровень насыщения еды игрока.")),
+            Map.entry("status_effect_active", new TriggerDescriptor("status_effect_active",
+                    "Срабатывает, пока у текущего игрока активен указанный эффект зелья.", 1, 1,
+                    "значение 1 (активен)", "status_effects_read",
+                    "Разрешает проверять точный ID активных эффектов зелий только у текущего игрока.")),
+            Map.entry("status_effect_absent", new TriggerDescriptor("status_effect_absent",
+                    "Срабатывает, пока у текущего игрока отсутствует указанный эффект зелья.", 1, 1,
+                    "значение 1 (отсутствует)", "status_effects_read",
+                    "Разрешает проверять точный ID активных эффектов зелий только у текущего игрока.")),
             Map.entry("health_below", new TriggerDescriptor("health_below",
                     "Срабатывает, когда здоровье игрока ниже порога.", 1, 19, "единиц здоровья",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
@@ -228,6 +237,12 @@ public final class VectorExtensionSdk {
     );
 
     private static final Set<String> BLOCK_ID_TRIGGERS = Set.of("block_below_is");
+    private static final Set<String> STATUS_EFFECT_ID_TRIGGERS = Set.of(
+            "status_effect_active", "status_effect_absent"
+    );
+    private static final Set<String> STATUS_EFFECT_SNAPSHOT_TRIGGERS = Set.of(
+            "status_effect_active", "status_effect_absent"
+    );
     private static final Set<String> WORLD_SNAPSHOT_TRIGGERS = Set.of(
             "block_below_is", "block_light_below", "sky_light_below"
     );
@@ -235,6 +250,23 @@ public final class VectorExtensionSdk {
     /** Whether a declarative trigger must carry a namespaced block registry ID. */
     public static boolean requiresBlockId(String triggerId) {
         return BLOCK_ID_TRIGGERS.contains(triggerId);
+    }
+
+    /** Whether a declarative trigger must carry a namespaced status-effect registry ID. */
+    public static boolean requiresStatusEffectId(String triggerId) {
+        return STATUS_EFFECT_ID_TRIGGERS.contains(triggerId);
+    }
+
+    /** Whether a declarative trigger requires the active-status-effect snapshot. */
+    public static boolean requiresStatusEffectSnapshot(String triggerId) {
+        return STATUS_EFFECT_SNAPSHOT_TRIGGERS.contains(triggerId);
+    }
+
+    /** Validates a bounded namespaced status-effect registry identifier. */
+    public static boolean isValidStatusEffectId(String effectId) {
+        return effectId != null && effectId.length() >= 3
+                && effectId.length() <= VectorStatusEffectSnapshot.MAX_EFFECT_ID_LENGTH
+                && effectId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
     }
 
     /** Whether a declarative trigger requires the local world snapshot. */
@@ -292,9 +324,9 @@ public final class VectorExtensionSdk {
         contract.append("VECTOR module schema v3. Root keys: displayName (string), cooldownSeconds (integer ")
                 .append(MIN_COOLDOWN_SECONDS).append("..").append(MAX_COOLDOWN_SECONDS)
                 .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
-                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count and selected hotbar item triggers also require itemId, block_below_is also requires blockId. ")
+                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count and selected hotbar item triggers also require itemId, block_below_is requires blockId, and status_effect_active/status_effect_absent require statusEffectId. ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
-                .append("Every trigger has type and threshold. The inventory_item_count_* triggers and selected_hotbar_item_is also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. The block_below_is trigger requires blockId, a namespaced block registry ID such as minecraft:stone; for all other triggers blockId is forbidden. ")
+                .append("Every trigger has type and threshold. The inventory_item_count_* triggers and selected_hotbar_item_is also require itemId, a namespaced item registry ID such as minecraft:diamond. For all other triggers itemId is forbidden. The block_below_is trigger requires blockId, a namespaced block registry ID such as minecraft:stone; for all other triggers blockId is forbidden. The status_effect_active and status_effect_absent triggers require statusEffectId, a namespaced status-effect registry ID such as minecraft:speed; for all other triggers statusEffectId is forbidden. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
                 .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
                 .append("Russian natural-language mapping examples: \n")
@@ -303,6 +335,7 @@ public final class VectorExtensionSdk {
                 .append("- «здоровье не больше 6 HP» или «3 сердца или меньше» => health_at_most threshold 6 (inclusive boundary). Convert hearts to HP by multiplying by 2. \n")
                 .append("- «еда ниже 5 единиц» => hunger_below threshold 5. One visible hunger icon is 2 food points; «4 или меньше иконок еды» => threshold 9. \n")
                 .append("- «насыщение еды ниже 3» => saturation_below threshold 3; saturation is a separate 0..20 value from the hunger bar. \n")
+                .append("- «на мне скорость» => status_effect_active with statusEffectId=minecraft:speed and threshold=1; «на мне нет силы» => status_effect_absent with statusEffectId=minecraft:strength and threshold=1. Use exact namespaced effect IDs. \n")
                                 .append("- «блок под ногами — камень» => block_below_is with blockId=minecraft:stone and threshold=1; this reads exactly one block below the current player. \n")
                 .append("- «блочный свет ниже 5» => block_light_below threshold 5; «небесный свет ниже 8» => sky_light_below threshold 8; both refer only to the same block below the current player. \n")
 .append("- «когда выбран алмазный меч» => selected_hotbar_item_is with itemId=minecraft:diamond_sword and threshold=1; check only the active hotbar slot. \n")
@@ -343,6 +376,7 @@ public final class VectorExtensionSdk {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
                 + "hunger_below: порог 1..19 единиц еды;\n"
                 + "saturation_below: порог 1..20 единиц насыщения еды; требуется player_status_read;\n"
+                + "status_effect_active/status_effect_absent: threshold=1 and statusEffectId is an exact namespaced effect ID (for example minecraft:speed); checks active effects on the current player only; requires status_effects_read.\n"
                 + "health_below: порог 1..19 единиц здоровья;\n"
                 + "health_at_most: порог 0..20 HP включительно;\n"
                 + "durability_below: порог 1..99 процентов оставшейся прочности удерживаемого или надетого предмета.\n"

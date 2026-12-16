@@ -233,9 +233,11 @@ public final class VectorAutomationModuleStore {
             if (descriptor == null) throw new IOException("Неизвестное событие SDK: " + type + ".");
             boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
             boolean needsBlockId = VectorExtensionSdk.requiresBlockId(type);
+            boolean needsStatusEffectId = VectorExtensionSdk.requiresStatusEffectId(type);
             java.util.Set<String> triggerKeys = new java.util.HashSet<>(Set.of("type", "threshold"));
             if (needsItemId) triggerKeys.add("itemId");
             if (needsBlockId) triggerKeys.add("blockId");
+            if (needsStatusEffectId) triggerKeys.add("statusEffectId");
             requireKeys(trigger, triggerKeys, "условия");
             String itemId = needsItemId
                     ? requiredString(trigger, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
@@ -246,13 +248,18 @@ public final class VectorAutomationModuleStore {
             if (needsBlockId && !VectorExtensionSdk.isValidBlockId(blockId)) {
                 throw new IOException("Для block_below_is требуется корректный namespaced blockId, например minecraft:stone.");
             }
+            String statusEffectId = needsStatusEffectId
+                    ? requiredString(trigger, "statusEffectId", VectorStatusEffectSnapshot.MAX_EFFECT_ID_LENGTH) : null;
+            if (needsStatusEffectId && !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)) {
+                throw new IOException("Для статус-эффекта требуется корректный namespaced statusEffectId, например minecraft:speed.");
+            }
             int threshold = requiredInt(trigger, "threshold");
             if (threshold < descriptor.minimumThreshold() || threshold > descriptor.maximumThreshold()) {
                 throw new IOException("Порог события " + type + " должен быть от "
                         + descriptor.minimumThreshold() + " до " + descriptor.maximumThreshold()
                         + " " + descriptor.thresholdUnit() + ".");
             }
-            triggers.add(new TriggerCondition(type, threshold, itemId, blockId));
+            triggers.add(new TriggerCondition(type, threshold, itemId, blockId, statusEffectId));
         }
         if (!model.has("operations") || !model.get("operations").isJsonArray()) {
             throw new IOException("Поле operations должно быть массивом операций.");
@@ -294,6 +301,7 @@ public final class VectorAutomationModuleStore {
             stored.addProperty("threshold", condition.threshold());
             if (condition.itemId() != null) stored.addProperty("itemId", condition.itemId());
             if (condition.blockId() != null) stored.addProperty("blockId", condition.blockId());
+            if (condition.statusEffectId() != null) stored.addProperty("statusEffectId", condition.statusEffectId());
             storedTriggers.add(stored);
         }
         spec.add("triggers", storedTriggers);
@@ -400,9 +408,11 @@ public final class VectorAutomationModuleStore {
                 VectorExtensionSdk.TriggerDescriptor descriptor = VectorExtensionSdk.getTrigger(type);
                 boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
                 boolean needsBlockId = VectorExtensionSdk.requiresBlockId(type);
+                boolean needsStatusEffectId = VectorExtensionSdk.requiresStatusEffectId(type);
                 java.util.Set<String> conditionKeys = new java.util.HashSet<>(Set.of("type", "threshold"));
                 if (needsItemId) conditionKeys.add("itemId");
                 if (needsBlockId) conditionKeys.add("blockId");
+                if (needsStatusEffectId) conditionKeys.add("statusEffectId");
                 requireKeys(condition, conditionKeys, "условия автоматизации");
                 String itemId = needsItemId
                         ? requiredString(condition, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
@@ -413,12 +423,17 @@ public final class VectorAutomationModuleStore {
                 if (needsBlockId && !VectorExtensionSdk.isValidBlockId(blockId)) {
                     throw new IOException("Недопустимый blockId в условии автоматизации.");
                 }
+                String statusEffectId = needsStatusEffectId
+                        ? requiredString(condition, "statusEffectId", VectorStatusEffectSnapshot.MAX_EFFECT_ID_LENGTH) : null;
+                if (needsStatusEffectId && !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)) {
+                    throw new IOException("Недопустимый statusEffectId в условии автоматизации.");
+                }
                 int value = requiredInt(condition, "threshold");
                 if (descriptor == null || value < descriptor.minimumThreshold()
                         || value > descriptor.maximumThreshold()) {
                     throw new IOException("Недопустимое условие автоматизации: " + type + ".");
                 }
-                triggers.add(new TriggerCondition(type, value, itemId, blockId));
+                triggers.add(new TriggerCondition(type, value, itemId, blockId, statusEffectId));
             }
             String matchMode = spec.has("matchMode") ? requiredString(spec, "matchMode", 8) : "any";
             if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
@@ -549,25 +564,42 @@ public final class VectorAutomationModuleStore {
         }
     }
 
-    public record TriggerCondition(String type, int threshold, String itemId, String blockId) {
+    public record TriggerCondition(String type, int threshold, String itemId, String blockId,
+                                   String statusEffectId) {
         public TriggerCondition(String type, int threshold) {
-            this(type, threshold, null, null);
+            this(type, threshold, null, null, null);
         }
 
         public TriggerCondition(String type, int threshold, String itemId) {
-            this(type, threshold, itemId, null);
+            this(type, threshold, itemId, null, null);
+        }
+
+        public TriggerCondition(String type, int threshold, String itemId, String blockId) {
+            this(type, threshold, itemId, blockId, null);
         }
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
-            return matches(snapshot, null, null);
+            return matches(snapshot, null, null, null);
         }
 
         public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory) {
-            return matches(snapshot, inventory, null);
+            return matches(snapshot, inventory, null, null);
         }
 
         public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory,
                                VectorWorldSnapshot world) {
+            return matches(snapshot, inventory, world, null);
+        }
+
+        public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory,
+                               VectorWorldSnapshot world, VectorStatusEffectSnapshot statusEffects) {
+            if (VectorExtensionSdk.requiresStatusEffectSnapshot(type)) {
+                if (statusEffects == null || !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)
+                        || threshold != 1) return false;
+                boolean active = statusEffects.contains(statusEffectId);
+                return "status_effect_active".equals(type) ? active
+                        : "status_effect_absent".equals(type) && !active;
+            }
             if (VectorExtensionSdk.requiresItemId(type)) {
                 if (inventory == null || !VectorExtensionSdk.isValidItemId(itemId)) return false;
                 if ("selected_hotbar_item_is".equals(type)) {
@@ -613,10 +645,15 @@ public final class VectorAutomationModuleStore {
 
         public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory,
                                VectorWorldSnapshot world) {
+            return matches(snapshot, inventory, world, null);
+        }
+
+        public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory,
+                               VectorWorldSnapshot world, VectorStatusEffectSnapshot statusEffects) {
             if (snapshot == null) return false;
             if (!triggers.isEmpty()) return matchAllTriggers
-                    ? triggers.stream().allMatch(condition -> condition.matches(snapshot, inventory, world))
-                    : triggers.stream().anyMatch(condition -> condition.matches(snapshot, inventory, world));
+                    ? triggers.stream().allMatch(condition -> condition.matches(snapshot, inventory, world, statusEffects))
+                    : triggers.stream().anyMatch(condition -> condition.matches(snapshot, inventory, world, statusEffects));
             return snapshot.matchesTrigger(trigger, threshold);
         }
         public final java.util.List<VectorOperationRegistry.OperationCall> operations;

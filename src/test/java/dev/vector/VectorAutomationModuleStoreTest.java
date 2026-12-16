@@ -288,6 +288,95 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void statusEffectTriggersUseExactCurrentPlayerEffectIdsAndDedicatedDefaultOffPermission() throws Exception {
+        String activeProposal = """
+                {
+                  "displayName": "Speed effect reminder",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "status_effect_active",
+                    "threshold": 1,
+                    "statusEffectId": "minecraft:speed"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Speed is active"}
+                  }]
+                }
+                """;
+
+        String activeId = VectorAutomationModuleStore.createPendingModule(activeProposal);
+        assertEquals(java.util.Set.of("status_effects_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(activeId).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(activeId, "status_effects_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(activeId, "hud_notify"));
+
+        var activeRule = VectorAutomationModuleStore.loadRule(activeId);
+        assertEquals("minecraft:speed", activeRule.triggers.get(0).statusEffectId());
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        assertTrue(activeRule.matches(player, null, null,
+                new VectorStatusEffectSnapshot(java.util.Set.of("minecraft:speed"))));
+        assertFalse(activeRule.matches(player, null, null,
+                new VectorStatusEffectSnapshot(java.util.Set.of("minecraft:strength"))));
+        assertFalse(activeRule.matches(player, null, null, null));
+
+        String absentProposal = """
+                {
+                  "displayName": "No poison reminder",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "status_effect_absent",
+                    "threshold": 1,
+                    "statusEffectId": "minecraft:poison"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Poison is not active"}
+                  }]
+                }
+                """;
+        String absentId = VectorAutomationModuleStore.createPendingModule(absentProposal);
+        var absentRule = VectorAutomationModuleStore.loadRule(absentId);
+        assertTrue(absentRule.matches(player, null, null,
+                new VectorStatusEffectSnapshot(java.util.Set.of("minecraft:speed"))));
+        assertFalse(absentRule.matches(player, null, null,
+                new VectorStatusEffectSnapshot(java.util.Set.of("minecraft:poison"))));
+        assertEquals(java.util.Set.of("status_effects_read"), absentRule.requiredReadPermissions);
+    }
+
+    @Test
+    void statusEffectTriggerRequiresValidStatusEffectIdAndRejectsUnexpectedIds() {
+        String missingId = """
+                {
+                  "displayName": "Missing effect id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "status_effect_active", "threshold": 1}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String invalidId = """
+                {
+                  "displayName": "Invalid effect id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "status_effect_active", "threshold": 1, "statusEffectId": "../../speed"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String unexpectedId = """
+                {
+                  "displayName": "Unexpected effect id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10, "statusEffectId": "minecraft:speed"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(missingId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unexpectedId));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
     void saturationAutomationInfersDefaultOffPlayerStatusPermission() throws Exception {
         String proposal = """
                 {
