@@ -45,6 +45,16 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "HUD-уведомление показано.");
                     return true;
                 });
+        register(operations, new OperationDescriptor("hud.notify_voice",
+                "Показывает приватное уведомление VECTOR слева на HUD и произносит его настроенным голосом.",
+                "hud_notify", "Разрешает показывать текстовые и голосовые уведомления VECTOR на HUD.", 120),
+                (client, id, message) -> {
+                    if (client.player == null) return false;
+                    VectorToastHud.show(VectorExtensionStore.getDisplayName(id), message);
+                    VoiceOutput.speak(message);
+                    VectorExtensionManager.log(id, "Текстовое и голосовое HUD-уведомление показано.");
+                    return true;
+                });
         register(operations, new OperationDescriptor("chat.send",
                 "Отправляет обычный текст в игровой чат; slash-команды запрещены.",
                 "chat_send", "Разрешает отправлять обычный текст в чат; slash-команды запрещены.", 256),
