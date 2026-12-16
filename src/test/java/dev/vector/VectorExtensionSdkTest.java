@@ -172,6 +172,9 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("selectedHotbarItemCount"));
         assertTrue(contract.contains("raining (boolean)"));
         assertTrue(contract.contains("thundering (boolean)"));
+        assertTrue(contract.contains("blockBelowId"));
+        assertTrue(contract.contains("blockLight"));
+        assertTrue(contract.contains("skyLight"));
         assertTrue(contract.contains("worldTime"));
         assertTrue(contract.contains("notify"));
         assertTrue(contract.contains("chat_send"));
