@@ -47,6 +47,8 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("block_below_is"));
         assertTrue(contract.contains("block_light_below"));
         assertTrue(contract.contains("sky_light_below"));
+        assertTrue(contract.contains("offhand_item_is"));
+        assertTrue(contract.contains("armor_item_equipped"));
         assertTrue(contract.contains("status_effect_active"));
         assertTrue(contract.contains("status_effect_absent"));
         assertTrue(contract.contains("statusEffectId"));
@@ -256,6 +258,47 @@ class VectorAutomationModuleStoreTest {
         assertFalse(rule.matches(player, twoIngots));
         assertTrue(rule.matches(player, threeIngots));
         assertEquals(java.util.Set.of("inventory_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
+    void equipmentTriggersMatchOnlyOffhandAndArmorSlots() throws Exception {
+        String offhandProposal = """
+                {
+                  "displayName": "Offhand shield reminder",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "offhand_item_is", "threshold": 1, "itemId": "minecraft:shield"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Shield in offhand"}}]
+                }
+                """;
+        String armorProposal = """
+                {
+                  "displayName": "Elytra equipped reminder",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "armor_item_equipped", "threshold": 1, "itemId": "minecraft:elytra"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Elytra equipped"}}]
+                }
+                """;
+        String offhandId = VectorAutomationModuleStore.createPendingModule(offhandProposal);
+        String armorId = VectorAutomationModuleStore.createPendingModule(armorProposal);
+        var offhandRule = VectorAutomationModuleStore.loadRule(offhandId);
+        var armorRule = VectorAutomationModuleStore.loadRule(armorId);
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+
+        var shieldInOffhand = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(40, "minecraft:shield", 1)));
+        var shieldInBackpack = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1)));
+        var elytraWorn = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(37, "minecraft:elytra", 1)));
+        var elytraInBackpack = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:elytra", 1)));
+
+        assertTrue(offhandRule.matches(player, shieldInOffhand));
+        assertFalse(offhandRule.matches(player, shieldInBackpack));
+        assertTrue(armorRule.matches(player, elytraWorn));
+        assertFalse(armorRule.matches(player, elytraInBackpack));
+        assertEquals(java.util.Set.of("inventory_read"), offhandRule.requiredReadPermissions);
+        assertEquals(java.util.Set.of("inventory_read"), armorRule.requiredReadPermissions);
     }
 
     @Test

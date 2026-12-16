@@ -14,7 +14,7 @@ class VectorExtensionSdkTest {
     @Test
     void exposesOnlyExplicitlySupportedCapabilities() {
         assertEquals(1, VectorExtensionSdk.API_VERSION);
-        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most", "inventory_item_count_below", "inventory_item_count_at_least", "saturation_below", "selected_hotbar_item_is", "block_below_is", "block_light_below", "sky_light_below", "status_effect_active", "status_effect_absent", "status_effect_duration_below", "status_effect_level_at_least"),
+        assertEquals(java.util.Set.of("hunger_below", "health_below", "durability_below", "experience_level_below", "air_below", "world_time_below", "weather_raining", "weather_thundering", "selected_hotbar_slot", "selected_hotbar_item_count_below", "player_on_ground", "player_sprinting", "player_sneaking", "player_swimming", "player_in_water", "player_climbing", "player_fall_flying", "player_in_lava", "player_wet", "weather_clear", "selected_hotbar_item_empty", "inventory_empty", "inventory_occupied_slots_below", "world_time_period", "world_dimension", "biome_category", "structure_category", "player_y_below", "player_y_above", "player_x_below", "player_x_above", "player_z_below", "player_z_above", "health_at_most", "inventory_item_count_below", "inventory_item_count_at_least", "saturation_below", "selected_hotbar_item_is", "block_below_is", "block_light_below", "sky_light_below", "status_effect_active", "status_effect_absent", "status_effect_duration_below", "status_effect_level_at_least", "offhand_item_is", "armor_item_equipped"),
                 VectorExtensionSdk.getTriggerIds());
         assertEquals(java.util.Set.of("notify", "chat_send"), VectorExtensionSdk.getActionIds());
         assertEquals(java.util.Set.of("player_movement", "camera_control", "auto_aim", "game_exit", "nearby_players_read", "player_list_read"),
@@ -24,6 +24,10 @@ class VectorExtensionSdkTest {
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("hunger_below"));
         assertEquals("player_status_read", VectorExtensionSdk.getRequiredPermission("saturation_below"));
         assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("selected_hotbar_item_is"));
+        assertTrue(VectorExtensionSdk.requiresItemId("offhand_item_is"));
+        assertTrue(VectorExtensionSdk.requiresItemId("armor_item_equipped"));
+        assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("offhand_item_is"));
+        assertEquals("inventory_read", VectorExtensionSdk.getRequiredPermission("armor_item_equipped"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("world_time_below"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("block_below_is"));
         assertEquals("world_info_read", VectorExtensionSdk.getRequiredPermission("block_light_below"));
@@ -161,6 +165,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("inventory_occupied_slots_below"));
         assertTrue(contract.contains("inventory_item_count_below"));
         assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("offhand_item_is"));
+        assertTrue(contract.contains("armor_item_equipped"));
         assertTrue(contract.contains("status_effect_active"));
         assertTrue(contract.contains("status_effect_absent"));
         assertTrue(contract.contains("status_effect_duration_below"));

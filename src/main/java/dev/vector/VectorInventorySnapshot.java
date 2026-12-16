@@ -14,6 +14,9 @@ import java.util.List;
 public record VectorInventorySnapshot(List<Slot> slots, int selectedSlot) {
     public static final int MAX_SLOTS = 41;
     public static final int MAX_ITEM_ID_LENGTH = 128;
+    public static final int FIRST_ARMOR_SLOT = 36;
+    public static final int LAST_ARMOR_SLOT = 39;
+    public static final int OFFHAND_SLOT = 40;
 
     public record Slot(int slot, String itemId, int count) {
         public Slot {
@@ -58,6 +61,28 @@ public record VectorInventorySnapshot(List<Slot> slots, int selectedSlot) {
         if (itemId == null || itemId.isBlank()) return false;
         for (Slot slot : slots) {
             if (slot.slot() == selectedSlot) return itemId.equals(slot.itemId());
+        }
+        return false;
+    }
+
+    /** True only when the exact item ID is in the player's offhand slot. */
+    public boolean offhandItemIs(String itemId) {
+        return itemInSlot(OFFHAND_SLOT, itemId);
+    }
+
+    /** True only when the exact item ID is worn in one of the four armor slots. */
+    public boolean armorItemEquipped(String itemId) {
+        if (itemId == null || itemId.isBlank()) return false;
+        for (int slot = FIRST_ARMOR_SLOT; slot <= LAST_ARMOR_SLOT; slot++) {
+            if (itemInSlot(slot, itemId)) return true;
+        }
+        return false;
+    }
+
+    private boolean itemInSlot(int targetSlot, String itemId) {
+        if (itemId == null || itemId.isBlank()) return false;
+        for (Slot slot : slots) {
+            if (slot.slot() == targetSlot) return itemId.equals(slot.itemId());
         }
         return false;
     }

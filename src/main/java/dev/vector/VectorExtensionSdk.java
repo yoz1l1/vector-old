@@ -154,6 +154,14 @@ public final class VectorExtensionSdk {
                     "Срабатывает, когда в выбранном слоте хотбара находится предмет с точным registry ID.",
                     1, 1, "значение 1 (совпадение)", "inventory_read",
                     "Разрешает читать выбранный слот хотбара и ID предмета.")),
+            Map.entry("offhand_item_is", new TriggerDescriptor("offhand_item_is",
+                    "Срабатывает, когда во второй руке текущего игрока находится предмет с указанным registry ID.",
+                    1, 1, "значение 1 (совпадение)", "inventory_read",
+                    "Разрешает читать ID предмета только во второй руке текущего игрока.")),
+            Map.entry("armor_item_equipped", new TriggerDescriptor("armor_item_equipped",
+                    "Срабатывает, когда текущий игрок носит предмет с указанным registry ID в одном из слотов брони.",
+                    1, 1, "значение 1 (совпадение)", "inventory_read",
+                    "Разрешает читать ID предметов только в четырёх слотах брони текущего игрока.")),
             Map.entry("selected_hotbar_item_count_below", new TriggerDescriptor("selected_hotbar_item_count_below",
                     "Срабатывает, когда количество предметов в выбранном слоте меньше порога (1..99).",
                     1, 99, "количество предметов в выбранном слоте",
@@ -241,7 +249,8 @@ public final class VectorExtensionSdk {
     }
 
     private static final Set<String> ITEM_ID_TRIGGERS = Set.of(
-            "inventory_item_count_below", "inventory_item_count_at_least", "selected_hotbar_item_is"
+            "inventory_item_count_below", "inventory_item_count_at_least", "selected_hotbar_item_is",
+            "offhand_item_is", "armor_item_equipped"
     );
 
     private static final Set<String> BLOCK_ID_TRIGGERS = Set.of("block_below_is");
@@ -334,7 +343,7 @@ public final class VectorExtensionSdk {
         contract.append("VECTOR module schema v3. Root keys: displayName (string), cooldownSeconds (integer ")
                 .append(MIN_COOLDOWN_SECONDS).append("..").append(MAX_COOLDOWN_SECONDS)
                 .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
-                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count and selected hotbar item triggers also require itemId, block_below_is requires blockId, and status_effect_active/status_effect_absent require statusEffectId. ")
+                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count, selected hotbar, offhand and armor triggers also require itemId, block_below_is requires blockId, and status_effect_active/status_effect_absent require statusEffectId. ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
                 .append("Extra fields: itemId only for item checks, blockId only for block_below_is, statusEffectId only for status-effect checks; all IDs are exact namespaced registry IDs. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")

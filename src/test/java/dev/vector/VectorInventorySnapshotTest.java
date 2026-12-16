@@ -66,6 +66,25 @@ class VectorInventorySnapshotTest {
     }
 
     @Test
+    void offhandAndArmorLookupsUseOnlyTheirDedicatedPlayerSlots() {
+        var equipped = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1),
+                new VectorInventorySnapshot.Slot(37, "minecraft:elytra", 1),
+                new VectorInventorySnapshot.Slot(40, "minecraft:totem_of_undying", 1)), 0);
+
+        assertTrue(equipped.armorItemEquipped("minecraft:elytra"));
+        assertFalse(equipped.armorItemEquipped("minecraft:shield"));
+        assertTrue(equipped.offhandItemIs("minecraft:totem_of_undying"));
+        assertFalse(equipped.offhandItemIs("minecraft:shield"));
+        assertFalse(equipped.offhandItemIs(null));
+
+        var shieldInInventory = new VectorInventorySnapshot(List.of(
+                new VectorInventorySnapshot.Slot(12, "minecraft:shield", 1)), 0);
+        assertFalse(shieldInInventory.offhandItemIs("minecraft:shield"));
+        assertFalse(shieldInInventory.armorItemEquipped("minecraft:shield"));
+    }
+
+    @Test
     void snapshotCopiesItsSlotList() {
         List<VectorInventorySnapshot.Slot> source = new ArrayList<>();
         source.add(new VectorInventorySnapshot.Slot(0, "minecraft:stone", 1));

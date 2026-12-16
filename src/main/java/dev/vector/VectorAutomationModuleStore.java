@@ -594,8 +594,7 @@ public final class VectorAutomationModuleStore {
         public boolean matches(VectorExtensionSnapshot snapshot, VectorInventorySnapshot inventory,
                                VectorWorldSnapshot world, VectorStatusEffectSnapshot statusEffects) {
             if (VectorExtensionSdk.requiresStatusEffectSnapshot(type)) {
-                if (statusEffects == null || !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)
-                        || threshold != 1) return false;
+                if (statusEffects == null || !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)) return false;
                 boolean active = statusEffects.contains(statusEffectId);
                 return switch (type) {
                     case "status_effect_active" -> threshold == 1 && active;
@@ -611,13 +610,14 @@ public final class VectorAutomationModuleStore {
             }
             if (VectorExtensionSdk.requiresItemId(type)) {
                 if (inventory == null || !VectorExtensionSdk.isValidItemId(itemId)) return false;
-                if ("selected_hotbar_item_is".equals(type)) {
-                    return threshold == 1 && inventory.selectedItemIs(itemId);
-                }
-                int itemCount = inventory.countItem(itemId);
-                return "inventory_item_count_below".equals(type)
-                        ? itemCount < threshold
-                        : "inventory_item_count_at_least".equals(type) && itemCount >= threshold;
+                return switch (type) {
+                    case "selected_hotbar_item_is" -> threshold == 1 && inventory.selectedItemIs(itemId);
+                    case "offhand_item_is" -> threshold == 1 && inventory.offhandItemIs(itemId);
+                    case "armor_item_equipped" -> threshold == 1 && inventory.armorItemEquipped(itemId);
+                    case "inventory_item_count_below" -> inventory.countItem(itemId) < threshold;
+                    case "inventory_item_count_at_least" -> inventory.countItem(itemId) >= threshold;
+                    default -> false;
+                };
             }
             if (VectorExtensionSdk.requiresWorldSnapshot(type)) {
                 if (world == null) return false;
