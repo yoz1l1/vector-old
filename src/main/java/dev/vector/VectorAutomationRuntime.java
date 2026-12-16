@@ -47,6 +47,8 @@ public final class VectorAutomationRuntime {
         }
         VectorInventorySnapshot inventorySnapshot = null;
         boolean inventorySnapshotCaptured = false;
+        VectorWorldSnapshot worldSnapshot = null;
+        boolean worldSnapshotCaptured = false;
         for (String id : VectorPermissionStore.getExtensionIds()) {
             if (!VectorExtensionStore.isRegistered(id)) continue;
             if (!"installed".equals(VectorExtensionStore.getStatus(id))
@@ -103,7 +105,15 @@ public final class VectorAutomationRuntime {
                 inventorySnapshot = VectorInventorySnapshot.capture(client);
                 inventorySnapshotCaptured = true;
             }
-            boolean matches = rule.matches(snapshot, inventorySnapshot);
+            boolean needsWorldSnapshot = rule.triggers.stream()
+                    .anyMatch(condition -> VectorExtensionSdk.requiresWorldSnapshot(condition.type()));
+            if (needsWorldSnapshot && !worldSnapshotCaptured) {
+                // Read only the block directly below the current player and local light
+                // values; no chunk scan or entity/player lookup is performed.
+                worldSnapshot = VectorWorldSnapshot.capture(client);
+                worldSnapshotCaptured = true;
+            }
+            boolean matches = rule.matches(snapshot, inventorySnapshot, worldSnapshot);
             if (rule.fireOnEnter) {
                 if (!shouldFireOnEnter(PREVIOUS_MATCH, id, matches)) continue;
             } else if (!matches) {
