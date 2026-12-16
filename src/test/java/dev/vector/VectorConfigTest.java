@@ -238,6 +238,41 @@ class VectorConfigTest {
 
 
     @Test
+    void phoneShortcutAndScaleDefaultLoadAndPersist() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        assertEquals(75, VectorConfig.phoneKey);
+        assertEquals(0.88f, VectorConfig.phoneScale);
+
+        VectorConfig.phoneKey = 80;
+        VectorConfig.phoneScale = 1.12f;
+        VectorConfig.save();
+        VectorConfig.phoneKey = 1;
+        VectorConfig.phoneScale = 0.1f;
+
+        VectorConfig.load(tempDir);
+        assertEquals(80, VectorConfig.phoneKey);
+        assertEquals(1.12f, VectorConfig.phoneScale);
+    }
+
+    @Test
+    void invalidPhoneSettingsUseBoundedDefaults() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), """
+                {"phoneKey":"not-a-key","phoneScale":9.0}
+                """, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals(75, VectorConfig.phoneKey);
+        assertEquals(1.15f, VectorConfig.phoneScale);
+    }
+
+    @Test
     void malformedSecretsArePreservedBeforeFreshSecretFileIsCreated() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
