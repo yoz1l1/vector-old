@@ -18,7 +18,7 @@ class VectorExtensionWorkerSessionTest {
     void heartbeatRefreshesLivenessAndTimeoutFailsClosed() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
         assertTrue(session.processStarted(1L));
-        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2L));
         assertTrue(session.heartbeat("worker_test", 90L));
         assertFalse(session.checkTimeouts(150L));
         assertTrue(session.checkTimeouts(191L));
@@ -30,12 +30,12 @@ class VectorExtensionWorkerSessionTest {
     void rejectsLateHandshakeAndOutOfOrderHeartbeat() {
         var late = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 100L);
         assertTrue(late.processStarted(1L));
-        assertFalse(late.acceptHandshake("worker_test", 1, 12L));
+        assertFalse(late.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 12L));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, late.getState());
 
         var session = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 100L);
         assertTrue(session.processStarted(1L));
-        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2L));
         assertFalse(session.heartbeat("worker_test", 1L));
     }
 
@@ -43,7 +43,7 @@ class VectorExtensionWorkerSessionTest {
     void rejectsHandshakeAndTimeoutChecksWithClockBeforeProcessStart() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
         assertTrue(session.processStarted(100L));
-        assertFalse(session.acceptHandshake("worker_test", 1, 99L));
+        assertFalse(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 99L));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
 
         var second = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
@@ -56,7 +56,7 @@ class VectorExtensionWorkerSessionTest {
     void heartbeatTimeoutRejectsAtExactDeadline() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L, 10L, 20L);
         assertTrue(session.processStarted(1L));
-        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2L));
         assertTrue(session.checkTimeouts(22L));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
     }
@@ -65,7 +65,7 @@ class VectorExtensionWorkerSessionTest {
     void gracefulStopRequiresSuccessfulProcessExit() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L);
         assertTrue(session.processStarted(1L));
-        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2L));
         assertTrue(session.requestStop());
         assertTrue(session.processExited(0));
         assertEquals(VectorExtensionWorkerSession.State.STOPPED, session.getState());
@@ -75,7 +75,7 @@ class VectorExtensionWorkerSessionTest {
     void unexpectedProcessExitIsFailure() {
         var session = new VectorExtensionWorkerSession("worker_test", 0L);
         assertTrue(session.processStarted(1L));
-        assertTrue(session.acceptHandshake("worker_test", 1, 2L));
+        assertTrue(session.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2L));
         assertTrue(session.processExited(7));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, session.getState());
     }
@@ -84,11 +84,11 @@ class VectorExtensionWorkerSessionTest {
     void handshakeTimeoutStartsWhenProcessStartsNotWhenSessionIsCreated() {
         var delayedLaunch = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
         assertTrue(delayedLaunch.processStarted(1_000L));
-        assertTrue(delayedLaunch.acceptHandshake("worker_test", 1, 1_049L));
+        assertTrue(delayedLaunch.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 1_049L));
 
         var exactDeadline = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);
         assertTrue(exactDeadline.processStarted(2_000L));
-        assertFalse(exactDeadline.acceptHandshake("worker_test", 1, 2_050L));
+        assertFalse(exactDeadline.acceptHandshake("worker_test", VectorExtensionWorkerProtocol.PROTOCOL_VERSION, 2_050L));
         assertEquals(VectorExtensionWorkerSession.State.FAILED, exactDeadline.getState());
 
         var timeoutCheck = new VectorExtensionWorkerSession("worker_test", 0L, 50L, 100L);

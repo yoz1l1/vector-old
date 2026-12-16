@@ -86,6 +86,17 @@ class VectorExtensionWorkerMessageQueueTest {
         firstPayload.addProperty("health", 10.0);
         firstPayload.addProperty("lowestEquippedDurabilityPercent", 50);
         firstPayload.addProperty("foodSaturation", 5.0);
+        firstPayload.addProperty("experienceLevel", 10);
+        firstPayload.addProperty("airSupply", 300);
+        firstPayload.addProperty("onGround", true);
+        firstPayload.addProperty("sprinting", false);
+        firstPayload.addProperty("sneaking", false);
+        firstPayload.addProperty("swimming", false);
+        firstPayload.addProperty("touchingWater", false);
+        firstPayload.addProperty("climbing", false);
+        firstPayload.addProperty("fallFlying", false);
+        firstPayload.addProperty("inLava", false);
+        firstPayload.addProperty("wet", false);
         JsonObject controlPayload = new JsonObject();
         controlPayload.addProperty("allowed", true);
         controlPayload.addProperty("capability", "hud_notify");
@@ -95,6 +106,17 @@ class VectorExtensionWorkerMessageQueueTest {
         latestPayload.addProperty("health", 18.0);
         latestPayload.addProperty("lowestEquippedDurabilityPercent", 80);
         latestPayload.addProperty("foodSaturation", 6.0);
+        latestPayload.addProperty("experienceLevel", 16);
+        latestPayload.addProperty("airSupply", 280);
+        latestPayload.addProperty("onGround", true);
+        latestPayload.addProperty("sprinting", true);
+        latestPayload.addProperty("sneaking", false);
+        latestPayload.addProperty("swimming", false);
+        latestPayload.addProperty("touchingWater", false);
+        latestPayload.addProperty("climbing", false);
+        latestPayload.addProperty("fallFlying", false);
+        latestPayload.addProperty("inLava", false);
+        latestPayload.addProperty("wet", false);
 
         assertEquals(VectorExtensionWorkerMessageQueue.OfferResult.ACCEPTED,
                 queue.offer(new VectorExtensionWorkerProtocol.Message(

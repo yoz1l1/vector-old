@@ -243,7 +243,7 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("foodSaturation"));
         assertTrue(contract.contains("lowestEquippedDurabilityPercent"));
         assertTrue(contract.contains("experienceLevel"));
-        assertTrue(contract.contains("Minecraft-объектов"));
+        assertTrue(contract.contains("Minecraft objects"));
         assertTrue(contract.contains("player_status_read"));
     }
     @Test
