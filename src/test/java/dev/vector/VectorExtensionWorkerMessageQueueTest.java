@@ -85,6 +85,7 @@ class VectorExtensionWorkerMessageQueueTest {
         firstPayload.addProperty("foodLevel", 10);
         firstPayload.addProperty("health", 10.0);
         firstPayload.addProperty("lowestEquippedDurabilityPercent", 50);
+        firstPayload.addProperty("foodSaturation", 5.0);
         JsonObject controlPayload = new JsonObject();
         controlPayload.addProperty("allowed", true);
         controlPayload.addProperty("capability", "hud_notify");
