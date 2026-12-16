@@ -211,6 +211,7 @@ public final class VectorExtensionWorkerSupervisor {
         payload.addProperty("health", snapshot.health());
         payload.addProperty("lowestEquippedDurabilityPercent",
                 snapshot.lowestEquippedDurabilityPercent());
+        payload.addProperty("foodSaturation", snapshot.foodSaturation());
         boolean sent = sendToWorker(extensionId, new VectorExtensionWorkerProtocol.Message(
                 "event", extensionId, null, payload));
         if (sent) entry.lastSnapshotSentNanos = nowNanos;
