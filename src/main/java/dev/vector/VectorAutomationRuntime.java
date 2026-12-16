@@ -95,9 +95,11 @@ public final class VectorAutomationRuntime {
                 if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
                 continue;
             }
-            if (rule.requiredReadPermissions.contains("inventory_read") && !inventorySnapshotCaptured) {
+            boolean needsItemInventory = rule.triggers.stream()
+                    .anyMatch(condition -> VectorExtensionSdk.requiresItemId(condition.type()));
+            if (needsItemInventory && !inventorySnapshotCaptured) {
                 // Capture own inventory at most once per client tick, and only after
-                // the module has an active inventory_read grant.
+                // a module requiring item counts has an active inventory_read grant.
                 inventorySnapshot = VectorInventorySnapshot.capture(client);
                 inventorySnapshotCaptured = true;
             }
