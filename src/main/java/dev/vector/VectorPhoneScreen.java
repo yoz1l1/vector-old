@@ -59,7 +59,6 @@ public final class VectorPhoneScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context, mouseX, mouseY, delta);
         long now = System.currentTimeMillis();
         if (closing) {
             float t = MathHelper.clamp((now - closingAt) / (float) CLOSE_DURATION_MS, 0f, 1f);
@@ -75,7 +74,6 @@ public final class VectorPhoneScreen extends Screen {
                 Math.max(0.50f, (sh - 12f) / BASE_HEIGHT));
         int physicalWidth = Math.round(BASE_WIDTH * phoneScale);
         int physicalHeight = Math.round(BASE_HEIGHT * phoneScale);
-        int targetX = sw - physicalWidth - 10;
         phoneX = Math.round(sw + 10 - (physicalWidth + 20) * openProgress);
         phoneY = (sh - physicalHeight) / 2;
 
@@ -85,12 +83,12 @@ public final class VectorPhoneScreen extends Screen {
         context.getMatrices().push();
         context.getMatrices().translate(phoneX, phoneY, 0);
         context.getMatrices().scale(phoneScale, phoneScale, 1f);
-        renderPhone(context, now, mouseX, mouseY, targetX);
+        renderPhone(context, now, mouseX, mouseY);
         context.getMatrices().pop();
         super.render(context, mouseX, mouseY, delta);
     }
 
-    private void renderPhone(DrawContext c, long now, int mouseX, int mouseY, int targetX) {
+    private void renderPhone(DrawContext c, long now, int mouseX, int mouseY) {
         // Layered body, polished rails and inset glass.
         rounded(c, -7, 0, BASE_WIDTH + 14, BASE_HEIGHT, 48, 0x55000000);
         rounded(c, -4, -2, BASE_WIDTH + 8, BASE_HEIGHT + 4, 45, 0xFF667681);
@@ -124,9 +122,9 @@ public final class VectorPhoneScreen extends Screen {
         int chatTop = 99;
         int chatBottom = 496;
         rounded(c, 13, chatTop - 5, 314, chatBottom - chatTop + 10, 20, 0x661A2A38);
-        c.drawText(textRenderer, Text.literal("ЗАШИФРОВАНО ЛОКАЛЬНО"), 25, chatTop + 2,
+        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ ЛОКАЛЬНО"), 25, chatTop + 2,
                 0xFF63869B, false);
-        c.drawText(textRenderer, Text.literal(requestPending ? "● VECTOR ПЕЧАТАЕТ" : "● НА СВЯЗИ"),
+        c.drawText(textRenderer, Text.literal(requestPending ? "● VECTOR ПЕЧАТАЕТ" : "● ОТВЕТ ОТ AI-ПРОВАЙДЕРА"),
                 25, chatTop + 16, requestPending ? 0xFF79DDF5 : 0xFF7ED7B0, false);
 
         int viewportTop = chatTop + 34;
