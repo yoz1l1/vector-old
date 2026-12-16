@@ -688,7 +688,10 @@ public final class VectorExtensionStore {
             VectorPermissionStore.setExtensionEnabled(id, false);
             return false;
         }
-        VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем.");
+        // Clear any stale parsed state; the automation runtime loads this approved
+        // package on the next END_CLIENT_TICK without requiring a Minecraft restart.
+        VectorAutomationRuntime.invalidate(id);
+        VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем; живая загрузка запланирована.");
         return true;
     }
 
