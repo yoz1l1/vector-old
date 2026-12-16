@@ -26,6 +26,7 @@ public final class VectorPermissionProfileScreen extends Screen {
 
     private TextFieldWidget nameField;
     private ButtonWidget previousProfileButton;
+    private ButtonWidget newProfileButton;
     private ButtonWidget nextProfileButton;
     private ButtonWidget previousModuleButton;
     private ButtonWidget nextModuleButton;
@@ -65,9 +66,12 @@ public final class VectorPermissionProfileScreen extends Screen {
         int center = width / 2;
         previousProfileButton = ButtonWidget.builder(Text.literal("‹"), button -> selectProfile(-1))
                 .dimensions(center - 245, 82, 28, 20).build();
+        newProfileButton = ButtonWidget.builder(Text.literal("НОВЫЙ"), button -> createNewProfileDraft())
+                .dimensions(center - 42, 82, 84, 20).build();
         nextProfileButton = ButtonWidget.builder(Text.literal("›"), button -> selectProfile(1))
                 .dimensions(center + 217, 82, 28, 20).build();
         addDrawableChild(previousProfileButton);
+        addDrawableChild(newProfileButton);
         addDrawableChild(nextProfileButton);
 
         previousModuleButton = ButtonWidget.builder(Text.literal("‹"), button -> selectModule(-1))
@@ -81,8 +85,8 @@ public final class VectorPermissionProfileScreen extends Screen {
         int columnGap = 12;
         int columnWidth = (listWidth - columnGap) / 2;
         int listX = (width - listWidth) / 2;
-        int listTop = 140;
-        int rowHeight = 35;
+        int listTop = listTop();
+        int rowHeight = rowHeight();
         for (int i = 0; i < permissionIds.size(); i++) {
             final String permissionId = permissionIds.get(i);
             int column = i % 2;
@@ -102,7 +106,8 @@ public final class VectorPermissionProfileScreen extends Screen {
         int gap = 8;
         int controlWidth = (controlsWidth - gap * 3) / 4;
         int controlsX = (width - controlsWidth) / 2;
-        int controlsY = Math.max(listTop + ((permissionIds.size() + 1) / 2) * rowHeight + 8, height - 48);
+        int controlsY = Math.min(height - 26,
+                listTop + ((permissionIds.size() + 1) / 2) * rowHeight + 12);
         saveButton = ButtonWidget.builder(Text.literal("СОХРАНИТЬ"), button -> saveProfile())
                 .dimensions(controlsX, controlsY, controlWidth, 22).build();
         deleteButton = ButtonWidget.builder(Text.literal("УДАЛИТЬ"), button -> deleteProfile())
@@ -128,6 +133,20 @@ public final class VectorPermissionProfileScreen extends Screen {
             updatePermissionLabels();
         }
         updateNavigationButtons();
+    }
+
+    private int listTop() { return height < 450 ? 120 : 140; }
+
+    private int rowHeight() { return height < 450 ? 31 : 35; }
+
+    private void createNewProfileDraft() {
+        selectedProfileId = null;
+        selectedProfileIndex = -1;
+        selectedPermissions.clear();
+        nameField.setText("");
+        updatePermissionLabels();
+        updateNavigationButtons();
+        statusMessage = "Новый набор: введи имя и отметь нужные возможности.";
     }
 
     private Text permissionLabel(String permissionId) {
@@ -167,6 +186,7 @@ public final class VectorPermissionProfileScreen extends Screen {
     private void updateNavigationButtons() {
         previousProfileButton.active = profiles.size() > 1;
         nextProfileButton.active = profiles.size() > 1;
+        newProfileButton.active = profiles.size() < 24;
         previousModuleButton.active = moduleIds.size() > 1;
         nextModuleButton.active = moduleIds.size() > 1;
         deleteButton.active = selectedProfileId != null;
@@ -271,8 +291,8 @@ public final class VectorPermissionProfileScreen extends Screen {
         int columnGap = 12;
         int columnWidth = (listWidth - columnGap) / 2;
         int listX = (width - listWidth) / 2;
-        int listTop = 140;
-        int rowHeight = 35;
+        int listTop = listTop();
+        int rowHeight = rowHeight();
         for (int i = 0; i < permissionIds.size(); i++) {
             String permissionId = permissionIds.get(i);
             int column = i % 2;
