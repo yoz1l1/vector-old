@@ -197,6 +197,36 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("player_status_read"));
     }
     @Test
+    void inventorySnapshotDeliveryRequiresSubscriptionGrantAndIsRateLimited() {
+        VectorPermissionStore.initialize(gameDirectory);
+        assertTrue(VectorPermissionStore.registerNewExtension("inventory_reader",
+                Set.of("inventory_read")));
+        assertTrue(VectorPermissionStore.setExtensionEnabled("inventory_reader", true));
+        VectorExtensionContext context = new VectorExtensionContext("inventory_reader");
+        var snapshot = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 2)));
+
+        assertFalse(VectorExtensionManager.canDeliverInventorySnapshot(context, snapshot));
+        assertThrows(SecurityException.class, context::subscribeToInventorySnapshots);
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "inventory_reader", "inventory_read", true));
+        context.subscribeToInventorySnapshots();
+        assertTrue(VectorExtensionManager.canDeliverInventorySnapshot(context, snapshot));
+
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "inventory_reader", "inventory_read", false));
+        assertFalse(VectorExtensionManager.canDeliverInventorySnapshot(context, snapshot));
+        context.unsubscribeFromInventorySnapshots();
+        assertFalse(VectorExtensionManager.canDeliverInventorySnapshot(context, snapshot));
+
+        assertTrue(VectorExtensionManager.shouldSendInventorySnapshot(5_000_000_000L, Long.MIN_VALUE));
+        assertFalse(VectorExtensionManager.shouldSendInventorySnapshot(5_999_999_999L, 5_000_000_000L));
+        assertTrue(VectorExtensionManager.shouldSendInventorySnapshot(6_000_000_000L, 5_000_000_000L));
+        assertTrue(VectorExtensionManager.shouldSendInventorySnapshot(
+                Long.MIN_VALUE + 1_000_000L, Long.MAX_VALUE - 1_000_000L));
+    }
+
+    @Test
     void snapshotSubscriptionRequiresGrantAndCanBeRevoked() {
         VectorPermissionStore.initialize(gameDirectory);
         assertTrue(VectorPermissionStore.registerNewExtension("snapshot_test",
