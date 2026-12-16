@@ -36,6 +36,8 @@ public final class VectorConfig {
     public static String voiceGender = "male";
     public static int pushToTalkKey = 86;
     public static int menuKey = 74;
+    public static int phoneKey = 75;
+    public static float phoneScale = 0.88f;
     public static int backgroundColor = 0x182535;
     public static int accentColor = 0x55D8FF;
     public static int outlineColor = 0x527A91;
@@ -93,6 +95,8 @@ public final class VectorConfig {
         voiceGender = "male";
         pushToTalkKey = 86;
         menuKey = 74;
+        phoneKey = 75;
+        phoneScale = 0.88f;
         backgroundColor = 0x182535;
         accentColor = 0x55D8FF;
         outlineColor = 0x527A91;
@@ -161,6 +165,8 @@ public final class VectorConfig {
             voiceGender = normalizeChoice(getString(json, "voiceGender", "male", 16), "male", "male", "female");
             pushToTalkKey = getInt(json, "pushToTalkKey", 86);
             menuKey = getInt(json, "menuKey", 74);
+            phoneKey = getInt(json, "phoneKey", 75);
+            phoneScale = Math.max(0.65f, Math.min(1.15f, getFloat(json, "phoneScale", 0.88f)));
             backgroundColor = getInt(json, "backgroundColor", 0x182535);
             accentColor = getInt(json, "accentColor", 0x55D8FF);
             outlineColor = getInt(json, "outlineColor", 0x527A91);
@@ -233,6 +239,8 @@ public final class VectorConfig {
         json.addProperty("voiceGender", voiceGender);
         json.addProperty("pushToTalkKey", pushToTalkKey);
         json.addProperty("menuKey", menuKey);
+        json.addProperty("phoneKey", phoneKey);
+        json.addProperty("phoneScale", phoneScale);
         json.addProperty("backgroundColor", backgroundColor);
         json.addProperty("accentColor", accentColor);
         json.addProperty("outlineColor", outlineColor);
