@@ -47,6 +47,21 @@ public final class VectorScreen extends Screen {
         loadPickerColor();
     }
 
+    /** Focuses a freshly-created module in the live module list without reopening Minecraft. */
+    public void focusExtension(String extensionId) {
+        tab = Tab.MODULES;
+        extensionAccessView = false;
+        tabChangedAt = System.currentTimeMillis();
+        java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
+                .filter(VectorExtensionStore::isRegistered).toList();
+        int index = ids.indexOf(extensionId);
+        if (index >= 0) {
+            selectedExtensionIndex = index;
+            extensionListPage = index / 2;
+        }
+        extensionPermissionPage = 0;
+    }
+
     @Override public boolean shouldPause() { return false; }
 
     @Override
@@ -211,6 +226,7 @@ public final class VectorScreen extends Screen {
 
     private void renderExtensionAccess(DrawContext c, int x, int y, int accent) {
         drawButton(c, x, y, 220, 25, "← ОСНОВНЫЕ РАЗРЕШЕНИЯ", accent);
+        drawButton(c, x + 230, y, 260, 25, "МОИ НАБОРЫ РАЗРЕШЕНИЙ", accent);
         c.drawText(textRenderer, Text.literal("ДОСТУП РАСШИРЕНИЙ"), x, y + 38, 0xFF8BE0FF, false);
         c.drawText(textRenderer, Text.literal("Каждое разрешение выключено по умолчанию и применяется сразу после сохранения."),
                 x, y + 52, 0xFFB8CCD9, false);
@@ -1087,6 +1103,11 @@ public final class VectorScreen extends Screen {
             if (extensionAccessView) {
                 if (inside(mx, my, x, y, x + 220, y + 25)) {
                     extensionAccessView = false;
+                    playUiSound();
+                    return true;
+                }
+                if (inside(mx, my, x + 230, y, x + 490, y + 25)) {
+                    if (client != null) client.setScreen(new VectorPermissionProfileScreen(this));
                     playUiSound();
                     return true;
                 }
