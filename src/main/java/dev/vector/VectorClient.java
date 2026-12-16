@@ -17,6 +17,7 @@ import java.nio.file.Path;
 public final class VectorClient implements ClientModInitializer {
     private static KeyBinding pushToTalkKey;
     private static KeyBinding menuKey;
+    private static KeyBinding phoneKey;
     private static boolean recording;
     private static boolean pushToTalkWasPressed;
     private VoiceInput voiceInput;
@@ -42,6 +43,15 @@ public final class VectorClient implements ClientModInitializer {
         VectorConfig.save();
     }
 
+    public static void rebindPhone(int keyCode) {
+        VectorConfig.phoneKey = keyCode;
+        if (phoneKey != null) {
+            phoneKey.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(keyCode));
+            KeyBinding.updateKeysByCode();
+        }
+        VectorConfig.save();
+    }
+
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
@@ -53,6 +63,7 @@ public final class VectorClient implements ClientModInitializer {
         VectorExtensionWorkerRuntime.initialize(gameDirectory);
         VectorAutomationRuntime.initialize();
         VectorMemoryStore.initialize(gameDirectory);
+        VectorPhoneChatStore.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
         LocalQwenRuntime.warmupAsync();
@@ -67,6 +78,12 @@ public final class VectorClient implements ClientModInitializer {
                 "key.vector.open_menu",
                 InputUtil.Type.KEYSYM,
                 VectorConfig.menuKey,
+                "category.vector"
+        ));
+        phoneKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.vector.open_phone",
+                InputUtil.Type.KEYSYM,
+                VectorConfig.phoneKey,
                 "category.vector"
         ));
 
@@ -107,12 +124,22 @@ public final class VectorClient implements ClientModInitializer {
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
             PoisonNoticeHud.tick(client);
+            while (phoneKey.wasPressed()) {
+                if (client.currentScreen instanceof VectorPhoneScreen phoneScreen) {
+                    phoneScreen.close();
+                } else if (client.currentScreen == null) {
+                    client.setScreen(new VectorPhoneScreen());
+                }
+            }
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
                 else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
             }
 
-            boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null && pushToTalkKey.isPressed();
+            // The phone owns text input; a held push-to-talk key must never start
+            // microphone capture while the dedicated chat screen is active.
+            boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null
+                    && !VectorPhoneScreen.isOpen() && pushToTalkKey.isPressed();
             if (pressed && !pushToTalkWasPressed && !recording) {
                 VoiceOutput.stop();
                 VectorHud.clear();
@@ -139,6 +166,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorHud.render(drawContext);
             VectorToastHud.render(drawContext);
             PoisonNoticeHud.render(drawContext);
+            VectorPhoneHud.render(drawContext);
             if (recording && VectorConfig.showHud) {
                 long now = System.currentTimeMillis();
                 String label = "REC";
