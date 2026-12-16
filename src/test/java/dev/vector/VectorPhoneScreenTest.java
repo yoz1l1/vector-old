@@ -18,6 +18,27 @@ class VectorPhoneScreenTest {
     }
 
     @Test
+    void compactPhoneUsesSmallerScaleAndStillFitsTheViewport() {
+        float requested = 0.88f;
+        float scale = VectorPhoneScreen.displayedScale(requested, 1280, 720);
+        assertTrue(scale < requested);
+        assertTrue(360f * scale <= 1280f - 16f);
+        assertTrue(640f * scale <= (720f - 16f) * 0.82f);
+
+        float narrow = VectorPhoneScreen.displayedScale(1.15f, 320, 900);
+        assertTrue(360f * narrow <= 320f - 16f);
+        assertTrue(640f * narrow <= (900f - 16f) * 0.82f);
+    }
+
+    @Test
+    void phoneIsDockedToTheBottomAndRightWithAnEightPixelInset() {
+        assertEquals(352, VectorPhoneScreen.bottomDockY(480, 120));
+        assertEquals(628, VectorPhoneScreen.bottomDockY(720, 84));
+        assertEquals(520, VectorPhoneScreen.rightDockX(900, 368));
+        assertEquals(12, VectorPhoneScreen.rightDockX(400, 376));
+    }
+
+    @Test
     void phoneScaleHonorsConfiguredRangeAndTinyWindowBounds() {
         assertEquals(0.65f, VectorPhoneScreen.fitScale(0.1f, 1920, 1080), 0.0001f);
         assertEquals(1.15f, VectorPhoneScreen.fitScale(2.0f, 1920, 1080), 0.0001f);
