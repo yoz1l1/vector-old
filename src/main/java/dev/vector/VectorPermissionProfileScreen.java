@@ -112,7 +112,7 @@ public final class VectorPermissionProfileScreen extends Screen {
                 .dimensions(controlsX, controlsY, controlWidth, 22).build();
         deleteButton = ButtonWidget.builder(Text.literal("УДАЛИТЬ"), button -> deleteProfile())
                 .dimensions(controlsX + controlWidth + gap, controlsY, controlWidth, 22).build();
-        applyButton = ButtonWidget.builder(Text.literal("ВЫДАТЬ МОДУЛЮ"), button -> applyProfile())
+        applyButton = ButtonWidget.builder(Text.literal("ПРИМЕНИТЬ"), button -> applyProfile())
                 .dimensions(controlsX + (controlWidth + gap) * 2, controlsY, controlWidth, 22).build();
         ButtonWidget backButton = ButtonWidget.builder(Text.literal("НАЗАД"), button -> close())
                 .dimensions(controlsX + (controlWidth + gap) * 3, controlsY, controlWidth, 22).build();
@@ -286,6 +286,9 @@ public final class VectorPermissionProfileScreen extends Screen {
                 + " · " + VectorExtensionStore.getStatus(moduleIds.get(selectedModuleIndex)).toUpperCase(java.util.Locale.ROOT);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal(moduleLabel),
                 width / 2, 111, 0xFFB8CCD9);
+        context.drawCenteredTextWithShadow(textRenderer,
+                Text.literal(textRenderer.trimToWidth(statusMessage, width - 32)),
+                width / 2, 126, 0xFF8BE0FF);
 
         int listWidth = Math.min(620, width - 32);
         int columnGap = 12;
@@ -304,8 +307,7 @@ public final class VectorPermissionProfileScreen extends Screen {
                     px + 4, py + 23, 0xFF91A9B8, false);
         }
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Наборы не создают неизвестные действия: они группируют реальные права SDK. "
-                        + "Выдача затронет только разрешения, которые запросил выбранный модуль."),
+                Text.literal("Набор включает только права, которые модуль уже запросил."),
                 width / 2, Math.min(height - 18, listTop + ((permissionIds.size() + 1) / 2) * rowHeight + 4),
                 0xFFFFD18A);
         super.render(context, mouseX, mouseY, delta);
