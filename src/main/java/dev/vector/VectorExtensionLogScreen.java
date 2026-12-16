@@ -43,13 +43,13 @@ public final class VectorExtensionLogScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
+        VectorUiStyle.drawBackdrop(context, width, height);
         int left = Math.max(12, (width - 620) / 2);
         int top = Math.max(12, (height - 330) / 2);
         int panelWidth = Math.min(620, width - 24);
-        context.fill(left, top, left + panelWidth, top + 330, 0xEE101B26);
-        context.drawText(textRenderer, Text.literal("ЖУРНАЛ РАСШИРЕНИЙ"), left + 14, top + 14, 0xFF8BE0FF, false);
-        context.drawText(textRenderer, Text.literal("Последние 24 записи · vector-data/logs/extensions.log"),
-                left + 14, top + 32, 0xFF91A9B8, false);
+        VectorUiStyle.drawPanel(context, left, top, panelWidth, 330);
+        VectorUiStyle.drawHeading(context, textRenderer, "ЖУРНАЛ РАСШИРЕНИЙ",
+                "Последние 24 записи · vector-data/logs/extensions.log", left, top, panelWidth);
         if (loadError != null) {
             context.drawText(textRenderer, Text.literal("Ошибка чтения: " + loadError),
                     left + 14, top + 58, 0xFFFF8C8C, false);
