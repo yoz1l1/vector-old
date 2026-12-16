@@ -87,5 +87,16 @@ class VectorOperationRegistryTest {
         assertTrue(VectorOperationRegistry.isAuthorized("ops_test", call.id()));
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled("ops_test", "hud_notify", false));
         assertFalse(VectorOperationRegistry.isAuthorized("ops_test", call.id()));
+
+        var hotbarCall = VectorOperationRegistry.parseOperations(JsonParser.parseString(
+                "[{\"id\":\"inventory.select_hotbar_slot\",\"arguments\":{\"message\":\"3\"}}]")
+                .getAsJsonArray()).get(0);
+        assertFalse(VectorOperationRegistry.isAuthorized("ops_test", hotbarCall.id()));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "ops_test", "inventory_hotbar_select", true));
+        assertTrue(VectorOperationRegistry.isAuthorized("ops_test", hotbarCall.id()));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "ops_test", "inventory_hotbar_select", false));
+        assertFalse(VectorOperationRegistry.isAuthorized("ops_test", hotbarCall.id()));
     }
 }
