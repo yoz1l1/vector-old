@@ -44,6 +44,10 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("selected_hotbar_item_is"));
         assertTrue(contract.contains("saturation_below"));
         assertTrue(contract.contains("itemId=minecraft:diamond"));
+        assertTrue(contract.contains("block_below_is"));
+        assertTrue(contract.contains("block_light_below"));
+        assertTrue(contract.contains("sky_light_below"));
+        assertTrue(contract.contains("blockId=minecraft:stone"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
         assertFalse(contract.contains("nearby_players_read"));
     }
@@ -349,6 +353,113 @@ class VectorAutomationModuleStoreTest {
         assertFalse(rule.matches(player, swordInDifferentSlot));
         assertFalse(rule.matches(player, null));
         assertEquals(java.util.Set.of("inventory_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
+    void blockBelowAutomationMatchesOnlyTheExactBlockUnderPlayer() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Stone floor reminder",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "block_below_is",
+                    "threshold": 1,
+                    "blockId": "minecraft:stone"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Standing above stone"}
+                  }]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("minecraft:stone", rule.triggers.get(0).blockId());
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        var stoneBelow = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:stone", 4, 12);
+        var dirtBelow = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:dirt", 4, 12);
+        assertTrue(rule.matches(player, null, stoneBelow));
+        assertFalse(rule.matches(player, null, dirtBelow));
+        assertFalse(rule.matches(player, null, null));
+    }
+
+    @Test
+    void blockAndSkyLightTriggersUseStrictThresholdsFromTheLocalWorldSnapshot() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Low local light",
+                  "cooldownSeconds": 30,
+                  "matchMode": "all",
+                  "triggers": [
+                    {"type": "block_light_below", "threshold": 5},
+                    {"type": "sky_light_below", "threshold": 8}
+                  ],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "It is dark here"}
+                  }]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("world_info_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "world_info_read"));
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        var dark = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:stone", 4, 7);
+        var blockLightBoundary = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:stone", 5, 7);
+        var skyLightBoundary = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false, "minecraft:stone", 4, 8);
+        var unavailable = new VectorWorldSnapshot(6_000, "minecraft:overworld",
+                false, false);
+
+        assertTrue(rule.matches(player, null, dark));
+        assertFalse(rule.matches(player, null, blockLightBoundary));
+        assertFalse(rule.matches(player, null, skyLightBoundary));
+        assertFalse(rule.matches(player, null, unavailable));
+    }
+
+    @Test
+    void blockBelowTriggerRequiresValidBlockIdAndRejectsBlockIdOnOtherTriggers() {
+        String missingBlockId = """
+                {
+                  "displayName": "Missing block id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "block_below_is", "threshold": 1}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String invalidBlockId = """
+                {
+                  "displayName": "Invalid block id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "block_below_is", "threshold": 1, "blockId": "../../outside"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String unexpectedBlockId = """
+                {
+                  "displayName": "Unexpected block id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10, "blockId": "minecraft:stone"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(missingBlockId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidBlockId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unexpectedBlockId));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
     @Test
