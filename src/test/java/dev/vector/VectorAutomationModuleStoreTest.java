@@ -39,6 +39,9 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("здоровье падает ниже"));
         assertTrue(contract.contains("fireMode on_enter"));
         assertTrue(contract.contains("strict comparison"));
+        assertTrue(contract.contains("inventory_item_count_below"));
+        assertTrue(contract.contains("inventory_item_count_at_least"));
+        assertTrue(contract.contains("itemId=minecraft:diamond"));
         assertTrue(contract.contains("Supported triggers and allowed threshold ranges:\n- "));
         assertFalse(contract.contains("nearby_players_read"));
     }
@@ -173,6 +176,109 @@ class VectorAutomationModuleStoreTest {
                 VectorPermissionStore.getExtensionPermissions(id).keySet());
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+    }
+
+    @Test
+    void inventoryItemCountBelowUsesExactRegistryIdAndRequiresDefaultOffInventoryGrant() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Low diamond supply",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "inventory_item_count_below",
+                    "threshold": 5,
+                    "itemId": "minecraft:diamond"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Less than five diamonds remain"}
+                  }]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertEquals(java.util.Set.of("inventory_read", "hud_notify"),
+                VectorPermissionStore.getExtensionPermissions(id).keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertEquals("minecraft:diamond", rule.triggers.get(0).itemId());
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        var fourDiamonds = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 3),
+                new VectorInventorySnapshot.Slot(9, "minecraft:diamond", 1),
+                new VectorInventorySnapshot.Slot(10, "example:diamond", 20)));
+        var fiveDiamonds = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:diamond", 5)));
+        assertTrue(rule.matches(player, fourDiamonds));
+        assertFalse(rule.matches(player, fiveDiamonds));
+        assertFalse(rule.matches(player, null));
+    }
+
+    @Test
+    void inventoryItemCountAtLeastMatchesAcrossAllOccupiedSlots() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Iron ingot reserve",
+                  "cooldownSeconds": 30,
+                  "triggers": [{
+                    "type": "inventory_item_count_at_least",
+                    "threshold": 3,
+                    "itemId": "minecraft:iron_ingot"
+                  }],
+                  "operations": [{
+                    "id": "hud.notify",
+                    "arguments": {"message": "Iron reserve ready"}
+                  }]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        var player = new VectorExtensionSnapshot(20, 20.0f, -1);
+        var twoIngots = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:iron_ingot", 1),
+                new VectorInventorySnapshot.Slot(1, "minecraft:gold_ingot", 64),
+                new VectorInventorySnapshot.Slot(2, "minecraft:iron_ingot", 1)));
+        var threeIngots = new VectorInventorySnapshot(java.util.List.of(
+                new VectorInventorySnapshot.Slot(0, "minecraft:iron_ingot", 1),
+                new VectorInventorySnapshot.Slot(2, "minecraft:iron_ingot", 2)));
+        assertFalse(rule.matches(player, twoIngots));
+        assertTrue(rule.matches(player, threeIngots));
+        assertEquals(java.util.Set.of("inventory_read"), rule.requiredReadPermissions);
+    }
+
+    @Test
+    void inventoryItemTriggerRequiresValidItemIdAndRejectsItemIdOnOtherTriggers() {
+        String missingItemId = """
+                {
+                  "displayName": "Missing item id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "inventory_item_count_below", "threshold": 5}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String invalidItemId = """
+                {
+                  "displayName": "Invalid item id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "inventory_item_count_below", "threshold": 5, "itemId": "../diamond"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        String unexpectedItemId = """
+                {
+                  "displayName": "Unexpected item id",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "health_below", "threshold": 10, "itemId": "minecraft:diamond"}],
+                  "operations": [{"id": "hud.notify", "arguments": {"message": "Test"}}]
+                }
+                """;
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(missingItemId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidItemId));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(unexpectedItemId));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
     }
 
     @Test
