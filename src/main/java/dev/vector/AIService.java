@@ -592,7 +592,7 @@ public final class AIService {
         // details that the voice interface needs to understand a cross-interface follow-up.
         String phoneContext = VectorPhoneChatStore.buildRecentContext(16, 2600);
         if (!phoneContext.isBlank()) {
-            if (!context.isEmpty()) context.append('\n');
+            if (context.length() > 0) context.append('\n');
             context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА:\n").append(phoneContext);
         }
 
@@ -601,7 +601,7 @@ public final class AIService {
         if (includeSharedHistory) {
             java.util.List<JsonObject> history = VectorMemoryStore.recentHistory(8);
             if (!history.isEmpty()) {
-                if (!context.isEmpty()) context.append('\n');
+                if (context.length() > 0) context.append('\n');
                 context.append("ПРЕДЫДУЩАЯ ОБЩАЯ ИСТОРИЯ (старые сессии):\n");
                 for (JsonObject turn : history) {
                     String user = turn.has("user") ? turn.get("user").getAsString() : "";
