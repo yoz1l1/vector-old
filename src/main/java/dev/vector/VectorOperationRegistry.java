@@ -62,6 +62,18 @@ public final class VectorOperationRegistry {
                             : "Текстовое HUD-уведомление показано; озвучка отключена в настройках.");
                     return true;
                 });
+        register(operations, new OperationDescriptor("voice.speak",
+                "Произносит объявление только настроенным голосом Piper, без текстовой плашки или HUD-сообщения.",
+                "voice_speak", "Разрешает VECTOR произносить голосовые объявления без вывода их текста на HUD.", 120),
+                (client, id, message) -> {
+                    if (client.player == null || !VectorConfig.ttsEnabled) {
+                        VectorExtensionManager.log(id, "Голосовое объявление не запущено: голосовой вывод отключён.");
+                        return false;
+                    }
+                    VoiceOutput.speakVoiceOnly(message);
+                    VectorExtensionManager.log(id, "Голосовое объявление поставлено в очередь без текстовой плашки.");
+                    return true;
+                });
         register(operations, new OperationDescriptor("chat.send",
                 "Отправляет обычный текст в игровой чат; slash-команды запрещены.",
                 "chat_send", "Разрешает отправлять обычный текст в чат; slash-команды запрещены.", 256),

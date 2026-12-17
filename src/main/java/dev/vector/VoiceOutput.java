@@ -350,27 +350,39 @@ public final class VoiceOutput {
     public static void speak(String text) { speak(text, null); }
 
     public static void speak(String text, Runnable onFinished) {
-        if (VectorConfig.ttsEnabled) speakWithVoice(text, VectorConfig.ttsVoice, onFinished);
+        if (VectorConfig.ttsEnabled) speakWithVoice(text, VectorConfig.ttsVoice, onFinished, true);
         else if (onFinished != null) onFinished.run();
     }
 
+    /** Speaks without rendering transcript text or an error fallback on the HUD. */
+    public static void speakVoiceOnly(String text) {
+        if (VectorConfig.ttsEnabled) speakWithVoice(text, VectorConfig.ttsVoice, null, false);
+    }
+
     public static void speakPreview(String text, String voice) {
-        speakWithVoice(text, voice, null);
+        speakWithVoice(text, voice, null, true);
     }
 
     private static void speakWithVoice(String text, String voice, Runnable onFinished) {
+        speakWithVoice(text, voice, onFinished, true);
+    }
+
+    private static void speakWithVoice(String text, String voice, Runnable onFinished,
+                                       boolean showTextFeedback) {
         if (text == null || text.isBlank()) return;
         // A new reply replaces the previous one instead of leaving multiple
         // Piper processes competing for the audio device.
         stop();
         long generation = GENERATION.incrementAndGet();
         String voiceId = selectedVoice(voice);
-        Thread worker = new Thread(() -> synthesizeAndPlay(text, generation, voiceId, onFinished), "VECTOR-Piper-TTS");
+        Thread worker = new Thread(() -> synthesizeAndPlay(
+                text, generation, voiceId, onFinished, showTextFeedback), "VECTOR-Piper-TTS");
         worker.setDaemon(true);
         worker.start();
     }
 
-    private static void synthesizeAndPlay(String text, long generation, String voice, Runnable onFinished) {
+    private static void synthesizeAndPlay(String text, long generation, String voice,
+                                          Runnable onFinished, boolean showTextFeedback) {
         try {
             ensureInstalled(voice);
             StringBuilder spoken = new StringBuilder();
@@ -379,17 +391,23 @@ public final class VoiceOutput {
                 byte[] audio = synthesize(part, generation, voice);
                 if (generation != GENERATION.get()) return;
                 String prefix = spoken.toString();
+                java.util.function.Consumer<String> progressCallback = showTextFeedback
+                        ? progress -> VectorHud.setStreamingResponse(prefix + progress)
+                        : ignored -> {};
                 playAudio(audio, Math.max(0f, Math.min(1f, VectorConfig.ttsVolume)), generation,
-                        part, progress -> VectorHud.setStreamingResponse(prefix + progress));
+                        part, progressCallback);
                 spoken.append(part).append(" ");
             }
             if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
         } catch (Exception e) {
             if (generation == GENERATION.get()) {
                 lastError = "Piper: " + safeMessage(e);
-                VectorHud.setStreamingResponse(text);
+                if (showTextFeedback) VectorHud.setStreamingResponse(text);
             }
         } finally {
+            if (generation == GENERATION.get() && showTextFeedback) {
+                net.minecraft.client.MinecraftClient.getInstance().execute(VectorHud::markSpeechFinished);
+            }
             if (generation == GENERATION.get() && onFinished != null) {
                 net.minecraft.client.MinecraftClient.getInstance().execute(onFinished);
             }
