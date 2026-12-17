@@ -218,9 +218,9 @@ public final class VectorPhoneScreen extends Screen {
                 localContext || VectorConfig.shareConversationContext ? 0xFF82DDBA : 0xFFFFC77A, false);
         if (!localContext) {
             boolean enabled = VectorConfig.shareConversationContext;
-            rounded(c, 266, 148, 72, 18, 8, enabled ? 0xFF254B43 : 0xFF17516A);
+            rounded(c, 266, 143, 72, 18, 8, enabled ? 0xFF254B43 : 0xFF17516A);
             c.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ВЫКЛ." : "ВКЛЮЧИТЬ"),
-                    302, 153, 0xFFF0FAFC);
+                    302, 148, 0xFFF0FAFC);
         }
 
         String contextHint = localContext
@@ -456,7 +456,7 @@ public final class VectorPhoneScreen extends Screen {
             return true;
         }
         if (!"local".equalsIgnoreCase(VectorConfig.aiProvider)
-                && inside(localX, localY, 266, 148, 338, 166)) {
+                && inside(localX, localY, 266, 143, 338, 161)) {
             VectorConfig.shareConversationContext = !VectorConfig.shareConversationContext;
             VectorConfig.save();
             status = VectorConfig.shareConversationContext
@@ -522,9 +522,9 @@ public final class VectorPhoneScreen extends Screen {
             context.append("Пользователь: ").append(userText).append('\n');
             if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
         }
-        String phoneOnly = VectorPhoneChatStore.buildRecentContext(16, 8000);
-        if (context.length() == 0) return phoneOnly;
-        if (!phoneOnly.isBlank()) context.append("\nПоследние сообщения телефонного чата:\n").append(phoneOnly);
+        // Completed phone and voice turns are mirrored to the shared history.
+        // Fall back to the phone-only archive for older installations.
+        if (context.length() == 0) return VectorPhoneChatStore.buildRecentContext(16, 8000);
         String value = context.toString();
         return value.length() <= 8000 ? value : value.substring(value.length() - 8000);
     }
