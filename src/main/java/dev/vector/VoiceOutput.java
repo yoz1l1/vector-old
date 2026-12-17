@@ -158,7 +158,7 @@ public final class VoiceOutput {
                     // Stage the executable and selected voice while Qwen is still
                     // generating its first phrase, rather than delaying first playback.
                     prepareAsciiRuntime(voice);
-                    while (generation == GENERATION.get() && !playbackFailed) {
+                    while (generation == GENERATION.get() && !playbackFailed && !playbackFinished) {
                         String phrase = queue.poll(150, TimeUnit.MILLISECONDS);
                         if (phrase == null) continue;
                         if (phrase == END) break;
