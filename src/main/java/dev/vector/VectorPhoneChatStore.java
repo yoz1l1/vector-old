@@ -1,7 +1,14 @@
 package dev.vector;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,7 +29,7 @@ public final class VectorPhoneChatStore {
 
     public static synchronized void initialize(Path gameDirectory) {
         cachedMessages = List.of();
-        removeLegacyTranscript(gameDirectory);
+        migrateLegacyTranscript(gameDirectory);
     }
 
     /** Starts a clean chat for a new server or single-player connection. */
@@ -123,14 +130,72 @@ public final class VectorPhoneChatStore {
                 ? normalized.substring(0, MAX_MESSAGE_CHARS) : normalized;
     }
 
-    private static void removeLegacyTranscript(Path gameDirectory) {
+    /**
+     * One-time migration from the previous persistent phone log into the shared
+     * dialogue history. The original file is renamed as a backup, never discarded.
+     */
+    private static void migrateLegacyTranscript(Path gameDirectory) {
         if (gameDirectory == null) return;
         Path legacyFile = gameDirectory.resolve("vector-data").resolve("phone").resolve("chat.jsonl");
+        if (!Files.isRegularFile(legacyFile)) return;
+
         try {
-            Files.deleteIfExists(legacyFile);
-        } catch (Exception exception) {
-            System.err.println("[VECTOR] Не удалось удалить старую постоянную копию чата телефона: "
+            if (Files.size(legacyFile) > 8L * 1024L * 1024L) {
+                System.err.println("[VECTOR] Старая история телефона превышает лимит миграции; файл оставлен без изменений.");
+                return;
+            }
+            List<Message> legacy = new ArrayList<>();
+            try (BufferedReader reader = Files.newBufferedReader(legacyFile, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    Message message = parseLegacyMessage(line);
+                    if (message != null) legacy.add(message);
+                    if (legacy.size() >= MAX_MESSAGES) break;
+                }
+            }
+
+            String pendingUser = null;
+            for (Message message : legacy) {
+                if ("user".equals(message.role())) {
+                    if (pendingUser != null) {
+                        VectorMemoryStore.recordTurn(pendingUser,
+                                "Диалог телефона был обновлён до новой версии до получения ответа.");
+                    }
+                    pendingUser = message.text();
+                } else if (("assistant".equals(message.role()) || "error".equals(message.role()))
+                        && pendingUser != null) {
+                    VectorMemoryStore.recordTurn(pendingUser, message.text());
+                    pendingUser = null;
+                }
+            }
+            if (pendingUser != null) {
+                VectorMemoryStore.recordTurn(pendingUser,
+                        "Диалог телефона был обновлён до новой версии до получения ответа.");
+            }
+
+            Path backup = legacyFile.resolveSibling("chat.jsonl.legacy-" + System.currentTimeMillis());
+            Files.move(legacyFile, backup, StandardCopyOption.REPLACE_EXISTING);
+            System.out.println("[VECTOR] Старая история телефона перенесена в общую историю диалогов.");
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось перенести старую историю телефона: "
                     + exception.getMessage());
+        }
+    }
+
+    private static Message parseLegacyMessage(String line) {
+        if (line == null || line.isBlank() || line.length() > MAX_MESSAGE_CHARS + 256) return null;
+        try {
+            JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+            String role = entry.has("role") && entry.get("role").isJsonPrimitive()
+                    ? entry.get("role").getAsString() : "";
+            String text = entry.has("text") && entry.get("text").isJsonPrimitive()
+                    ? entry.get("text").getAsString() : "";
+            long timestamp = entry.has("timestamp") && entry.get("timestamp").isJsonPrimitive()
+                    ? entry.get("timestamp").getAsLong() : System.currentTimeMillis();
+            if (!validRole(role) || text.isBlank() || timestamp < 0L) return null;
+            return new Message(timestamp, role, sanitize(text));
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 }
