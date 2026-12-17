@@ -425,8 +425,11 @@ public final class VectorToolsScreen extends Screen {
         drawReminderRow(context, x, y + 164, "Износ экипировки",
                 "Предупреждать, если прочность предмета падает до 10%.",
                 VectorReminderManager.lowDurabilityEnabled());
+        drawReminderRow(context, x, y + 224, "Автоматически восполнять голод",
+                "Порог: ниже " + VectorConfig.autoEatThreshold + "/20 · ест до полного насыщения.",
+                VectorConfig.autoEatEnabled);
         context.drawText(textRenderer, Text.literal("Уведомления не повторяются чаще одного раза в 90 секунд."),
-                x, y + 246, 0xFF718A9B, false);
+                x, y + 282, 0xFF718A9B, false);
     }
 
     private void drawReminderRow(DrawContext context, int x, int y, String title,
@@ -564,6 +567,11 @@ public final class VectorToolsScreen extends Screen {
             }
             if (inside(mouseX, mouseY, x, y + 164, x + 516, y + 212)) {
                 VectorReminderManager.toggleLowDurability();
+                return true;
+            }
+            if (inside(mouseX, mouseY, x, y + 224, x + 516, y + 272)) {
+                VectorConfig.autoEatEnabled = !VectorConfig.autoEatEnabled;
+                VectorConfig.save();
                 return true;
             }
             return true;
