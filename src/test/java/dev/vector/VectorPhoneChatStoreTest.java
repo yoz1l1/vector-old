@@ -83,8 +83,8 @@ class VectorPhoneChatStoreTest {
         Files.createDirectories(legacyDirectory);
         Path legacyFile = legacyDirectory.resolve("chat.jsonl");
         Files.writeString(legacyFile,
-                "{\"timestamp\":1,\"role\":\"user\",\"text\":\"Старый вопрос\"}\\n"
-                        + "{\"timestamp\":2,\"role\":\"assistant\",\"text\":\"Старый ответ\"}\\n",
+                "{\"timestamp\":1,\"role\":\"user\",\"text\":\"Старый вопрос\"}\n"
+                        + "{\"timestamp\":2,\"role\":\"assistant\",\"text\":\"Старый ответ\"}\n",
                 StandardCharsets.UTF_8);
 
         VectorPhoneChatStore.initialize(gameDirectory);
