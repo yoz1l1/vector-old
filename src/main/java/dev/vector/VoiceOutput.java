@@ -250,11 +250,11 @@ public final class VoiceOutput {
 
         /** Interrupts this session's producer and any Piper process currently synthesizing it. */
         private void abortSynthesis() {
+            // Interrupt only this session's producer. Its synthesize() finally block
+            // terminates its own process; touching the global process reference here
+            // could accidentally kill a newer TTS session during a rapid replacement.
             Thread worker = synthesizerWorker;
             if (worker != null && worker != Thread.currentThread()) worker.interrupt();
-            Process process;
-            synchronized (PROCESS_LOCK) { process = activeProcess; }
-            if (process != null) process.destroyForcibly();
         }
 
         /** Accepts cumulative Qwen text, queues only newly completed phrases. */
