@@ -4,8 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -21,20 +19,29 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void storesAndReloadsOnlyBoundedTextMessages() {
+    void keepsMessagesInMemoryForTheActiveServerSession() {
         assertTrue(VectorPhoneChatStore.append("user", "Привет, VECTOR"));
         assertTrue(VectorPhoneChatStore.append("assistant", "На связи."));
-        assertTrue(VectorPhoneChatStore.append("error", "Ошибка сети."));
 
         List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(10);
-        assertEquals(3, messages.size());
+        assertEquals(2, messages.size());
         assertEquals("user", messages.get(0).role());
         assertEquals("Привет, VECTOR", messages.get(0).text());
         assertEquals("assistant", messages.get(1).role());
-        assertEquals("error", messages.get(2).role());
+        assertEquals("На связи.", messages.get(1).text());
 
-        VectorPhoneChatStore.initialize(gameDirectory);
-        assertEquals(3, VectorPhoneChatStore.recentMessages(10).size());
+        // Reopening the phone within the same connection reads the same session transcript.
+        assertEquals(messages, VectorPhoneChatStore.recentMessages(10));
+    }
+
+    @Test
+    void newServerSessionStartsWithAnEmptyPhoneTranscript() {
+        VectorPhoneChatStore.append("user", "Вопрос со старого сервера");
+        VectorPhoneChatStore.append("assistant", "Ответ со старого сервера");
+
+        VectorPhoneChatStore.beginSession();
+
+        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
     }
 
     @Test
@@ -46,14 +53,10 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void rejectsUnknownRolesAndEmptyMessagesAndIgnoresMalformedLines() throws Exception {
-        Path file = VectorPhoneChatStore.getFile();
-        Files.writeString(file, "not-json\n"
-                + "{\"timestamp\":1,\"role\":\"admin\",\"text\":\"bad role\"}\n",
-                StandardCharsets.UTF_8);
-
+    void rejectsUnknownRolesAndEmptyMessages() {
         assertFalse(VectorPhoneChatStore.append("system", "arbitrary role"));
         assertFalse(VectorPhoneChatStore.append("user", "   "));
+        assertFalse(VectorPhoneChatStore.append("assistant", null));
         assertTrue(VectorPhoneChatStore.append("user", "valid"));
         assertEquals(1, VectorPhoneChatStore.recentMessages(10).size());
         assertEquals("valid", VectorPhoneChatStore.recentMessages(10).get(0).text());
@@ -71,15 +74,16 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void contextKeepsChronologicalOrderAndClearRemovesHistory() {
-        VectorPhoneChatStore.append("user", "Первый вопрос");
-        VectorPhoneChatStore.append("assistant", "Первый ответ");
-        VectorPhoneChatStore.append("user", "Второй вопрос");
+    void contextKeepsChronologicalOrderAndContainsEarlierUserQuestion() {
+        VectorPhoneChatStore.append("user", "Как мне быстро спустить голод?");
+        VectorPhoneChatStore.append("assistant", "Можно сделать это несколькими игровыми способами.");
+        VectorPhoneChatStore.append("user", "Я задал вопрос, ответь на него.");
+
         String context = VectorPhoneChatStore.buildRecentContext(10, 1000);
 
-        assertTrue(context.indexOf("Первый вопрос") < context.indexOf("Первый ответ"));
-        assertTrue(context.indexOf("Первый ответ") < context.indexOf("Второй вопрос"));
-        assertTrue(VectorPhoneChatStore.clear());
-        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        assertTrue(context.indexOf("Как мне быстро спустить голод?")
+                < context.indexOf("Можно сделать это несколькими игровыми способами."));
+        assertTrue(context.indexOf("Можно сделать это несколькими игровыми способами.")
+                < context.indexOf("Я задал вопрос, ответь на него."));
     }
 }
