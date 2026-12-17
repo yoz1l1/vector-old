@@ -95,6 +95,8 @@ public final class VectorToolsScreen extends Screen {
                 VectorStorageMemory.count("shulker") + " найденных шалкеров");
         drawToolCard(context, x, y + 158, Items.SPYGLASS, "ПОИСК ПРЕДМЕТОВ",
                 "Ищи по названию или ID предмета");
+        drawToolCard(context, x + 256, y + 158, Items.AMETHYST_SHARD, "РАСШИРЕНИЯ",
+                "Плагины и управление разрешениями");
         context.drawText(textRenderer,
                 Text.literal("Открывай сундуки и держи шалкеры в инвентаре — Vector запомнит их содержимое."),
                 x, y + 296, 0xFFB5C8D5, false);
@@ -186,6 +188,11 @@ public final class VectorToolsScreen extends Screen {
             if (inside(mouseX, mouseY, x, y, x + 238, y + 108)) page = Page.CHESTS;
             else if (inside(mouseX, mouseY, x + 256, y, x + 494, y + 108)) page = Page.SHULKERS;
             else if (inside(mouseX, mouseY, x, y + 158, x + 238, y + 266)) page = Page.SEARCH;
+            else if (inside(mouseX, mouseY, x + 256, y + 158, x + 494, y + 266)) {
+                VectorScreen modules = new VectorScreen();
+                modules.openModulesTab();
+                if (client != null) client.setScreen(modules);
+            }
         }
         return true;
     }
