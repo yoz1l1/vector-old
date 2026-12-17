@@ -225,10 +225,10 @@ public final class VectorPhoneScreen extends Screen {
         }
 
         String contextHint = localContext
-                ? "Предыдущие сообщения этого чата учитываются автоматически."
+                ? "Телефон и голос учитывают реплики текущей игровой сессии."
                 : VectorConfig.shareConversationContext
-                    ? "Учитывается этот чат и общая история VECTOR."
-                    : "Этот чат учитывается; другие разговоры и факты не отправляются.";
+                    ? "Учитываются чат, голос и общая история VECTOR."
+                    : "Текущая сессия учитывается; прошлые сессии и факты не отправляются.";
         List<OrderedText> contextHintLines = textRenderer.wrapLines(Text.literal(contextHint), 250);
         int hintY = 173;
         for (int i = 0; i < Math.min(2, contextHintLines.size()); i++) {
@@ -534,11 +534,16 @@ public final class VectorPhoneScreen extends Screen {
 
         // The live phone conversation is always part of this chat's context.
         // The privacy toggle above controls only older, shared voice/chat history.
-        String sessionContext = VectorPhoneChatStore.buildRecentContext(60, 8000);
-        if (!sessionContext.isBlank()) {
+        String activeSessionContext = VectorSessionContext.buildRecentContext(8, 4200);
+        if (!activeSessionContext.isBlank()) {
             if (!context.isEmpty()) context.append('\n');
-            context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА (текущая серверная сессия):\n")
-                    .append(sessionContext);
+            context.append("ДИАЛОГ ЭТОЙ ИГРОВОЙ СЕССИИ:\n").append(activeSessionContext);
+        }
+
+        String phoneContext = VectorPhoneChatStore.buildRecentContext(60, 5000);
+        if (!phoneContext.isBlank()) {
+            if (!context.isEmpty()) context.append('\n');
+            context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА:\n").append(phoneContext);
         }
 
         String value = context.toString();
