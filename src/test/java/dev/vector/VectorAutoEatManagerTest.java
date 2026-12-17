@@ -25,5 +25,7 @@ class VectorAutoEatManagerTest {
         assertEquals(4, VectorAutoEatManager.parseThreshold("следи за голодом ниже 4 единиц", 7));
         assertEquals(6, VectorAutoEatManager.parseThreshold("контролируй голод меньше 6", 4));
         assertEquals(7, VectorAutoEatManager.parseThreshold("следи за голодом", 7));
+        assertEquals(4, VectorAutoEatManager.parseThreshold("следи за голодом ниже к примеру 4 единиц голода", 7));
+        assertEquals(7, VectorAutoEatManager.parseThreshold("не следи за голодом", 7));
     }
 }
