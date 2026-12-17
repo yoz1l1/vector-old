@@ -17,7 +17,7 @@ import java.util.List;
 /** Short-lived, private client-side notifications. Nothing is sent to server chat. */
 public final class VectorToastHud {
     private static final int MAX_TOASTS = 4;
-    private static final long LIFETIME_MS = 4_800L;
+    private static final long LIFETIME_MS = 5_600L;
     private static final long ANIMATION_MS = 240L;
     private static final long FADE_MS = 650L;
     private static final ArrayDeque<Toast> TOASTS = new ArrayDeque<>();

@@ -127,6 +127,7 @@ public final class GameAgent {
                     if (session != null) session.cancel();
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
+                    VectorHud.markSpeechFinished();
                 }));
     }
 
