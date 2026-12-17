@@ -86,15 +86,16 @@ public final class VectorAutoEatManager {
             return;
         }
 
+        // Never send a slot action into an open container. A temporary hotbar swap
+        // is restored only after returning to the normal player inventory handler.
+        if (client.currentScreen != null
+                || client.player.currentScreenHandler != client.player.playerScreenHandler
+                || client.player.isUsingItem()) return;
+
         if (!VectorConfig.autoEatEnabled || !VectorConfig.permissionInventory) {
             restoreTemporarySwap(client);
             return;
         }
-
-        // Never take control while a container, inventory or another screen is open.
-        if (client.currentScreen != null
-                || client.player.currentScreenHandler != client.player.playerScreenHandler) return;
-        if (client.player.isUsingItem()) return;
         if (client.player.age < nextAttemptAge) return;
 
         PlayerInventory inventory = client.player.getInventory();
