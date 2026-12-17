@@ -629,37 +629,31 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private static void applyClaimedPhoneRequest(long requestId, String role, String message, String newStatus) {
+        clearPhoneRequestWatchdog(requestId);
+        // Persist to the active in-memory session before posting UI work. The screen
+        // is only a view of this transcript, never the source of truth for a reply.
+        if (!VectorPhoneChatStore.append(role, message)) {
+            System.err.println("[VECTOR] Не удалось добавить ответ телефона в буфер текущей сессии.");
+        }
+        requestPending = false;
+        activePhoneRequest = null;
+
         MinecraftClient current = MinecraftClient.getInstance();
-        Runnable apply = () -> {
+        if (current == null) return;
+        Runnable updateScreen = () -> {
+            // A disconnect/new request can invalidate this UI update after the
+            // transcript was already safely appended to the correct session.
             if (activeRequestId != requestId) return;
-            clearPhoneRequestWatchdog(requestId);
-            requestPending = false;
-            activePhoneRequest = null;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
-                screen.appendVisibleMessage(role, message);
+                screen.syncSessionMessages();
                 screen.status = newStatus;
                 screen.scrollOffset = 0;
-            } else {
-                // The transcript is session-scoped, so it remains available next time
-                // the phone opens even when the reply arrives while the screen is closed.
-                VectorPhoneChatStore.append(role, message);
             }
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
         };
 
-        if (current == null) {
-            synchronized (VectorPhoneScreen.class) {
-                if (activeRequestId != requestId) return;
-                clearPhoneRequestWatchdog(requestId);
-                requestPending = false;
-                activePhoneRequest = null;
-                VectorPhoneChatStore.append(role, message);
-            }
-        } else if (current.isOnThread()) {
-            apply.run();
-        } else {
-            current.execute(apply);
-        }
+        if (current.isOnThread()) updateScreen.run();
+        else current.execute(updateScreen);
     }
 
     static long phoneRequestTimeoutMillis(boolean local) {
