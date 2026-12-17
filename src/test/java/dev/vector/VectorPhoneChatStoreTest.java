@@ -100,6 +100,20 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
+    void archivesSessionMessagesIntoDurableHistoryOnDisconnect() {
+        VectorMemoryStore.initialize(gameDirectory);
+        VectorPhoneChatStore.append("user", "Вопрос текущего сервера");
+        VectorPhoneChatStore.append("assistant", "Ответ текущего сервера");
+
+        VectorPhoneChatStore.archiveSession();
+
+        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        assertTrue(VectorMemoryStore.recentHistory(10).stream().anyMatch(turn ->
+                "Вопрос текущего сервера".equals(turn.get("user").getAsString())
+                        && "Ответ текущего сервера".equals(turn.get("assistant").getAsString())));
+    }
+
+    @Test
     void contextKeepsChronologicalOrderAndContainsEarlierUserQuestion() {
         VectorPhoneChatStore.append("user", "Как мне быстро спустить голод?");
         VectorPhoneChatStore.append("assistant", "Можно сделать это несколькими игровыми способами.");
