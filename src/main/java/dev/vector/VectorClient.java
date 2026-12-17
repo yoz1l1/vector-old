@@ -45,7 +45,28 @@ public final class VectorClient implements ClientModInitializer {
 
     /** Current binding from Minecraft's Options controls, not the cached VECTOR config value. */
     public static String getPhoneKeyLabel() {
-        return phoneKey == null ? "K" : phoneKey.getBoundKeyLocalizedText().getString();
+        return phoneKey == null ? "P" : phoneKey.getBoundKeyLocalizedText().getString();
+    }
+
+    public static String getMenuKeyLabel() {
+        return menuKey == null ? "K" : menuKey.getBoundKeyLocalizedText().getString();
+    }
+
+    private static void syncKeyBindingsFromOptions() {
+        boolean changed = false;
+        if (menuKey != null) {
+            int code = menuKey.getBoundKey().getCode();
+            if (VectorConfig.menuKey != code) { VectorConfig.menuKey = code; changed = true; }
+        }
+        if (phoneKey != null) {
+            int code = phoneKey.getBoundKey().getCode();
+            if (VectorConfig.phoneKey != code) { VectorConfig.phoneKey = code; changed = true; }
+        }
+        if (pushToTalkKey != null) {
+            int code = pushToTalkKey.getBoundKey().getCode();
+            if (VectorConfig.pushToTalkKey != code) { VectorConfig.pushToTalkKey = code; changed = true; }
+        }
+        if (changed) VectorConfig.save();
     }
 
     public static void rebindPhone(int keyCode) {
@@ -124,6 +145,7 @@ public final class VectorClient implements ClientModInitializer {
                 }));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            syncKeyBindingsFromOptions();
             GameAgent.tick(client);
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
