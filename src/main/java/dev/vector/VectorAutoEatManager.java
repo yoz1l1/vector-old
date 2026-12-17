@@ -38,17 +38,8 @@ public final class VectorAutoEatManager {
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
-        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
-        boolean autoEatTopic = command.contains("автопоед") || command.contains("автоед")
-                || command.contains("следи") || command.contains("следить")
-                || command.contains("контролируй") || command.contains("отслеживай");
-        boolean enable = hungerTopic && autoEatTopic
-                || command.contains("включи автопоедание");
-        boolean disable = (command.contains("выключи") || command.contains("отключи")
-                || command.contains("перестань") || command.contains("не надо")
-                || command.contains("останови") || command.contains("не следи")
-                || command.contains("не контролируй") || command.contains("не отслеживай"))
-                && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
+        boolean enable = isEnableRequest(command);
+        boolean disable = isDisableRequest(command);
 
         if (!enable && !disable) return false;
 
@@ -198,6 +189,31 @@ public final class VectorAutoEatManager {
         return best;
     }
 
+    static boolean isEnableRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
+        boolean automationIntent = containsAny(command,
+                "автопоед", "автоед", "следи", "следить", "контролируй", "отслеживай",
+                "не давай", "не позволяй", "поддерживай", "автоматическ",
+                "съешь", "ешь", "достань еду", "возьми еду", "восполняй", "пополни");
+        return hungerTopic && automationIntent || command.contains("включи автопоедание");
+    }
+
+    static boolean isDisableRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
+        boolean disableIntent = containsAny(command, "выключи", "отключи", "перестань",
+                "не надо", "останови", "не следи", "не контролируй", "не отслеживай");
+        return disableIntent && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
+    }
+
+    private static boolean containsAny(String value, String... terms) {
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
     private static boolean isUndesirableFood(String id) {
         return id.equals("minecraft:rotten_flesh")
                 || id.equals("minecraft:spider_eye")
@@ -266,6 +282,11 @@ public final class VectorAutoEatManager {
 
     static int clampThreshold(int threshold) {
         return Math.max(1, Math.min(20, threshold));
+    }
+
+    public static void onSessionEnded() {
+        clearTracking();
+        lastNoFoodNoticeAge = Integer.MIN_VALUE;
     }
 
     static int parseThreshold(String command, int fallback) {
