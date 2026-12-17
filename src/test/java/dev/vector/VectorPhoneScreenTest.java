@@ -31,6 +31,17 @@ class VectorPhoneScreenTest {
     }
 
     @Test
+    void minimumConfiguredPhoneScaleKeepsTextLargerThanThePreviousCompactScale() {
+        float compact = VectorPhoneScreen.displayedScale(0.65f, 1280, 720);
+        assertEquals(0.52f, compact, 0.0001f);
+        assertTrue(360f * compact <= 1280f - 16f);
+        assertTrue(640f * compact <= (720f - 16f) * 0.82f);
+
+        assertEquals(45_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(false));
+        assertEquals(180_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(true));
+    }
+
+    @Test
     void phoneIsDockedToTheBottomAndRightWithAnEightPixelInset() {
         assertEquals(360, VectorPhoneScreen.bottomDockY(480, 120));
         assertEquals(636, VectorPhoneScreen.bottomDockY(720, 84));
