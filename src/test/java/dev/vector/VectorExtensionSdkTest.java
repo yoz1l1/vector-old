@@ -207,6 +207,8 @@ class VectorExtensionSdkTest {
         assertTrue(contract.contains("hud.subtitle"));
         assertTrue(contract.contains("hud.sound"));
         assertTrue(contract.contains("inventory.select_hotbar_slot"));
+        assertTrue(contract.contains("voice.speak"));
+        assertTrue(contract.contains("без текстовой плашки"));
         assertTrue(contract.contains("1..9"));
         assertTrue(contract.contains("success, alert или reminder"));
         assertTrue(contract.contains("hud_sound"));
@@ -222,7 +224,7 @@ class VectorExtensionSdkTest {
         assertTrue(VectorExtensionSdk.getReadCapabilities().get("player_position_read").contains("Имена и местоположение других игроков недоступны."));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("inventory_read"));
         assertTrue(VectorExtensionSdk.getReadCapabilities().containsKey("player_position_read"));
-        assertEquals(java.util.Set.of("hud_notify", "chat_send", "player_status_read",
+        assertEquals(java.util.Set.of("hud_notify", "voice_speak", "chat_send", "player_status_read",
                         "world_info_read", "inventory_read", "player_position_read", "status_effects_read", "hud_actionbar", "hud_title", "hud_subtitle", "hud_sound", "inventory_hotbar_select"),
                 VectorExtensionSdk.getPermissionCatalog().keySet());
         assertTrue(contract.contains("world_info_read"));
