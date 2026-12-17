@@ -46,7 +46,22 @@ public final class VectorAutoEatManager {
         if (disable) {
             VectorConfig.autoEatEnabled = false;
             VectorConfig.save();
-            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", "Контроль голода выключен.");
+            String reply = "Контроль голода выключен.";
+            VectorSessionContext.recordTurn(spokenText, reply);
+            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
+            return true;
+        }
+
+        if (isThresholdUpdateRequest(command)) {
+            Matcher matcher = THRESHOLD_PATTERN.matcher(command);
+            if (matcher.find()) {
+                VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
+                VectorConfig.save();
+                String reply = "Порог автопоедания установлен на " + VectorConfig.autoEatThreshold
+                        + "/20. Автопоедание " + (VectorConfig.autoEatEnabled ? "включено." : "пока выключено.");
+                VectorSessionContext.recordTurn(spokenText, reply);
+                VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
+            }
             return true;
         }
 
@@ -67,9 +82,10 @@ public final class VectorAutoEatManager {
 
         VectorConfig.autoEatEnabled = true;
         VectorConfig.save();
-        VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ",
-                "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
-                        + "/20, до полного насыщения.");
+        String reply = "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
+                + "/20, до полного насыщения.";
+        VectorSessionContext.recordTurn(spokenText, reply);
+        VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
         return true;
     }
 
@@ -198,6 +214,13 @@ public final class VectorAutoEatManager {
                 "не давай", "не позволяй", "поддерживай", "автоматическ",
                 "съешь", "ешь", "достань еду", "возьми еду", "восполняй", "пополни");
         return hungerTopic && automationIntent || command.contains("включи автопоедание");
+    }
+
+    static boolean isThresholdUpdateRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        return (command.contains("голод") || command.contains("сытост"))
+                && containsAny(command, "порог", "лимит", "установи", "поставь");
     }
 
     static boolean isDisableRequest(String spokenText) {
