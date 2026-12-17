@@ -2,6 +2,9 @@ package dev.vector;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class AIServicePhoneChatTest {
@@ -36,4 +39,39 @@ class AIServicePhoneChatTest {
         assertTrue(system.contains("не отправляй сообщения в Minecraft-чат"));
         assertTrue(system.contains("не управляй"));
     }
+    @Test
+    void cancellingPhoneRequestDisconnectsItsActiveProviderConnection() throws Exception {
+        AIService.PhoneChatRequest request = new AIService.PhoneChatRequest();
+        TestConnection connection = new TestConnection();
+        request.registerConnection(connection);
+
+        request.cancel();
+
+        assertTrue(request.isCancelled());
+        assertTrue(connection.disconnected);
+        assertThrows(InterruptedException.class, request::checkCancelled);
+    }
+
+    @Test
+    void cancelledPhoneRequestRejectsLateConnectionRegistration() throws Exception {
+        AIService.PhoneChatRequest request = new AIService.PhoneChatRequest();
+        request.cancel();
+        TestConnection connection = new TestConnection();
+
+        assertThrows(InterruptedException.class, () -> request.registerConnection(connection));
+        assertTrue(connection.disconnected);
+    }
+
+    private static final class TestConnection extends HttpURLConnection {
+        private boolean disconnected;
+
+        private TestConnection() throws Exception {
+            super(new URL("http://127.0.0.1/"));
+        }
+
+        @Override public void disconnect() { disconnected = true; }
+        @Override public boolean usingProxy() { return false; }
+        @Override public void connect() {}
+    }
+
 }
