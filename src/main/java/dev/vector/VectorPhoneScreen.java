@@ -636,19 +636,22 @@ public final class VectorPhoneScreen extends Screen {
 
     private static void applyClaimedPhoneRequest(long requestId, String role, String message, String newStatus) {
         clearPhoneRequestWatchdog(requestId);
-        // Persist to the active in-memory session before posting UI work. The screen
-        // is only a view of this transcript, never the source of truth for a reply.
-        if (!VectorPhoneChatStore.append(role, message)) {
-            System.err.println("[VECTOR] Не удалось добавить ответ телефона в буфер текущей сессии.");
+
+        // Serialize session writes with disconnect/archive. If disconnect wins the
+        // lock, the stale callback is rejected; if this callback wins, the message
+        // is in the transcript before the disconnect archives it.
+        synchronized (VectorPhoneScreen.class) {
+            if (activeRequestId != requestId || !requestPending) return;
+            if (!VectorPhoneChatStore.append(role, message)) {
+                System.err.println("[VECTOR] Не удалось добавить ответ телефона в буфер текущей сессии.");
+            }
+            requestPending = false;
+            activePhoneRequest = null;
         }
-        requestPending = false;
-        activePhoneRequest = null;
 
         MinecraftClient current = MinecraftClient.getInstance();
         if (current == null) return;
         Runnable updateScreen = () -> {
-            // A disconnect/new request can invalidate this UI update after the
-            // transcript was already safely appended to the correct session.
             if (activeRequestId != requestId) return;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
                 screen.syncSessionMessages();
