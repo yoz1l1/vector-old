@@ -136,7 +136,7 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer,
                 Text.literal(searchQuery.isBlank() ? "Начни вводить название или ID предмета…" : searchQuery + "▏"),
                 x + 10, y + 35, 0xFFE7F2F8, false);
-        List<VectorStorageMemory.Entry> matches = VectorStorageMemory.search(searchQuery, 8);
+        List<VectorStorageMemory.Entry> matches = VectorStorageMemory.search(searchQuery, 7);
         if (searchQuery.isBlank()) {
             context.drawText(textRenderer, Text.literal("Примеры: алмаз, diamond, minecraft:iron_ingot"),
                     x, y + 72, 0xFF91A9B8, false);
@@ -154,10 +154,14 @@ public final class VectorToolsScreen extends Screen {
             int rowY = y + i * 38;
             drawRounded(context, x, rowY, 516, 34, 0x9920303E);
             String position = entry.dimension() + " · " + entry.x() + " " + entry.y() + " " + entry.z();
+            String preview = entry.items().stream().limit(3)
+                    .map(item -> item.name() + " ×" + item.count())
+                    .collect(java.util.stream.Collectors.joining(", "));
+            String detail = preview.isBlank() ? position : preview + "  ·  " + position;
             String time = TIME_FORMAT.format(Instant.ofEpochMilli(entry.observedAt()));
             context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(entry.title(), 245)),
                     x + 9, rowY + 5, 0xFFEAF4F9, false);
-            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(position, 350)),
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(detail, 365)),
                     x + 9, rowY + 19, 0xFF8FA8B9, false);
             context.drawText(textRenderer, Text.literal(entry.items().size() + " слотов · " + time),
                     x + 390, rowY + 11, 0xFF69D8F1, false);
