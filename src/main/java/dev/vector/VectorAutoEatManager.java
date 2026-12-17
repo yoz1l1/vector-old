@@ -27,6 +27,7 @@ public final class VectorAutoEatManager {
     private static int swappedInventorySlot = -1;
     private static int rememberedSelectedSlot = -1;
     private static String expectedFoodId = "";
+    private static boolean sessionActive;
     private static int nextAttemptAge;
     private static int lastNoFoodNoticeAge = Integer.MIN_VALUE;
 
@@ -100,17 +101,32 @@ public final class VectorAutoEatManager {
 
         PlayerInventory inventory = client.player.getInventory();
         int foodLevel = client.player.getHungerManager().getFoodLevel();
-        if (foodLevel >= 20 || !shouldTrigger(foodLevel, VectorConfig.autoEatThreshold)) {
+        if (foodLevel >= 20) {
             restoreTemporarySwap(client);
             return;
+        }
+        // Once a sequence starts, keep eating to full hunger even if the first
+        // item lifts the hunger bar back above the activation threshold.
+        if (!sessionActive) {
+            if (!shouldTrigger(foodLevel, VectorConfig.autoEatThreshold)) return;
+            sessionActive = true;
         }
 
         if (assignedHotbarSlot >= 0) {
             ItemStack held = inventory.getStack(assignedHotbarSlot);
             String heldId = held.isEmpty() ? "" : Registries.ITEM.getId(held.getItem()).toString();
-            if (inventory.selectedSlot != assignedHotbarSlot
-                    || held.isEmpty() || !expectedFoodId.equals(heldId)) {
+            if (inventory.selectedSlot != assignedHotbarSlot) {
+                restoreTemporarySlotSwap(client);
+                sessionActive = false;
+                return;
+            }
+            if (held.isEmpty()) {
+                // The current food stack was consumed. Restore the displaced item
+                // before selecting the next food stack from the main inventory.
+                restoreTemporarySlotSwap(client);
+            } else if (!expectedFoodId.equals(heldId)) {
                 restoreTemporarySwap(client);
+                return;
             } else {
                 startEating(client);
                 return;
@@ -206,6 +222,11 @@ public final class VectorAutoEatManager {
     }
 
     private static void restoreTemporarySwap(MinecraftClient client) {
+        restoreTemporarySlotSwap(client);
+        sessionActive = false;
+    }
+
+    private static void restoreTemporarySlotSwap(MinecraftClient client) {
         if (assignedHotbarSlot < 0) return;
         PlayerInventory inventory = client.player.getInventory();
         if (swappedInventorySlot >= 0
@@ -222,15 +243,20 @@ public final class VectorAutoEatManager {
         if (inventory.selectedSlot == assignedHotbarSlot && rememberedSelectedSlot >= 0) {
             inventory.selectedSlot = rememberedSelectedSlot;
         }
-        clearTracking();
+        clearSlotTracking();
     }
 
-    private static void clearTracking() {
+    private static void clearSlotTracking() {
         assignedHotbarSlot = -1;
         swappedInventorySlot = -1;
         rememberedSelectedSlot = -1;
         expectedFoodId = "";
         nextAttemptAge = 0;
+    }
+
+    private static void clearTracking() {
+        clearSlotTracking();
+        sessionActive = false;
     }
 
     static boolean shouldTrigger(int foodLevel, int threshold) {
