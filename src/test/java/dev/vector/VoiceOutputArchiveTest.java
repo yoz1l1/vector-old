@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -256,6 +258,36 @@ class VoiceOutputArchiveTest {
         @Override public void destroy() { if (!ignoresGracefulDestroy) alive = false; }
         @Override public Process destroyForcibly() { forceKilled = true; alive = false; return this; }
         @Override public boolean isAlive() { return alive; }
+    }
+
+    @Test
+    void blockedAudioQueueProducerStopsWhenPlaybackHasFailed() throws Exception {
+        ArrayBlockingQueue<String> queue = new ArrayBlockingQueue<>(1);
+        queue.add("already queued");
+        AtomicBoolean playbackActive = new AtomicBoolean(true);
+        Thread stopper = new Thread(() -> {
+            try { Thread.sleep(30L); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            playbackActive.set(false);
+        });
+        stopper.start();
+        long started = System.nanoTime();
+
+        boolean queued = VoiceOutput.offerWhileActive(queue, "next", playbackActive::get);
+
+        stopper.join();
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertFalse(queued);
+        assertTrue(elapsedMillis < 1_000L, "producer should not remain blocked after playback exits");
+        assertEquals(1, queue.size());
+    }
+
+    @Test
+    void audioQueueAcceptsDataWhilePlaybackIsActive() throws Exception {
+        ArrayBlockingQueue<String> queue = new ArrayBlockingQueue<>(1);
+
+        assertTrue(VoiceOutput.offerWhileActive(queue, "audio", () -> true));
+        assertEquals("audio", queue.poll());
     }
 
     private Path createArchive(String name, byte[] bytes) throws Exception {
