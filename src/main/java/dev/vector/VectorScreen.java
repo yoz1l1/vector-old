@@ -216,6 +216,7 @@ public final class VectorScreen extends Screen {
         String[] lines = promptDraft.split("\\n", -1);
         int lineY = boxY + 7;
         int start = Math.max(0, lines.length - 7);
+        boolean caretDrawn = false;
         for (int i = start; i < lines.length && lineY < boxY + 87; i++) {
             java.util.List<net.minecraft.text.OrderedText> wrappedLines =
                     textRenderer.wrapLines(Text.literal(lines[i]), 496);
@@ -228,9 +229,14 @@ public final class VectorScreen extends Screen {
                 if (caretVisible) {
                     int caretX = x + 12 + textRenderer.getWidth(wrapped);
                     c.fill(caretX, lineY - 1, caretX + 1, lineY + 8, 0xFF8BE0FF);
+                    caretDrawn = true;
                 }
                 lineY += 10;
             }
+        }
+        if (promptFocused && !caretDrawn && lineY < boxY + 87
+                && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+            c.fill(x + 12, lineY - 1, x + 13, lineY + 8, 0xFF8BE0FF);
         }
         drawButton(c, x, boxY + 102, 170, 26, "СОХРАНИТЬ ХАРАКТЕР", accent);
         drawButton(c, x + 182, boxY + 102, 150, 26, "ОЧИСТИТЬ", accent);
