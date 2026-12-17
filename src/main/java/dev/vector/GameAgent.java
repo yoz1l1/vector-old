@@ -134,9 +134,7 @@ public final class GameAgent {
     }
 
     private static void recordTurnAsync(String request, String reply) {
-        Thread worker = new Thread(() -> VectorMemoryStore.recordTurn(request, reply), "VECTOR-Memory-Write");
-        worker.setDaemon(true);
-        worker.start();
+        VectorSessionContext.recordTurn(request, reply);
     }
 
     private static boolean isSimpleInventoryOverviewRequest(String request) {
