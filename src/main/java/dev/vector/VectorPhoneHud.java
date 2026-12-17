@@ -75,3 +75,4 @@ public final class VectorPhoneHud {
             context.fill(x + inset, y + row, x + width - inset, y + row + 1, color);
         }
     }
+}
