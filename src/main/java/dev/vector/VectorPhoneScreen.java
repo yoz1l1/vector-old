@@ -24,6 +24,8 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile long requestSequence;
     private static volatile long activeRequestId;
     private static volatile AIService.PhoneChatRequest activePhoneRequest;
+    private static volatile Thread phoneRequestWatchdog;
+    private static volatile long phoneRequestWatchdogId;
     private static final AtomicLong completedRequestId = new AtomicLong();
 
     // Cloud failover may run two bounded 42-second attempts; local Qwen allows
@@ -519,11 +521,22 @@ public final class VectorPhoneScreen extends Screen {
             timeoutPhoneRequest(requestId, request, local);
         }, "VECTOR-Phone-Chat-Timeout");
         watchdog.setDaemon(true);
+        phoneRequestWatchdogId = requestId;
+        phoneRequestWatchdog = watchdog;
         watchdog.start();
+    }
+
+    private static void clearPhoneRequestWatchdog(long requestId) {
+        if (phoneRequestWatchdogId != requestId) return;
+        Thread watchdog = phoneRequestWatchdog;
+        phoneRequestWatchdog = null;
+        phoneRequestWatchdogId = 0L;
+        if (watchdog != null && watchdog != Thread.currentThread()) watchdog.interrupt();
     }
 
     private static void timeoutPhoneRequest(long requestId, AIService.PhoneChatRequest request, boolean local) {
         if (!claimPhoneRequestCompletion(requestId)) return;
+        clearPhoneRequestWatchdog(requestId);
         if (request != null) request.cancel();
         applyClaimedPhoneRequest(requestId, "error",
                 local
@@ -547,6 +560,7 @@ public final class VectorPhoneScreen extends Screen {
         MinecraftClient current = MinecraftClient.getInstance();
         Runnable apply = () -> {
             if (activeRequestId != requestId) return;
+            clearPhoneRequestWatchdog(requestId);
             requestPending = false;
             activePhoneRequest = null;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
