@@ -24,6 +24,7 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile long requestSequence;
     private static volatile long activeRequestId;
     private static volatile AIService.PhoneChatRequest activePhoneRequest;
+    private static volatile String activePhoneQuestion = "";
     private static volatile Thread phoneRequestWatchdog;
     private static volatile long phoneRequestWatchdogId;
     private static final AtomicLong completedRequestId = new AtomicLong();
@@ -553,6 +554,7 @@ public final class VectorPhoneScreen extends Screen {
         requestPending = true;
         long requestId = ++requestSequence;
         activeRequestId = requestId;
+        activePhoneQuestion = outgoing;
         status = "VECTOR формирует ответ";
         scrollOffset = 0;
 
@@ -619,22 +621,11 @@ public final class VectorPhoneScreen extends Screen {
                 && completedRequestId.compareAndSet(requestId - 1L, requestId);
     }
 
-    private static void recordCompletedPhoneTurnFromStore(String role, String answer) {
-        if (!"assistant".equals(role) || answer == null || answer.isBlank()) return;
-        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(200);
-        String question = null;
-        for (int i = messages.size() - 2; i >= 0; i--) {
-            VectorPhoneChatStore.Message previous = messages.get(i);
-            if ("assistant".equals(previous.role()) || "error".equals(previous.role())) break;
-            if ("user".equals(previous.role())) {
-                question = previous.text();
-                break;
-            }
-        }
-        if (question == null || question.isBlank()) return;
-        String userText = question;
+    private static void recordCompletedPhoneTurnFromStore(String role, String question, String answer) {
+        if (!"assistant".equals(role) || question == null || question.isBlank()
+                || answer == null || answer.isBlank()) return;
         Thread historyWriter = new Thread(
-                () -> VectorMemoryStore.recordTurn(userText, answer),
+                () -> VectorMemoryStore.recordTurn(question, answer),
                 "VECTOR-Phone-History-Write");
         historyWriter.setDaemon(true);
         historyWriter.start();
@@ -655,8 +646,9 @@ public final class VectorPhoneScreen extends Screen {
                 // The phone may have been closed while the request was running.
                 // Persist the reply so it appears the next time the phone is opened.
                 VectorPhoneChatStore.append(role, message);
-                recordCompletedPhoneTurnFromStore(role, message);
+                recordCompletedPhoneTurnFromStore(role, activePhoneQuestion, message);
             }
+            activePhoneQuestion = "";
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
         };
 
@@ -667,7 +659,8 @@ public final class VectorPhoneScreen extends Screen {
                 requestPending = false;
                 activePhoneRequest = null;
                 VectorPhoneChatStore.append(role, message);
-                recordCompletedPhoneTurnFromStore(role, message);
+                recordCompletedPhoneTurnFromStore(role, activePhoneQuestion, message);
+                activePhoneQuestion = "";
             }
         } else if (current.isOnThread()) {
             apply.run();
