@@ -73,7 +73,10 @@ public final class VectorInventoryInsights {
 
     public static List<EnchantmentInfo> selectedEnchantments(MinecraftClient client) {
         if (client == null || client.player == null) return List.of();
-        ItemStack stack = client.player.getInventory().getMainHandStack();
+        return enchantments(client.player.getInventory().getMainHandStack());
+    }
+
+    public static List<EnchantmentInfo> enchantments(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return List.of();
         Map<Enchantment, Integer> enchantments = EnchantmentHelper.get(stack);
         List<EnchantmentInfo> result = new ArrayList<>();
