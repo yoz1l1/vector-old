@@ -67,13 +67,13 @@ class VectorPhoneChatStoreTest {
 
     @Test
     void historyIsBoundedToMostRecentTwoHundredMessages() {
-        for (int i = 0; i < 205; i++) {
+        for (int i = 0; i < 505; i++) {
             assertTrue(VectorPhoneChatStore.append("user", "message-" + i));
         }
-        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(300);
-        assertEquals(200, messages.size());
+        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(600);
+        assertEquals(500, messages.size());
         assertEquals("message-5", messages.get(0).text());
-        assertEquals("message-204", messages.get(199).text());
+        assertEquals("message-504", messages.get(499).text());
     }
 
     @Test
