@@ -957,7 +957,10 @@ public final class VectorScreen extends Screen {
                 return true;
             }
             if (memoryHistoryView) {
-                if (cachedHistoryEntries == null) cachedHistoryEntries = VectorMemoryStore.recentHistory(100);
+                if (cachedHistoryEntries == null) {
+                    cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
+                    java.util.Collections.reverse(cachedHistoryEntries);
+                }
                 int pages = Math.max(1, (cachedHistoryEntries.size() + 4) / 5);
                 historyPage = Math.max(0, Math.min(historyPage, pages - 1));
                 if (pages > 1 && inside(mx, my, x + 150, y + 262, x + 188, y + 287)) {
