@@ -119,7 +119,7 @@ public final class VectorPhoneScreen extends Screen {
 
     public VectorPhoneScreen() {
         super(Text.literal("VECTOR Phone"));
-        chatMessages = VectorPhoneChatStore.recentMessages(60);
+        chatMessages = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
     }
 
     public static boolean isOpen() {
@@ -341,7 +341,7 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private void refreshMessages() {
-        chatMessages = VectorPhoneChatStore.recentMessages(60);
+        chatMessages = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
         bubbleLayoutDirty = true;
     }
 
@@ -510,7 +510,7 @@ public final class VectorPhoneScreen extends Screen {
 
     /** Reconcile the visible screen with the one authoritative session transcript. */
     private void syncSessionMessages() {
-        List<VectorPhoneChatStore.Message> latest = VectorPhoneChatStore.recentMessages(60);
+        List<VectorPhoneChatStore.Message> latest = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
         if (!latest.equals(chatMessages)) {
             chatMessages = List.copyOf(latest);
             bubbleLayoutDirty = true;
