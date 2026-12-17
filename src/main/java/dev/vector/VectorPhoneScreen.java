@@ -578,6 +578,7 @@ public final class VectorPhoneScreen extends Screen {
         if (current == null) {
             synchronized (VectorPhoneScreen.class) {
                 if (activeRequestId != requestId) return;
+                clearPhoneRequestWatchdog(requestId);
                 requestPending = false;
                 activePhoneRequest = null;
                 VectorPhoneChatStore.append(role, message);
