@@ -45,7 +45,7 @@ public final class VectorHud {
     /** Called after the streamed audio queue has fully drained. */
     public static void markSpeechFinished() {
         // Always end the live panel, including text-only streams and cancelled TTS.
-        visibleUntil = System.currentTimeMillis() + 1_800L;
+        visibleUntil = System.currentTimeMillis() + 4_000L;
         lastStreamingUpdateAt = 0L;
     }
 
@@ -73,7 +73,7 @@ public final class VectorHud {
         long token = ++responseToken;
         boolean processing = value != null && value.startsWith("Анализирую");
         visibleUntil = (VectorConfig.ttsEnabled || processing)
-                ? Long.MAX_VALUE : System.currentTimeMillis() + 3000L;
+                ? Long.MAX_VALUE : System.currentTimeMillis() + 4000L;
         if (value != null && !value.isBlank() && !processing) {
             if (VectorConfig.voiceSounds && !speechStartedForRequest) playVoiceSound();
             if (VectorConfig.ttsEnabled && !speechStartedForRequest) {
@@ -82,7 +82,7 @@ public final class VectorHud {
                     if (responseToken == token) {
                         // Keep the finished dialogue visible briefly, then let
                         // render() fade it out over the final 650 ms.
-                        visibleUntil = System.currentTimeMillis() + 3000L;
+                        visibleUntil = System.currentTimeMillis() + 4000L;
                     }
                 });
             }
