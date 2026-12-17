@@ -373,7 +373,7 @@ public final class VectorScreen extends Screen {
         drawButton(c, x + 136, y + 112, 124, 28,
                 bindingAction != null && bindingAction.equals("menu") ? "НАЖМИ КЛАВИШУ..." : "БИНД МЕНЮ", accent);
         drawColumnLine(c, "КЛАВИША ЗАПИСИ", keyName(VectorConfig.pushToTalkKey) + " / HOLD", x, 260, y + 154);
-        drawColumnLine(c, "КЛАВИША МЕНЮ", keyName(VectorConfig.menuKey), x, 260, y + 177);
+        drawColumnLine(c, "КЛАВИША МЕНЮ", VectorClient.getMenuKeyLabel(), x, 260, y + 177);
         drawButton(c, x, y + 198, 260, 26,
                 "ПОЛ: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "ЖЕНСКОЙ" : "МУЖСКОЙ"), accent);
         drawButton(c, x, y + 231, 260, 26,
