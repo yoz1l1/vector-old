@@ -4,7 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -71,6 +74,29 @@ class VectorPhoneChatStoreTest {
         assertEquals(200, messages.size());
         assertEquals("message-5", messages.get(0).text());
         assertEquals("message-204", messages.get(199).text());
+    }
+
+    @Test
+    void migratesLegacyPersistentPhoneLogIntoSharedHistoryAndKeepsBackup() throws Exception {
+        VectorMemoryStore.initialize(gameDirectory);
+        Path legacyDirectory = gameDirectory.resolve("vector-data").resolve("phone");
+        Files.createDirectories(legacyDirectory);
+        Path legacyFile = legacyDirectory.resolve("chat.jsonl");
+        Files.writeString(legacyFile,
+                "{\"timestamp\":1,\"role\":\"user\",\"text\":\"Старый вопрос\"}\\n"
+                        + "{\"timestamp\":2,\"role\":\"assistant\",\"text\":\"Старый ответ\"}\\n",
+                StandardCharsets.UTF_8);
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        assertFalse(Files.exists(legacyFile));
+        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        assertTrue(VectorMemoryStore.recentHistory(10).stream().anyMatch(turn ->
+                "Старый вопрос".equals(turn.get("user").getAsString())
+                        && "Старый ответ".equals(turn.get("assistant").getAsString())));
+        try (Stream<Path> files = Files.list(legacyDirectory)) {
+            assertTrue(files.anyMatch(path -> path.getFileName().toString().startsWith("chat.jsonl.legacy-")));
+        }
     }
 
     @Test
