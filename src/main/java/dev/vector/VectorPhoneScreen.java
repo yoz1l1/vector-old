@@ -533,7 +533,7 @@ public final class VectorPhoneScreen extends Screen {
             String userText = turn.has("user") ? turn.get("user").getAsString() : "";
             String assistantText = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
             if (userText.isBlank()) continue;
-            includedTurns.add(userText + '\u0000' + assistantText);
+            includedTurns.add(userText + "||VECTOR||" + assistantText);
             context.append("Пользователь: ").append(userText).append('\n');
             if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
         }
@@ -546,7 +546,7 @@ public final class VectorPhoneScreen extends Screen {
             if ("user".equals(message.role())) {
                 pendingUser = message.text();
             } else if ("assistant".equals(message.role()) && pendingUser != null) {
-                String key = pendingUser + '\u0000' + message.text();
+                String key = pendingUser + "||VECTOR||" + message.text();
                 if (includedTurns.add(key)) {
                     context.append("Пользователь: ").append(pendingUser).append('\n');
                     context.append("VECTOR: ").append(message.text()).append('\n');
