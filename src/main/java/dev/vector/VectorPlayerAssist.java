@@ -77,10 +77,7 @@ public final class VectorPlayerAssist {
         if (answer.isBlank()) return false;
         VectorHud.setRequest(spokenText);
         VectorHud.setResponse(answer);
-        Thread writer = new Thread(() -> VectorMemoryStore.recordTurn(spokenText, answer),
-                "VECTOR-Player-Assist-History");
-        writer.setDaemon(true);
-        writer.start();
+        VectorSessionContext.recordTurn(spokenText, answer);
         return true;
     }
 
