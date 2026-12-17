@@ -428,8 +428,15 @@ public final class VectorToolsScreen extends Screen {
         drawReminderRow(context, x, y + 224, "Автоматически восполнять голод",
                 "Порог: ниже " + VectorConfig.autoEatThreshold + "/20 · ест до полного насыщения.",
                 VectorConfig.autoEatEnabled);
-        context.drawText(textRenderer, Text.literal("Уведомления не повторяются чаще одного раза в 90 секунд."),
-                x, y + 282, 0xFF718A9B, false);
+        drawRounded(context, x, y + 282, 516, 36, 0xAA1B2B39);
+        context.drawText(textRenderer, Text.literal("ПОРОГ АВТОПОЕДАНИЯ"), x + 12, y + 294,
+                0xFF8BE0FF, false);
+        drawButton(context, x + 290, y + 286, 34, 27, "−", 0xFF65DDF8);
+        context.drawText(textRenderer, Text.literal(VectorConfig.autoEatThreshold + " / 20"),
+                x + 337, y + 295, 0xFFEAF4F9, true);
+        drawButton(context, x + 390, y + 286, 34, 27, "+", 0xFF65DDF8);
+        context.drawText(textRenderer, Text.literal("Срабатывает строго ниже порога."),
+                x, y + 327, 0xFF718A9B, false);
     }
 
     private void drawReminderRow(DrawContext context, int x, int y, String title,
@@ -571,6 +578,16 @@ public final class VectorToolsScreen extends Screen {
             }
             if (inside(mouseX, mouseY, x, y + 224, x + 516, y + 272)) {
                 VectorConfig.autoEatEnabled = !VectorConfig.autoEatEnabled;
+                VectorConfig.save();
+                return true;
+            }
+            if (inside(mouseX, mouseY, x + 290, y + 286, x + 324, y + 313)) {
+                VectorConfig.autoEatThreshold = Math.max(1, VectorConfig.autoEatThreshold - 1);
+                VectorConfig.save();
+                return true;
+            }
+            if (inside(mouseX, mouseY, x + 390, y + 286, x + 424, y + 313)) {
+                VectorConfig.autoEatThreshold = Math.min(20, VectorConfig.autoEatThreshold + 1);
                 VectorConfig.save();
                 return true;
             }
