@@ -24,7 +24,6 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile long requestSequence;
     private static volatile long activeRequestId;
     private static volatile AIService.PhoneChatRequest activePhoneRequest;
-    private static volatile String activePhoneQuestion = "";
     private static volatile Thread phoneRequestWatchdog;
     private static volatile long phoneRequestWatchdogId;
     private static final AtomicLong completedRequestId = new AtomicLong();
@@ -171,6 +170,7 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private void renderPhone(DrawContext c, long now, int mouseX, int mouseY) {
+        syncSessionMessages();
         // Titanium frame, inset glass and restrained cyan edge lighting.
         rounded(c, -9, 6, BASE_WIDTH + 18, BASE_HEIGHT - 2, 54, 0x66000000);
         rounded(c, -5, -3, BASE_WIDTH + 10, BASE_HEIGHT + 6, 51, 0xFF9BAAB5);
@@ -214,22 +214,21 @@ public final class VectorPhoneScreen extends Screen {
         c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 141, 0xFF7395A8, false);
 
         boolean localContext = "local".equalsIgnoreCase(VectorConfig.aiProvider);
-        String contextStatus = localContext ? "QWEN · КОНТЕКСТ ВКЛЮЧЁН"
-                : VectorConfig.shareConversationContext ? "КОНТЕКСТ ВКЛЮЧЁН" : "КОНТЕКСТ ВЫКЛЮЧЕН";
+        String contextStatus = localContext ? "QWEN · ЧАТ УЧИТЫВАЕТСЯ" : "ЧАТ-СЕССИЯ УЧИТЫВАЕТСЯ";
         drawReadableText(c, contextStatus, 27, 154,
                 localContext || VectorConfig.shareConversationContext ? 0xFF82DDBA : 0xFFFFC77A, false);
         if (!localContext) {
             boolean enabled = VectorConfig.shareConversationContext;
             rounded(c, 266, 143, 72, 18, 8, enabled ? 0xFF254B43 : 0xFF17516A);
-            c.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ВЫКЛ." : "ВКЛЮЧИТЬ"),
+            c.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ОБЩАЯ ВЫКЛ." : "ОБЩАЯ ВКЛ."),
                     302, 148, 0xFFF0FAFC);
         }
 
         String contextHint = localContext
-                ? "Qwen автоматически учитывает историю этого чата."
+                ? "Предыдущие сообщения этого чата учитываются автоматически."
                 : VectorConfig.shareConversationContext
-                    ? "Последние реплики помогают VECTOR понимать продолжение беседы."
-                    : "Включи контекст: последние реплики помогут VECTOR понимать продолжение разговора.";
+                    ? "Учитывается этот чат и общая история VECTOR."
+                    : "Этот чат учитывается; другие разговоры и факты не отправляются.";
         List<OrderedText> contextHintLines = textRenderer.wrapLines(Text.literal(contextHint), 250);
         int hintY = 173;
         for (int i = 0; i < Math.min(2, contextHintLines.size()); i++) {
@@ -479,8 +478,8 @@ public final class VectorPhoneScreen extends Screen {
             VectorConfig.shareConversationContext = !VectorConfig.shareConversationContext;
             VectorConfig.save();
             status = VectorConfig.shareConversationContext
-                    ? "Контекст включён: последние реплики будут передаваться облачному ИИ."
-                    : "Контекст выключен: облачный ИИ будет получать только новое сообщение.";
+                    ? "Общая история VECTOR будет передаваться облачному ИИ."
+                    : "Облачный ИИ получает только текущий телефонный диалог.";
             return true;
         }
         if (inside(localX, localY, 19, 547, 291, 598)) {
@@ -502,65 +501,44 @@ public final class VectorPhoneScreen extends Screen {
 
     private void appendVisibleMessage(String role, String message) {
         String safe = message == null ? "" : message.substring(0, Math.min(6000, message.length()));
-        // Update the visible transcript first; disk errors must never hide an AI reply.
-        List<VectorPhoneChatStore.Message> updated = new ArrayList<>(chatMessages);
-        updated.add(new VectorPhoneChatStore.Message(System.currentTimeMillis(), role, safe));
-        if (updated.size() > 200) updated = new ArrayList<>(updated.subList(updated.size() - 200, updated.size()));
-        chatMessages = List.copyOf(updated);
-        bubbleLayoutDirty = true;
-        if ("assistant".equals(role)) {
-            String pendingUserText = null;
-            for (int i = chatMessages.size() - 2; i >= 0; i--) {
-                VectorPhoneChatStore.Message previous = chatMessages.get(i);
-                if ("assistant".equals(previous.role())) break;
-                if ("user".equals(previous.role())) {
-                    pendingUserText = previous.text();
-                    break;
-                }
-            }
-            if (pendingUserText != null && !pendingUserText.isBlank()) {
-                String turnRequest = pendingUserText;
-                Thread historyWriter = new Thread(
-                        () -> VectorMemoryStore.recordTurn(turnRequest, safe),
-                        "VECTOR-Phone-History-Write");
-                historyWriter.setDaemon(true);
-                historyWriter.start();
-            }
-        }
         if (!VectorPhoneChatStore.append(role, safe)) {
-            VectorToastHud.show("VECTOR", "История не записалась на диск. Сообщение осталось в открытом диалоге.");
+            status = "Не удалось добавить сообщение в текущий диалог.";
+            return;
+        }
+        refreshMessages();
+    }
+
+    /** Reconcile the visible screen with the one authoritative session transcript. */
+    private void syncSessionMessages() {
+        List<VectorPhoneChatStore.Message> latest = VectorPhoneChatStore.recentMessages(60);
+        if (!latest.equals(chatMessages)) {
+            chatMessages = List.copyOf(latest);
+            bubbleLayoutDirty = true;
+            scrollOffset = 0;
         }
     }
 
     private String buildSharedConversationContext() {
         StringBuilder context = new StringBuilder();
-        java.util.Set<String> includedTurns = new java.util.HashSet<>();
-        for (com.google.gson.JsonObject turn : VectorMemoryStore.recentHistory(16)) {
-            String userText = turn.has("user") ? turn.get("user").getAsString() : "";
-            String assistantText = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
-            if (userText.isBlank()) continue;
-            includedTurns.add(userText + "||VECTOR||" + assistantText);
-            context.append("Пользователь: ").append(userText).append('\n');
-            if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
+        boolean includeSharedHistory = "local".equalsIgnoreCase(VectorConfig.aiProvider)
+                || VectorConfig.shareConversationContext;
+        if (includeSharedHistory) {
+            for (com.google.gson.JsonObject turn : VectorMemoryStore.recentHistory(8)) {
+                String userText = turn.has("user") ? turn.get("user").getAsString() : "";
+                String assistantText = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
+                if (userText.isBlank()) continue;
+                context.append("Пользователь: ").append(userText).append('\n');
+                if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
+            }
         }
 
-        // Use the live phone transcript as well as shared voice history. This keeps
-        // the most recent phone reply available even before its background disk write
-        // finishes, and de-duplicates turns already mirrored into the shared store.
-        String pendingUser = null;
-        for (VectorPhoneChatStore.Message message : chatMessages) {
-            if ("user".equals(message.role())) {
-                pendingUser = message.text();
-            } else if ("assistant".equals(message.role()) && pendingUser != null) {
-                String key = pendingUser + "||VECTOR||" + message.text();
-                if (includedTurns.add(key)) {
-                    context.append("Пользователь: ").append(pendingUser).append('\n');
-                    context.append("VECTOR: ").append(message.text()).append('\n');
-                }
-                pendingUser = null;
-            } else if ("error".equals(message.role())) {
-                pendingUser = null;
-            }
+        // The live phone conversation is always part of this chat's context.
+        // The privacy toggle above controls only older, shared voice/chat history.
+        String sessionContext = VectorPhoneChatStore.buildRecentContext(60, 8000);
+        if (!sessionContext.isBlank()) {
+            if (!context.isEmpty()) context.append('\n');
+            context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА (текущая серверная сессия):\n")
+                    .append(sessionContext);
         }
 
         String value = context.toString();
@@ -579,7 +557,6 @@ public final class VectorPhoneScreen extends Screen {
         requestPending = true;
         long requestId = ++requestSequence;
         activeRequestId = requestId;
-        activePhoneQuestion = outgoing;
         status = "";
         scrollOffset = 0;
 
@@ -646,16 +623,6 @@ public final class VectorPhoneScreen extends Screen {
                 && completedRequestId.compareAndSet(requestId - 1L, requestId);
     }
 
-    private static void recordCompletedPhoneTurnFromStore(String role, String question, String answer) {
-        if (!"assistant".equals(role) || question == null || question.isBlank()
-                || answer == null || answer.isBlank()) return;
-        Thread historyWriter = new Thread(
-                () -> VectorMemoryStore.recordTurn(question, answer),
-                "VECTOR-Phone-History-Write");
-        historyWriter.setDaemon(true);
-        historyWriter.start();
-    }
-
     private static void applyClaimedPhoneRequest(long requestId, String role, String message, String newStatus) {
         MinecraftClient current = MinecraftClient.getInstance();
         Runnable apply = () -> {
@@ -668,12 +635,10 @@ public final class VectorPhoneScreen extends Screen {
                 screen.status = newStatus;
                 screen.scrollOffset = 0;
             } else {
-                // The phone may have been closed while the request was running.
-                // Persist the reply so it appears the next time the phone is opened.
+                // The transcript is session-scoped, so it remains available next time
+                // the phone opens even when the reply arrives while the screen is closed.
                 VectorPhoneChatStore.append(role, message);
-                recordCompletedPhoneTurnFromStore(role, activePhoneQuestion, message);
             }
-            activePhoneQuestion = "";
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
         };
 
@@ -684,8 +649,6 @@ public final class VectorPhoneScreen extends Screen {
                 requestPending = false;
                 activePhoneRequest = null;
                 VectorPhoneChatStore.append(role, message);
-                recordCompletedPhoneTurnFromStore(role, activePhoneQuestion, message);
-                activePhoneQuestion = "";
             }
         } else if (current.isOnThread()) {
             apply.run();
@@ -696,6 +659,28 @@ public final class VectorPhoneScreen extends Screen {
 
     static long phoneRequestTimeoutMillis(boolean local) {
         return local ? LOCAL_REQUEST_TIMEOUT_MS : CLOUD_REQUEST_TIMEOUT_MS;
+    }
+
+    /**
+     * Cancels any in-flight phone request and invalidates its callback before a
+     * disconnected session is archived. This prevents a late response from leaking
+     * into the next server session.
+     */
+    public static synchronized void onSessionEnded() {
+        long finishedRequestId = activeRequestId;
+        if (requestPending) {
+            AIService.PhoneChatRequest request = activePhoneRequest;
+            clearPhoneRequestWatchdog(finishedRequestId);
+            if (request != null) request.cancel();
+            VectorPhoneChatStore.append("error",
+                    "Соединение с сервером завершилось до получения ответа.");
+            requestPending = false;
+            activePhoneRequest = null;
+        }
+        if (requestSequence > 0L || finishedRequestId > 0L) {
+            activeRequestId = ++requestSequence;
+            completedRequestId.set(activeRequestId);
+        }
     }
 
     private void beginClose() {
