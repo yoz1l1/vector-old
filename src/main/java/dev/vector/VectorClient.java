@@ -113,12 +113,15 @@ public final class VectorClient implements ClientModInitializer {
                     }
                 }));
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
-                VectorPhoneChatStore.beginSession());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            VectorPhoneChatStore.beginSession();
+            VectorSessionContext.beginSession();
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();
             VectorPhoneChatStore.archiveSession();
+            VectorSessionContext.archiveSession();
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -167,6 +170,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();
             VectorPhoneChatStore.archiveSession();
+            VectorSessionContext.archiveSession();
             VectorExtensionWorkerRuntime.shutdown();
             VectorExtensionManager.shutdown();
             voiceInput.close();
