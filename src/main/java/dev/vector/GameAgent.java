@@ -66,6 +66,8 @@ public final class GameAgent {
             VectorHud.setResponse("Изменение настроек игры запрещено переключателем в VECTOR → Доступ."); waiting = false; return;
         }
         String context = "ПОЛ ИГРОКА: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "женский" : "мужской")
+                + "\nОБРАЩЕНИЕ К ИГРОКУ: " + VectorConfig.addressTitle()
+                + ". Используй это обращение уместно и не вставляй его в каждую фразу."
                 + "\nЗАПРОС ИГРОКА: " + request;
         if (inventoryRelated) {
             context += "\n\n" + inventorySnapshot(client, request)
