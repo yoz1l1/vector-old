@@ -170,7 +170,7 @@ public final class VoiceOutput {
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     synthesisFailed = true;
                     if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
                 } finally {
@@ -225,7 +225,7 @@ public final class VoiceOutput {
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     if (generation == GENERATION.get()) {
                         playbackFailed = true;
                         synthesisFailed = true;
@@ -442,7 +442,7 @@ public final class VoiceOutput {
                 spoken.append(part).append(" ");
             }
             if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             if (generation == GENERATION.get()) {
                 lastError = "Piper: " + safeMessage(e);
                 if (showTextFeedback) VectorHud.setStreamingResponse(text);
@@ -1075,7 +1075,7 @@ public final class VoiceOutput {
         }
     }
 
-    private static String safeMessage(Exception e) {
+    private static String safeMessage(Throwable e) {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
