@@ -45,6 +45,8 @@ public final class VectorPhoneScreen extends Screen {
     private List<VectorPhoneChatStore.Message> chatMessages = List.of();
     private List<Bubble> cachedBubbles = List.of();
     private boolean bubbleLayoutDirty = true;
+    private int bubbleBuildIndex;
+    private int bubbleBuildCursor;
     private int phoneX;
     private int phoneY;
     private float phoneScale;
@@ -302,11 +304,20 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private List<Bubble> buildBubbles(int viewportTop, int viewportBottom) {
-        if (!bubbleLayoutDirty) return cachedBubbles;
-        List<Bubble> bubbles = new ArrayList<>();
-        int cursor = viewportTop + 9;
+        if (bubbleLayoutDirty) {
+            cachedBubbles = List.of();
+            bubbleBuildIndex = 0;
+            bubbleBuildCursor = viewportTop + 9;
+            bubbleLayoutDirty = false;
+        }
+
+        // Limit text wrapping work per frame. The first phone frame stays light,
+        // while the rest of the saved transcript is progressively prepared.
+        List<Bubble> bubbles = new ArrayList<>(cachedBubbles);
+        int remainingTextBudget = 6_000;
         int maxTextWidth = 230;
-        for (VectorPhoneChatStore.Message message : chatMessages) {
+        while (bubbleBuildIndex < chatMessages.size() && remainingTextBudget > 0) {
+            VectorPhoneChatStore.Message message = chatMessages.get(bubbleBuildIndex);
             String visibleText = message.text().length() > 1600
                     ? message.text().substring(0, 1597) + "…" : message.text();
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
@@ -314,11 +325,12 @@ public final class VectorPhoneScreen extends Screen {
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
             int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.2f) + 28));
             int bubbleHeight = Math.max(43, lines.size() * 14 + 24);
-            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, cursor));
-            cursor += bubbleHeight + 10;
+            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleBuildCursor));
+            bubbleBuildCursor += bubbleHeight + 10;
+            bubbleBuildIndex++;
+            remainingTextBudget -= Math.max(1, visibleText.length());
         }
-        cachedBubbles = List.copyOf(bubbles);
-        bubbleLayoutDirty = false;
+        if (bubbles.size() != cachedBubbles.size()) cachedBubbles = List.copyOf(bubbles);
         return cachedBubbles;
     }
 
