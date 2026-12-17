@@ -536,13 +536,13 @@ public final class VectorPhoneScreen extends Screen {
         // The privacy toggle above controls only older, shared voice/chat history.
         String activeSessionContext = VectorSessionContext.buildRecentContext(8, 4200);
         if (!activeSessionContext.isBlank()) {
-            if (!context.isEmpty()) context.append('\n');
+            if (context.length() > 0) context.append('\n');
             context.append("ДИАЛОГ ЭТОЙ ИГРОВОЙ СЕССИИ:\n").append(activeSessionContext);
         }
 
         String phoneContext = VectorPhoneChatStore.buildRecentContext(60, 5000);
         if (!phoneContext.isBlank()) {
-            if (!context.isEmpty()) context.append('\n');
+            if (context.length() > 0) context.append('\n');
             context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА:\n").append(phoneContext);
         }
 
