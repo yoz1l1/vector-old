@@ -528,16 +528,35 @@ public final class VectorPhoneScreen extends Screen {
 
     private String buildSharedConversationContext() {
         StringBuilder context = new StringBuilder();
+        java.util.Set<String> includedTurns = new java.util.HashSet<>();
         for (com.google.gson.JsonObject turn : VectorMemoryStore.recentHistory(16)) {
             String userText = turn.has("user") ? turn.get("user").getAsString() : "";
             String assistantText = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
             if (userText.isBlank()) continue;
+            includedTurns.add(userText + '\u0000' + assistantText);
             context.append("Пользователь: ").append(userText).append('\n');
             if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
         }
-        // Completed phone and voice turns are mirrored to the shared history.
-        // Fall back to the phone-only archive for older installations.
-        if (context.length() == 0) return VectorPhoneChatStore.buildRecentContext(16, 8000);
+
+        // Use the live phone transcript as well as shared voice history. This keeps
+        // the most recent phone reply available even before its background disk write
+        // finishes, and de-duplicates turns already mirrored into the shared store.
+        String pendingUser = null;
+        for (VectorPhoneChatStore.Message message : chatMessages) {
+            if ("user".equals(message.role())) {
+                pendingUser = message.text();
+            } else if ("assistant".equals(message.role()) && pendingUser != null) {
+                String key = pendingUser + '\u0000' + message.text();
+                if (includedTurns.add(key)) {
+                    context.append("Пользователь: ").append(pendingUser).append('\n');
+                    context.append("VECTOR: ").append(message.text()).append('\n');
+                }
+                pendingUser = null;
+            } else if ("error".equals(message.role())) {
+                pendingUser = null;
+            }
+        }
+
         String value = context.toString();
         return value.length() <= 8000 ? value : value.substring(value.length() - 8000);
     }
