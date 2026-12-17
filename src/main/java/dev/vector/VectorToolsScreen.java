@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Launcher for the built-in VECTOR gameplay tools. */
 public final class VectorToolsScreen extends Screen {
-    private enum Page { HOME, CHESTS, SHULKERS, SEARCH, PLAYER, THREATS, EQUIPMENT, EFFECTS }
+    private enum Page { HOME, CHESTS, SHULKERS, SEARCH, PLAYER, THREATS, EQUIPMENT, EFFECTS, FARMS, VILLAGERS, PETS, PORTALS, DEATH }
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.systemDefault());
 
@@ -65,6 +65,11 @@ public final class VectorToolsScreen extends Screen {
             case THREATS -> renderThreats(context);
             case EQUIPMENT -> renderEquipment(context);
             case EFFECTS -> renderEffects(context);
+            case FARMS -> renderFarms(context);
+            case VILLAGERS -> renderVillagers(context);
+            case PETS -> renderPets(context);
+            case PORTALS -> renderPortals(context);
+            case DEATH -> renderDeath(context);
         }
 
         context.drawText(textRenderer, Text.literal("O  ·  ОТКРЫТЬ / K  ·  ОСНОВНОЕ МЕНЮ"),
@@ -74,16 +79,16 @@ public final class VectorToolsScreen extends Screen {
 
     private void drawNavigation(DrawContext context) {
         int x = panelX + 18;
-        int y = panelY + 74;
+        int y = panelY + 68;
         int width = 168;
-        String[] labels = {"ОБЗОР", "СУНДУКИ", "ШАЛКЕРЫ", "ПОИСК", "ИГРОК", "ОПАСНОСТИ", "ЭКИПИРОВКА", "ЭФФЕКТЫ"};
+        String[] labels = {"ОБЗОР", "СУНДУКИ", "ШАЛКЕРЫ", "ПОИСК", "ИГРОК", "ОПАСНОСТИ", "ЭКИПИРОВКА", "ЭФФЕКТЫ", "ФЕРМЫ", "ЖИТЕЛИ", "ПИТОМЦЫ", "ПОРТАЛЫ", "ПОСЛЕДНЯЯ СМЕРТЬ"};
         Page[] pages = Page.values();
         for (int i = 0; i < pages.length; i++) {
-            int rowY = y + i * 39;
+            int rowY = y + i * 26;
             boolean selected = page == pages[i];
-            drawRounded(context, x, rowY, width, 31, selected ? 0xFF21475D : 0x66304759);
-            if (selected) drawRounded(context, x + 2, rowY + 2, 3, 27, 0xFF65DDF8);
-            context.drawText(textRenderer, Text.literal(labels[i]), x + 14, rowY + 11,
+            drawRounded(context, x, rowY, width, 22, selected ? 0xFF21475D : 0x66304759);
+            if (selected) drawRounded(context, x + 2, rowY + 2, 3, 18, 0xFF65DDF8);
+            context.drawText(textRenderer, Text.literal(labels[i]), x + 14, rowY + 7,
                     selected ? 0xFFFFFFFF : 0xFFB7C9D6, selected);
         }
         drawRounded(context, panelX + 198, panelY + 72, 1, panelHeight - 110, 0x665C7B8E);
@@ -189,6 +194,128 @@ public final class VectorToolsScreen extends Screen {
         }
     }
 
+    private void renderFarms(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        VectorWorldTrackers.FarmSnapshot farm = VectorWorldTrackers.farmSnapshot();
+        context.drawText(textRenderer, Text.literal("МОНИТОР ФЕРМ"), x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Радиус 8 блоков вокруг игрока · сканирование раз в 5 секунд"),
+                x, y + 16, 0xFF91A9B8, false);
+        drawMetric(context, x, y + 40, "ВСЕГО РАСТЕНИЙ", String.valueOf(farm.total()));
+        drawMetric(context, x + 258, y + 40, "ГОТОВЫ К СБОРУ", String.valueOf(farm.mature()));
+        if (farm.crops().isEmpty()) {
+            context.drawText(textRenderer, Text.literal("Посевы не обнаружены в радиусе сканирования."),
+                    x, y + 128, 0xFFB9E7C5, false);
+            return;
+        }
+        context.drawText(textRenderer, Text.literal("КУЛЬТУРЫ"), x, y + 120, 0xFF8BE0FF, false);
+        for (int i = 0; i < Math.min(7, farm.crops().size()); i++) {
+            VectorWorldTrackers.CropCount crop = farm.crops().get(i);
+            int rowY = y + 142 + i * 30;
+            drawRounded(context, x, rowY, 516, 25, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(crop.crop(), 300)),
+                    x + 10, rowY + 8, 0xFFEAF4F9, false);
+            context.drawText(textRenderer, Text.literal(crop.mature() + " готово / " + crop.total() + " всего"),
+                    x + 350, rowY + 8, 0xFF69D8F1, false);
+        }
+    }
+
+    private void renderVillagers(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("СПРАВОЧНИК ЖИТЕЛЕЙ"), x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Жители в пределах 24 блоков · только загруженные сущности"),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorWorldTrackers.VillagerSighting> villagers = VectorWorldTrackers.nearbyVillagers();
+        if (villagers.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("Рядом жители не обнаружены."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < Math.min(8, villagers.size()); i++) {
+            VectorWorldTrackers.VillagerSighting villager = villagers.get(i);
+            int rowY = y + 42 + i * 34;
+            drawRounded(context, x, rowY, 516, 29, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(villager.profession(), 190)),
+                    x + 10, rowY + 10, 0xFFEAF4F9, false);
+            context.drawText(textRenderer, Text.literal(villager.distance() + " блок. · "
+                    + villager.offers() + " сделок · " + villager.x() + " " + villager.y() + " " + villager.z()),
+                    x + 205, rowY + 10, 0xFF8FA8B9, false);
+        }
+    }
+
+    private void renderPets(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("ПОСЛЕДНЕЕ МЕСТО ПИТОМЦЕВ"), x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Запоминаются приручённые питомцы владельца, замеченные рядом."),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorWorldTrackers.PetSighting> pets = VectorWorldTrackers.recentPets(8);
+        if (pets.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("Питомцы пока не встречались рядом с игроком."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < pets.size(); i++) {
+            VectorWorldTrackers.PetSighting pet = pets.get(i);
+            int rowY = y + 42 + i * 34;
+            drawRounded(context, x, rowY, 516, 29, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(pet.name(), 140)),
+                    x + 10, rowY + 10, 0xFFEAF4F9, false);
+            String place = pet.dimension() + " · " + pet.x() + " " + pet.y() + " " + pet.z();
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(place, 255)),
+                    x + 160, rowY + 10, 0xFF8FA8B9, false);
+            context.drawText(textRenderer, Text.literal(TIME_FORMAT.format(Instant.ofEpochMilli(pet.lastSeenAt()))),
+                    x + 440, rowY + 10, 0xFF69D8F1, false);
+        }
+    }
+
+    private void renderPortals(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("ЖУРНАЛ ПЕРЕХОДОВ МЕЖДУ ИЗМЕРЕНИЯМИ"),
+                x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Записывает координаты до и после смены измерения; не утверждает, что это всегда портал."),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorWorldTrackers.DimensionTransition> transitions = VectorWorldTrackers.recentTransitions(7);
+        if (transitions.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("Переходов пока нет."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < transitions.size(); i++) {
+            VectorWorldTrackers.DimensionTransition transition = transitions.get(i);
+            int rowY = y + 42 + i * 40;
+            drawRounded(context, x, rowY, 516, 35, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(VectorWorldTrackers.transitionLabel(transition)),
+                    x + 10, rowY + 5, 0xFFEAF4F9, false);
+            String from = transition.fromX() + " " + transition.fromY() + " " + transition.fromZ();
+            String to = transition.toX() + " " + transition.toY() + " " + transition.toZ();
+            context.drawText(textRenderer, Text.literal("Вход: " + from + "   Выход: " + to),
+                    x + 10, rowY + 20, 0xFF8FA8B9, false);
+        }
+    }
+
+    private void renderDeath(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("ПОСЛЕДНЯЯ ТОЧКА СМЕРТИ"), x, y, 0xFFFFA0A0, false);
+        context.drawText(textRenderer, Text.literal("Локальная запись последнего замеченного момента смерти."),
+                x, y + 16, 0xFF91A9B8, false);
+        VectorWorldTrackers.DeathSpot death = VectorWorldTrackers.lastDeath();
+        if (death == null) {
+            context.drawText(textRenderer, Text.literal("Записей пока нет."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        drawMetric(context, x, y + 44, "ИЗМЕРЕНИЕ", death.dimension());
+        drawMetric(context, x + 258, y + 44, "КООРДИНАТЫ", death.x() + " " + death.y() + " " + death.z());
+        context.drawText(textRenderer, Text.literal("Дата: " + TIME_FORMAT.format(Instant.ofEpochMilli(death.observedAt()))),
+                x, y + 126, 0xFFEAF4F9, false);
+        context.drawText(textRenderer, Text.literal("Эта запись не телепортирует игрока и не отправляет команды."),
+                x, y + 148, 0xFF718A9B, false);
+    }
+
     private void renderHome(DrawContext context) {
         int x = panelX + 220;
         int y = panelY + 86;
@@ -280,8 +407,8 @@ public final class VectorToolsScreen extends Screen {
         int navX = panelX + 18;
         int navY = panelY + 74;
         for (int i = 0; i < Page.values().length; i++) {
-            int rowY = navY + i * 39;
-            if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 31) {
+            int rowY = navY + i * 26;
+            if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 22) {
                 page = Page.values()[i];
                 return true;
             }
