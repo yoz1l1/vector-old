@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Launcher for the built-in VECTOR gameplay tools. */
 public final class VectorToolsScreen extends Screen {
-    private enum Page { HOME, CHESTS, SHULKERS, SEARCH }
+    private enum Page { HOME, CHESTS, SHULKERS, SEARCH, PLAYER, THREATS, EQUIPMENT, EFFECTS }
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.systemDefault());
 
@@ -61,6 +61,10 @@ public final class VectorToolsScreen extends Screen {
             case SHULKERS -> renderEntries(context, "shulker", "АРХИВ ШАЛКЕРОВ",
                     "Содержимое переносных шалкеров из твоего инвентаря.");
             case SEARCH -> renderSearch(context);
+            case PLAYER -> renderPlayer(context);
+            case THREATS -> renderThreats(context);
+            case EQUIPMENT -> renderEquipment(context);
+            case EFFECTS -> renderEffects(context);
         }
 
         context.drawText(textRenderer, Text.literal("O  ·  ОТКРЫТЬ / K  ·  ОСНОВНОЕ МЕНЮ"),
@@ -72,17 +76,117 @@ public final class VectorToolsScreen extends Screen {
         int x = panelX + 18;
         int y = panelY + 74;
         int width = 168;
-        String[] labels = {"ОБЗОР", "СУНДУКИ", "ШАЛКЕРЫ", "ПОИСК"};
+        String[] labels = {"ОБЗОР", "СУНДУКИ", "ШАЛКЕРЫ", "ПОИСК", "ИГРОК", "ОПАСНОСТИ", "ЭКИПИРОВКА", "ЭФФЕКТЫ"};
         Page[] pages = Page.values();
         for (int i = 0; i < pages.length; i++) {
-            int rowY = y + i * 43;
+            int rowY = y + i * 39;
             boolean selected = page == pages[i];
-            drawRounded(context, x, rowY, width, 35, selected ? 0xFF21475D : 0x66304759);
-            if (selected) drawRounded(context, x + 2, rowY + 2, 3, 31, 0xFF65DDF8);
-            context.drawText(textRenderer, Text.literal(labels[i]), x + 14, rowY + 13,
+            drawRounded(context, x, rowY, width, 31, selected ? 0xFF21475D : 0x66304759);
+            if (selected) drawRounded(context, x + 2, rowY + 2, 3, 27, 0xFF65DDF8);
+            context.drawText(textRenderer, Text.literal(labels[i]), x + 14, rowY + 11,
                     selected ? 0xFFFFFFFF : 0xFFB7C9D6, selected);
         }
         drawRounded(context, panelX + 198, panelY + 72, 1, panelHeight - 110, 0x665C7B8E);
+    }
+
+    private void renderPlayer(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        VectorLiveTools.PlayerOverview player = VectorLiveTools.overview(client);
+        context.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ИГРОКА"), x, y, 0xFF8BE0FF, false);
+        if (player == null) {
+            context.drawText(textRenderer, Text.literal("Зайди в мир, чтобы получить локальную сводку."), x, y + 40, 0xFFD3E0E8, false);
+            return;
+        }
+        drawMetric(context, x, y + 32, "ЗДОРОВЬЕ", String.format(java.util.Locale.ROOT, "%.1f / %.1f", player.health() / 2.0f, player.maxHealth() / 2.0f));
+        drawMetric(context, x + 258, y + 32, "ГОЛОД", player.food() + " / 20");
+        drawMetric(context, x, y + 104, "ОПЫТ", player.experienceLevel() + " ур. · " + player.experiencePercent() + "%");
+        drawMetric(context, x + 258, y + 104, "ИНВЕНТАРЬ", player.occupiedSlots() + " занятых слотов");
+        drawMetric(context, x, y + 176, "ПОГОДА / ВРЕМЯ", player.weather() + " · " + player.worldTime());
+        drawMetric(context, x + 258, y + 176, "ИЗМЕРЕНИЕ", player.dimension());
+        drawMetric(context, x, y + 248, "БИОМ", player.biome());
+        drawMetric(context, x + 258, y + 248, "КООРДИНАТЫ", player.x() + " " + player.y() + " " + player.z());
+        context.drawText(textRenderer, Text.literal("Всё обновляется из текущего клиентского мира; команды серверу не отправляются."),
+                x, y + 302, 0xFF718A9B, false);
+    }
+
+    private void drawMetric(DrawContext context, int x, int y, String label, String value) {
+        drawRounded(context, x, y, 246, 60, 0xAA1B2B39);
+        context.drawText(textRenderer, Text.literal(label), x + 10, y + 9, 0xFF7FCDE0, false);
+        context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(value, 224)),
+                x + 10, y + 31, 0xFFEAF4F9, true);
+    }
+
+    private void renderThreats(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("БЛИЖАЙШИЕ ВРАЖДЕБНЫЕ МОБЫ"), x, y, 0xFFFFB58A, false);
+        context.drawText(textRenderer, Text.literal("Радиус 24 блока · только уже загруженные сущности"),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorLiveTools.NearbyThreat> threats = VectorLiveTools.nearbyThreats(client, 24.0, 8);
+        if (threats.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("В радиусе сканирования угроз не обнаружено."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < threats.size(); i++) {
+            VectorLiveTools.NearbyThreat threat = threats.get(i);
+            int rowY = y + 42 + i * 34;
+            drawRounded(context, x, rowY, 516, 29, 0x992C2630);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(threat.name(), 210)),
+                    x + 10, rowY + 10, 0xFFFFE9DE, false);
+            context.drawText(textRenderer, Text.literal(threat.distance() + " блок. · "
+                            + threat.x() + " " + threat.y() + " " + threat.z()),
+                    x + 255, rowY + 10, 0xFFB9C8D3, false);
+        }
+    }
+
+    private void renderEquipment(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ЭКИПИРОВКИ"), x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Предметы с ограниченной прочностью · сначала самые изношенные"),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorLiveTools.EquipmentStatus> equipment = VectorLiveTools.equipment(client, 8);
+        if (equipment.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("В инвентаре нет изнашиваемых предметов."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < equipment.size(); i++) {
+            VectorLiveTools.EquipmentStatus item = equipment.get(i);
+            int rowY = y + 42 + i * 34;
+            drawRounded(context, x, rowY, 516, 29, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(item.name(), 210)),
+                    x + 10, rowY + 10, 0xFFEAF4F9, false);
+            context.drawText(textRenderer, Text.literal(item.percent() + "% · " 
+                            + VectorLiveTools.durabilityLabel(item.percent()) + " · "
+                            + item.remaining() + " / " + item.maximum()),
+                    x + 255, rowY + 10, item.percent() <= 10 ? 0xFFFF8D8D : 0xFFB8D8E7, false);
+        }
+    }
+
+    private void renderEffects(DrawContext context) {
+        int x = panelX + 220;
+        int y = panelY + 86;
+        context.drawText(textRenderer, Text.literal("АКТИВНЫЕ ЭФФЕКТЫ"), x, y, 0xFF8BE0FF, false);
+        context.drawText(textRenderer, Text.literal("Оставшееся время и уровень эффекта"),
+                x, y + 16, 0xFF91A9B8, false);
+        List<VectorLiveTools.ActiveEffect> effects = VectorLiveTools.activeEffects(client, 10);
+        if (effects.isEmpty()) {
+            context.drawText(textRenderer, Text.literal("Сейчас активных эффектов нет."),
+                    x, y + 58, 0xFFB9E7C5, false);
+            return;
+        }
+        for (int i = 0; i < effects.size(); i++) {
+            VectorLiveTools.ActiveEffect effect = effects.get(i);
+            int rowY = y + 42 + i * 28;
+            drawRounded(context, x, rowY, 516, 24, 0x9920303E);
+            context.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(effect.id(), 330)),
+                    x + 10, rowY + 8, 0xFFEAF4F9, false);
+            context.drawText(textRenderer, Text.literal(effect.duration() + " · ур. " + effect.amplifier()),
+                    x + 390, rowY + 8, 0xFF69D8F1, false);
+        }
     }
 
     private void renderHome(DrawContext context) {
@@ -176,8 +280,8 @@ public final class VectorToolsScreen extends Screen {
         int navX = panelX + 18;
         int navY = panelY + 74;
         for (int i = 0; i < Page.values().length; i++) {
-            int rowY = navY + i * 43;
-            if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 35) {
+            int rowY = navY + i * 39;
+            if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 31) {
                 page = Page.values()[i];
                 return true;
             }
