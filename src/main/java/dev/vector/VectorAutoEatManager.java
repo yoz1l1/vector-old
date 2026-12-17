@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public final class VectorAutoEatManager {
     private static final Pattern THRESHOLD_PATTERN =
-            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,32}([0-9]{1,2})");
+            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,32}([0-9]{1,3})");
     private static final int EATING_RETRY_TICKS = 36;
     private static final int MAX_INVENTORY_SLOTS = 36;
 
@@ -40,8 +40,9 @@ public final class VectorAutoEatManager {
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
         boolean enable = isEnableRequest(command);
         boolean disable = isDisableRequest(command);
+        boolean thresholdUpdate = isThresholdUpdateRequest(command);
 
-        if (!enable && !disable) return false;
+        if (!enable && !disable && !thresholdUpdate) return false;
 
         if (disable) {
             VectorConfig.autoEatEnabled = false;
@@ -52,7 +53,7 @@ public final class VectorAutoEatManager {
             return true;
         }
 
-        if (isThresholdUpdateRequest(command)) {
+        if (thresholdUpdate) {
             Matcher matcher = THRESHOLD_PATTERN.matcher(command);
             if (matcher.find()) {
                 VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
