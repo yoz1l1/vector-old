@@ -153,10 +153,26 @@ public final class AIService {
                     task.checkCancelled();
                     if (local) throw first;
                     String alternate = "groq".equals(provider) ? "gemini" : "groq";
-                    if (!VectorConfig.aiAutoFallback || !shouldFallbackForFailure(first)
-                            || apiKey(alternate).isBlank()) throw first;
-                    answer = requestPhoneChat(alternate, prompt, task);
-                    used = alternate;
+                    boolean canFailOver = VectorConfig.aiAutoFallback
+                            && shouldFallbackForFailure(first) && !apiKey(alternate).isBlank();
+                    if (canFailOver) {
+                        answer = requestPhoneChat(alternate, prompt, task);
+                        used = alternate;
+                    } else if (shouldRetryPhoneConnection(first)) {
+                        // A dropped socket is often transient. Retry the selected provider once
+                        // when no configured alternate is available, without duplicating normal
+                        // client-side actions (phone chat is text-only).
+                        try {
+                            Thread.sleep(700L);
+                            task.checkCancelled();
+                            answer = requestPhoneChat(provider, prompt, task);
+                        } catch (Exception retryFailure) {
+                            retryFailure.addSuppressed(first);
+                            throw retryFailure;
+                        }
+                    } else {
+                        throw first;
+                    }
                 }
                 task.checkCancelled();
                 if (answer == null || answer.isBlank()) {
@@ -783,7 +799,7 @@ public final class AIService {
             if (cancellation != null) cancellation.registerConnection(connection);
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(12000);
-            connection.setReadTimeout(30000);
+            connection.setReadTimeout(45000);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             if (authorization != null) {
@@ -870,6 +886,10 @@ public final class AIService {
 
     static boolean shouldFallbackForHttpStatus(int status) {
         return status == 408 || status == 425 || status == 429 || status >= 500 && status <= 599;
+    }
+
+    static boolean shouldRetryPhoneConnection(Exception failure) {
+        return failure instanceof ProviderTransportException;
     }
 
     static boolean shouldFallbackForFailure(Exception failure) {

@@ -69,6 +69,8 @@ public final class VectorConfig {
     public static String customPrompt = "";
     // Explicit, independently configurable game-action permissions.
     public static boolean permissionInventory = true;
+    public static boolean autoEatEnabled = false;
+    public static int autoEatThreshold = 4;
     public static boolean permissionDrop = false;
     public static boolean permissionSettings = true;
     public static boolean permissionMenuCommands = true;
@@ -133,6 +135,8 @@ public final class VectorConfig {
         aiModel = "openai/gpt-oss-120b";
         customPrompt = "";
         permissionInventory = true;
+        autoEatEnabled = false;
+        autoEatThreshold = 4;
         permissionDrop = false;
         permissionSettings = true;
         permissionMenuCommands = true;
@@ -212,6 +216,8 @@ public final class VectorConfig {
             aiModel = getString(json, "aiModel", "openai/gpt-oss-120b", 256);
             customPrompt = getString(json, "customPrompt", "", 4000);
             permissionInventory = getBoolean(json, "permissionInventory", true);
+            autoEatEnabled = getBoolean(json, "autoEatEnabled", false);
+            autoEatThreshold = clamp(getInt(json, "autoEatThreshold", 4), 1, 20);
             permissionDrop = getBoolean(json, "permissionDrop", false);
             permissionSettings = getBoolean(json, "permissionSettings", true);
             permissionMenuCommands = getBoolean(json, "permissionMenuCommands", true);
@@ -285,6 +291,8 @@ public final class VectorConfig {
         json.addProperty("aiModel", aiModel);
         json.addProperty("customPrompt", customPrompt);
         json.addProperty("permissionInventory", permissionInventory);
+        json.addProperty("autoEatEnabled", autoEatEnabled);
+        json.addProperty("autoEatThreshold", autoEatThreshold);
         json.addProperty("permissionDrop", permissionDrop);
         json.addProperty("permissionSettings", permissionSettings);
         json.addProperty("permissionMenuCommands", permissionMenuCommands);

@@ -29,9 +29,8 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile long phoneRequestWatchdogId;
     private static final AtomicLong completedRequestId = new AtomicLong();
 
-    // Cloud failover may run two bounded 42-second attempts; local Qwen allows
-    // its 10-minute HTTP read timeout plus startup/cleanup margin.
-    private static final long CLOUD_REQUEST_TIMEOUT_MS = 100_000L;
+    // Cloud chat gets enough time for a 45-second response plus one failover/retry.
+    private static final long CLOUD_REQUEST_TIMEOUT_MS = 130_000L;
     private static final long LOCAL_REQUEST_TIMEOUT_MS = 660_000L;
 
     private final long openedAt = System.currentTimeMillis();
@@ -238,17 +237,24 @@ public final class VectorPhoneScreen extends Screen {
             hintY += 12;
         }
 
-        String visibleStatus = status == null || status.isBlank() ? "" : textRenderer.trimToWidth(status, 304);
-        if (!visibleStatus.isBlank()) {
+        // Status text is wrapped at the unscaled width of the phone. The helper
+        // applies a 1.2x text scale, so 250px keeps both lines safely inside the glass.
+        int statusLineCount = 0;
+        if (status != null && !status.isBlank()) {
+            List<OrderedText> statusLines = textRenderer.wrapLines(Text.literal(status), 250);
             int statusColor = status.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("превыш")
+                    || status.toLowerCase(java.util.Locale.ROOT).contains("соедин")
                     ? 0xFFFFB8B8 : 0xFF85AFC2;
-            drawReadableText(c, visibleStatus, 27, 198, statusColor, false);
+            statusLineCount = Math.min(2, statusLines.size());
+            for (int i = 0; i < statusLineCount; i++) {
+                drawReadableText(c, statusLines.get(i), 27, 198 + i * 11, statusColor, false);
+            }
         }
 
-        int viewportTop = 212;
-        int viewportBottom = 521;
+        int viewportTop = Math.max(212, 198 + statusLineCount * 11 + 3);
+        int viewportBottom = 518;
         List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
         int contentHeight = bubbles.isEmpty() ? 0
                 : bubbles.get(bubbles.size() - 1).top() + bubbles.get(bubbles.size() - 1).height() - viewportTop;
@@ -265,10 +271,10 @@ public final class VectorPhoneScreen extends Screen {
         c.disableScissor();
 
         if (requestPending) {
-            int pulse = 110 + (int)(75 * (0.5 + 0.5 * Math.sin(now / 170.0)));
-            rounded(c, 27, viewportBottom - 22, 126, 17, 8, (pulse << 24) | 0x001E5268);
-            drawReadableText(c, "VECTOR думает…", 36, viewportBottom - 18,
-                    0xFFE0F4FA, false);
+            int pulse = 105 + (int)(80 * (0.5 + 0.5 * Math.sin(now / 190.0)));
+            // Dedicated one-line activity label immediately above the message field.
+            rounded(c, 27, 520, 126, 17, 8, (pulse << 24) | 0x001E5268);
+            drawReadableText(c, "VECTOR думает…", 36, 523, 0xFFE0F4FA, false);
         }
 
         // Input dock: a quiet inset field with a distinct send action.
@@ -574,7 +580,7 @@ public final class VectorPhoneScreen extends Screen {
         long requestId = ++requestSequence;
         activeRequestId = requestId;
         activePhoneQuestion = outgoing;
-        status = "VECTOR формирует ответ";
+        status = "";
         scrollOffset = 0;
 
         boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);

@@ -342,31 +342,153 @@ public final class VectorScreen extends Screen {
         c.drawText(textRenderer, Text.literal("УДЕРЖИВАЙ " + keyName(VectorConfig.pushToTalkKey) + " ДЛЯ РАЗГОВОРА"), x + 12, y + 254, 0xFFE0EDF4, false);
         c.drawText(textRenderer, Text.literal("Распознавание и озвучка выполняются локально."), x + 12, y + 269, 0xFFB8CCD9, false);
     }
+    /**
+     * A lightweight pseudo-volumetric neural sphere. The mesh is projected in 3D,
+     * then drawn as depth-shaded links and nodes. It uses only a bounded number of
+     * primitives and keeps all animation on the client render thread.
+     */
     private void drawOrb(DrawContext c, int cx, int cy, int accent) {
-        long time = System.currentTimeMillis();
-        int radius = 64;
-        for (int yy = -radius; yy <= radius; yy += 4) {
-            double normalized = (double) yy / radius;
-            int half = (int) (Math.sqrt(Math.max(0.0, 1.0 - normalized * normalized)) * radius);
-            int alpha = Math.max(18, (int) (120 * (1.0 - Math.abs(normalized))));
-            c.fill(cx - half, cy + yy, cx + half, cy + yy + 4,
-                    (alpha << 24) | (accent & 0xFFFFFF));
+        long now = System.currentTimeMillis();
+        int rings = 6;
+        int sectors = 18;
+        int radius = 58;
+        double yaw = now / 4300.0;
+        double pitch = Math.sin(now / 5100.0) * 0.23;
+        double cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+        double cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
+
+        int[][] px = new int[rings][sectors];
+        int[][] py = new int[rings][sectors];
+        double[][] depth = new double[rings][sectors];
+
+        // Soft atmospheric halo and two slow orbital tracks.
+        for (int layer = 0; layer < 3; layer++) {
+            int r = radius + 9 + layer * 5;
+            int alpha = 13 - layer * 2;
+            drawOrbEllipse(c, cx, cy, r, Math.max(9, r / 3), yaw * (layer % 2 == 0 ? 1.0 : -0.72),
+                    (alpha << 24) | blendOrbColor(accent, 0xFF7DEBFF, 0.45f));
         }
-        for (int ring = 0; ring < 2; ring++) {
-            double phase = time / (ring == 0 ? 2400.0 : -3100.0);
-            double tilt = ring == 0 ? 0.34 : -0.27;
-            for (int i = 0; i < 18; i++) {
-                double angle = (Math.PI * 2.0 * i / 18.0) + phase;
-                int px = cx + (int) (Math.cos(angle) * (radius + 9));
-                int py = cy + (int) (Math.sin(angle) * (radius * tilt));
-                c.fill(px - 1, py - 1, px + 2, py + 2, 0x997DEBFF);
+        drawOrbEllipse(c, cx, cy, radius + 15, 18, -yaw * 0.62,
+                0x557DEBFF);
+        drawOrbEllipse(c, cx, cy, radius + 20, 11, yaw * 0.48,
+                0x4455D8FF);
+
+        for (int ring = 0; ring < rings; ring++) {
+            double latitude = -1.22 + (2.44 * ring / (rings - 1.0));
+            double cosLat = Math.cos(latitude);
+            double sinLat = Math.sin(latitude);
+            for (int sector = 0; sector < sectors; sector++) {
+                double longitude = (Math.PI * 2.0 * sector / sectors);
+                double x3 = cosLat * Math.cos(longitude);
+                double y3 = sinLat;
+                double z3 = cosLat * Math.sin(longitude);
+
+                double rotatedX = x3 * cyaw - z3 * syaw;
+                double rotatedZ = x3 * syaw + z3 * cyaw;
+                double rotatedY = y3 * cpitch - rotatedZ * spitch;
+                double finalZ = y3 * spitch + rotatedZ * cpitch;
+                double perspective = 1.0 / (1.0 - finalZ * 0.16);
+
+                px[ring][sector] = cx + (int) Math.round(rotatedX * radius * perspective);
+                py[ring][sector] = cy + (int) Math.round(rotatedY * radius * perspective);
+                depth[ring][sector] = finalZ;
             }
         }
-        float pulse = 0.5f + 0.5f * (float) Math.sin(time / 420.0);
-        int coreSize = 8 + Math.round(pulse * 4);
-        drawRounded(c, cx - coreSize / 2, cy - coreSize / 2, coreSize, coreSize,
-                coreSize / 2, 0xFFE9FCFF);
+
+        // Longitudinal links.
+        for (int ring = 0; ring < rings; ring++) {
+            for (int sector = 0; sector < sectors; sector++) {
+                int next = (sector + 1) % sectors;
+                drawNeuralLink(c, px[ring][sector], py[ring][sector],
+                        px[ring][next], py[ring][next],
+                        (depth[ring][sector] + depth[ring][next]) * 0.5,
+                        accent, now, ring * sectors + sector);
+            }
+        }
+
+        // Latitudinal links and a sparse diagonal weave make the sphere read as a
+        // connected neural structure rather than a set of flat concentric rings.
+        for (int ring = 0; ring < rings - 1; ring++) {
+            for (int sector = 0; sector < sectors; sector++) {
+                int next = (sector + 1) % sectors;
+                drawNeuralLink(c, px[ring][sector], py[ring][sector],
+                        px[ring + 1][sector], py[ring + 1][sector],
+                        (depth[ring][sector] + depth[ring + 1][sector]) * 0.5,
+                        accent, now, 1000 + ring * sectors + sector);
+                if ((ring + sector) % 2 == 0) {
+                    drawNeuralLink(c, px[ring][sector], py[ring][sector],
+                            px[ring + 1][next], py[ring + 1][next],
+                            (depth[ring][sector] + depth[ring + 1][next]) * 0.5,
+                            accent, now, 2000 + ring * sectors + sector);
+                }
+            }
+        }
+
+        // Draw nodes over the links. Depth controls glow, size and brightness.
+        for (int ring = 0; ring < rings; ring++) {
+            for (int sector = 0; sector < sectors; sector++) {
+                double front = Math.max(0.0, Math.min(1.0, (depth[ring][sector] + 1.0) * 0.5));
+                int x = px[ring][sector], y = py[ring][sector];
+                int glowAlpha = 12 + (int) (front * 24);
+                c.fill(x - 3, y - 3, x + 4, y + 4,
+                        (glowAlpha << 24) | (0x7DEBFF));
+                int nodeAlpha = 95 + (int) (front * 150);
+                int nodeColor = (nodeAlpha << 24) | blendOrbColor(accent, 0xFFE9FCFF, (float) (0.2 + front * 0.72));
+                int size = front > 0.48 ? 3 : 2;
+                c.fill(x - size / 2, y - size / 2, x - size / 2 + size, y - size / 2 + size, nodeColor);
+            }
+        }
+
+        float pulse = 0.5f + 0.5f * (float) Math.sin(now / 530.0);
+        int core = 10 + Math.round(pulse * 5);
+        c.fill(cx - 19, cy - 19, cx + 19, cy + 19, 0x147DEBFF);
+        drawRounded(c, cx - 8, cy - 8, 16, 16, 8, 0x667DEBFF);
+        drawRounded(c, cx - core / 2, cy - core / 2, core, core, core / 2, 0xFFE9FCFF);
+        drawRounded(c, cx - 2, cy - 2, 4, 4, 2, 0xFFFFFFFF);
     }
+
+    private void drawNeuralLink(DrawContext c, int x0, int y0, int x1, int y1,
+                                double depth, int accent, long now, int seed) {
+        double front = Math.max(0.0, Math.min(1.0, (depth + 1.0) * 0.5));
+        int alpha = 28 + (int) (front * 76);
+        int rgb = blendOrbColor(accent, 0xFF7DEBFF, (float) (0.28 + front * 0.52));
+
+        int dx = x1 - x0, dy = y1 - y0;
+        int steps = Math.max(Math.abs(dx), Math.abs(dy));
+        if (steps == 0) return;
+        int pulseStep = (int) ((now / 85L + seed * 3L) % (steps + 1L));
+        for (int i = 0; i <= steps; i++) {
+            int x = x0 + dx * i / steps;
+            int y = y0 + dy * i / steps;
+            int localAlpha = alpha;
+            if (i == pulseStep) localAlpha = Math.min(220, alpha + 90);
+            if (i == pulseStep || i % 3 == 0 || (front > 0.7 && (i & 1) == 0)) {
+                c.fill(x, y, x + 1, y + 1, (localAlpha << 24) | rgb);
+            }
+        }
+    }
+
+    private void drawOrbEllipse(DrawContext c, int cx, int cy, int rx, int ry, double rotation, int color) {
+        // Dotted ellipse sampling gives the orbital trails a fine glow at a fixed,
+        // low primitive count instead of rasterizing every pixel of every segment.
+        for (int i = 0; i < 40; i++) {
+            double angle = Math.PI * 2.0 * i / 40.0;
+            double ex = Math.cos(angle) * rx;
+            double ey = Math.sin(angle) * ry;
+            int x = cx + (int) Math.round(ex * Math.cos(rotation) - ey * Math.sin(rotation));
+            int y = cy + (int) Math.round(ex * Math.sin(rotation) + ey * Math.cos(rotation));
+            c.fill(x, y, x + 2, y + 2, color);
+        }
+    }
+
+    private static int blendOrbColor(int from, int to, float amount) {
+        float t = Math.max(0.0f, Math.min(1.0f, amount));
+        int r = Math.round(((from >> 16) & 255) * (1 - t) + ((to >> 16) & 255) * t);
+        int g = Math.round(((from >> 8) & 255) * (1 - t) + ((to >> 8) & 255) * t);
+        int b = Math.round((from & 255) * (1 - t) + (to & 255) * t);
+        return (r << 16) | (g << 8) | b;
+    }
+
     private void renderVoice(DrawContext c, int x, int y, int accent) {
         int rightX = x + 272;
         c.drawText(textRenderer, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
