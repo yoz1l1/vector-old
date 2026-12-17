@@ -22,6 +22,7 @@ public final class VectorPhoneChatStore {
     private static final int MAX_MESSAGE_CHARS = 6000;
     private static final long MAX_FILE_BYTES = 2L * 1024L * 1024L;
     private static Path file;
+    private static volatile List<Message> cachedMessages = List.of();
 
     public record Message(long timestamp, String role, String text) {}
 
@@ -34,6 +35,7 @@ public final class VectorPhoneChatStore {
             Files.createDirectories(directory);
             if (!Files.exists(file)) Files.createFile(file);
             prune();
+            cachedMessages = readRecentMessages(MAX_MESSAGES);
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось инициализировать историю телефонного чата: "
                     + exception.getMessage());
@@ -52,6 +54,12 @@ public final class VectorPhoneChatStore {
             Files.createDirectories(file.getParent());
             Files.writeString(file, entry + System.lineSeparator(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            List<Message> updated = new ArrayList<>(cachedMessages);
+            updated.add(new Message(System.currentTimeMillis(), role, normalized));
+            if (updated.size() > MAX_MESSAGES) {
+                updated = new ArrayList<>(updated.subList(updated.size() - MAX_MESSAGES, updated.size()));
+            }
+            cachedMessages = List.copyOf(updated);
             prune();
             return true;
         } catch (IOException exception) {
@@ -62,6 +70,14 @@ public final class VectorPhoneChatStore {
     }
 
     public static synchronized List<Message> recentMessages(int limit) {
+        if (limit <= 0) return List.of();
+        List<Message> snapshot = cachedMessages;
+        int boundedLimit = Math.min(MAX_MESSAGES, limit);
+        int start = Math.max(0, snapshot.size() - boundedLimit);
+        return Collections.unmodifiableList(new ArrayList<>(snapshot.subList(start, snapshot.size())));
+    }
+
+    private static List<Message> readRecentMessages(int limit) {
         if (file == null || !Files.isRegularFile(file) || limit <= 0) return List.of();
         List<Message> messages = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
@@ -76,7 +92,7 @@ public final class VectorPhoneChatStore {
             return List.of();
         }
         int start = Math.max(0, messages.size() - Math.min(MAX_MESSAGES, limit));
-        return Collections.unmodifiableList(new ArrayList<>(messages.subList(start, messages.size())));
+        return List.copyOf(messages.subList(start, messages.size()));
     }
 
     /** Bounded textual context for the next answer; messages remain in their original order. */
@@ -106,6 +122,7 @@ public final class VectorPhoneChatStore {
             Files.writeString(temporary, "", StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             moveAtomically(temporary, file);
+            cachedMessages = List.of();
             return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось очистить историю телефонного чата: "
