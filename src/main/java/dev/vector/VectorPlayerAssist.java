@@ -24,13 +24,16 @@ public final class VectorPlayerAssist {
         if (containsAny(value, "координат", "где я", "моя позиция", "мою позицию", "местополож")) return "position";
         if (containsAny(value, "биом")) return "biome";
         if (containsAny(value, "погод", "дожд", "гроз", "снег")) return "weather";
-        if (containsAny(value, "игровое время", "время в игре", "время суток", "какое сейчас время в мире")) return "time";
-        if (containsAny(value, "здоров", "сердц", "хп", "урон")) return "health";
+        if (containsAny(value, "игровое время", "время в игре", "время суток",
+                "времени в мире", "сколько сейчас времени", "какое сейчас время в мире",
+                "который час в игре")) return "time";
+        if (containsAny(value, "здоров", "сердц", "хп")) return "health";
         if (containsAny(value, "голод", "сытост", "уровень еды", "насколько я голод")) return "hunger";
         if (containsAny(value, "опыт", "уровень игрока", "мой уровень", "сколько xp")) return "experience";
         if (containsAny(value, "эффект", "зель", "бафф", "дебафф")) return "effects";
         if (containsAny(value, "прочност", "износ", "сломается", "состояние брони", "состояние инструмента")) return "durability";
-        if (containsAny(value, "блок под ног", "что под ногами", "подо мной", "блок подо мной", "свет под ногами")) return "ground";
+        if (containsAny(value, "блок под ног", "что под ногами", "подо мной", "блок подо мной",
+                "свет под ногами", "блок прямо под ногами", "под ногами")) return "ground";
         return "";
     }
 
