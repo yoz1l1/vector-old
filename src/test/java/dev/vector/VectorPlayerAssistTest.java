@@ -26,6 +26,7 @@ class VectorPlayerAssistTest {
     void hungerAdviceAndAutomationAreNotMisclassifiedAsStatusLookups() {
         assertEquals("", VectorPlayerAssist.classifyRequest("Как мне быстро спустить мой голод?"));
         assertEquals("", VectorPlayerAssist.classifyRequest("Что делать, чтобы снизить голод?"));
+        assertEquals("", VectorPlayerAssist.classifyRequest("Сколько голода нужно, чтобы пройти этот уровень?"));
         assertEquals("", VectorPlayerAssist.classifyRequest("Следи за моим голодом ниже 10 единиц."));
         assertEquals("", VectorPlayerAssist.classifyRequest(
                 "Не давай голоду опускаться ниже 10 и съешь еду до полного."));
