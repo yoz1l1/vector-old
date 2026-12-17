@@ -33,12 +33,19 @@ class VectorPhoneScreenTest {
     @Test
     void minimumConfiguredPhoneScaleKeepsTextLargerThanThePreviousCompactScale() {
         float compact = VectorPhoneScreen.displayedScale(0.65f, 1280, 720);
-        assertEquals(0.52f, compact, 0.0001f);
+        assertEquals(0.48f, compact, 0.0001f);
         assertTrue(360f * compact <= 1280f - 16f);
         assertTrue(640f * compact <= (720f - 16f) * 0.82f);
 
         assertEquals(100_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(false));
         assertEquals(660_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(true));
+    }
+
+    @Test
+    void defaultDisplayScaleMakesTheHandsetMoreCompact() {
+        float scale = VectorPhoneScreen.displayedScale(0.88f, 1280, 720);
+        assertEquals(0.5808f, scale, 0.0001f);
+        assertTrue(scale < 0.6336f);
     }
 
     @Test

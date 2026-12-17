@@ -34,9 +34,11 @@ public final class VectorConfig {
     public static String assistantName = "V.E.C.T.O.R.";
     /** male or female grammatical voice setting */
     public static String voiceGender = "male";
+    /** russian: господин/госпожа; english: сэр/мисс. */
+    public static String voiceAddressStyle = "russian";
     public static int pushToTalkKey = 86;
-    public static int menuKey = 74;
-    public static int phoneKey = 75;
+    public static int menuKey = 75;
+    public static int phoneKey = 80;
     public static float phoneScale = 0.88f;
     public static int backgroundColor = 0x182535;
     public static int accentColor = 0x55D8FF;
@@ -84,6 +86,13 @@ public final class VectorConfig {
     public static long memoryMaxBytes = 300L * 1024L * 1024L;
     public static boolean saveVoiceAudio = false;
 
+    public static String addressTitle() {
+        boolean female = "female".equalsIgnoreCase(voiceGender);
+        return "english".equalsIgnoreCase(voiceAddressStyle)
+                ? (female ? "мисс" : "сэр")
+                : (female ? "госпожа" : "господин");
+    }
+
     private VectorConfig() {}
 
     private static void resetDefaults() {
@@ -93,9 +102,10 @@ public final class VectorConfig {
         language = "ru";
         assistantName = "V.E.C.T.O.R.";
         voiceGender = "male";
+        voiceAddressStyle = "russian";
         pushToTalkKey = 86;
-        menuKey = 74;
-        phoneKey = 75;
+        menuKey = 75;
+        phoneKey = 80;
         phoneScale = 0.88f;
         backgroundColor = 0x182535;
         accentColor = 0x55D8FF;
@@ -163,9 +173,16 @@ public final class VectorConfig {
             language = getString(json, "language", "ru", 16);
             assistantName = getString(json, "assistantName", "V.E.C.T.O.R.", 64);
             voiceGender = normalizeChoice(getString(json, "voiceGender", "male", 16), "male", "male", "female");
+            voiceAddressStyle = normalizeChoice(getString(json, "voiceAddressStyle", "russian", 16),
+                    "russian", "russian", "english");
             pushToTalkKey = getInt(json, "pushToTalkKey", 86);
-            menuKey = getInt(json, "menuKey", 74);
-            phoneKey = getInt(json, "phoneKey", 75);
+            menuKey = getInt(json, "menuKey", 75);
+            phoneKey = getInt(json, "phoneKey", 80);
+            // Migrate the previous built-in defaults to the requested K/P layout.
+            if (menuKey == 74 && phoneKey == 75) {
+                menuKey = 75;
+                phoneKey = 80;
+            }
             phoneScale = Math.max(0.65f, Math.min(1.15f, getFloat(json, "phoneScale", 0.88f)));
             backgroundColor = getInt(json, "backgroundColor", 0x182535);
             accentColor = getInt(json, "accentColor", 0x55D8FF);
@@ -237,6 +254,7 @@ public final class VectorConfig {
         json.addProperty("language", language);
         json.addProperty("assistantName", assistantName);
         json.addProperty("voiceGender", voiceGender);
+        json.addProperty("voiceAddressStyle", voiceAddressStyle);
         json.addProperty("pushToTalkKey", pushToTalkKey);
         json.addProperty("menuKey", menuKey);
         json.addProperty("phoneKey", phoneKey);

@@ -30,6 +30,10 @@ public final class VectorScreen extends Screen {
     private long pendingDeleteUntil;
     private final float[] tabHover = new float[9];
     private int memoryPage;
+    private int historyPage;
+    private boolean memoryHistoryView;
+    private java.util.List<com.google.gson.JsonObject> cachedMemoryEntries;
+    private java.util.List<com.google.gson.JsonObject> cachedHistoryEntries;
     private String pendingDeleteMemory;
     private long pendingDeleteMemoryUntil;
     private boolean promptFocused;
@@ -179,7 +183,8 @@ public final class VectorScreen extends Screen {
         }
         c.getMatrices().pop();
         c.disableScissor();
-        c.drawText(textRenderer, Text.literal(keyName(VectorConfig.menuKey) + "  /  ЗАКРЫТЬ"), panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal(VectorPhoneHud.compactKey(VectorClient.getMenuKeyLabel()) + "  /  ЗАКРЫТЬ"),
+                panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
         c.getMatrices().pop();
         super.render(c, mouseX, mouseY, delta);
     }
@@ -203,8 +208,7 @@ public final class VectorScreen extends Screen {
             renderExtensionAccess(c, x, y, accent);
             return;
         }
-        c.drawText(textRenderer, Text.literal("ПРОМПТ И РАЗРЕШЕНИЯ"), x, y, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Задай характер VECTOR и отдельно выбери, что ему разрешено делать."), x, y + 17, 0xFFB8CCD9, false);
+        c.drawText(textRenderer, Text.literal("ЗАДАЙ ХАРАКТЕР VECTOR"), x, y, 0xFF8BE0FF, false);
         int boxY = y + 38;
         drawRounded(c, x, boxY, 520, 96, 10, 0xAA0A151F);
         drawRounded(c, x + 1, boxY + 1, 518, 94, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
@@ -212,17 +216,30 @@ public final class VectorScreen extends Screen {
         String[] lines = promptDraft.split("\\n", -1);
         int lineY = boxY + 7;
         int start = Math.max(0, lines.length - 7);
+        boolean caretDrawn = false;
         for (int i = start; i < lines.length && lineY < boxY + 87; i++) {
-            for (var wrapped : textRenderer.wrapLines(Text.literal(lines[i]), 496)) {
+            java.util.List<net.minecraft.text.OrderedText> wrappedLines =
+                    textRenderer.wrapLines(Text.literal(lines[i]), 496);
+            for (int j = 0; j < wrappedLines.size(); j++) {
                 if (lineY >= boxY + 87) break;
+                var wrapped = wrappedLines.get(j);
                 c.drawText(textRenderer, wrapped, x + 12, lineY, 0xFFE6F1F7, false);
+                boolean caretVisible = promptFocused && i == lines.length - 1
+                        && j == wrappedLines.size() - 1 && (System.currentTimeMillis() / 500L) % 2L == 0L;
+                if (caretVisible) {
+                    int caretX = x + 12 + textRenderer.getWidth(wrapped);
+                    c.fill(caretX, lineY - 1, caretX + 1, lineY + 8, 0xFF8BE0FF);
+                    caretDrawn = true;
+                }
                 lineY += 10;
             }
         }
-        drawButton(c, x, boxY + 102, 170, 26,
-                VectorClient.isPromptRecording() ? "ОСТАНОВИТЬ ЗАПИСЬ" : "МИКРОФОН · ДИКТОВКА", accent);
-        drawButton(c, x + 182, boxY + 102, 150, 26, "СОХРАНИТЬ ПРОМПТ", accent);
-        drawButton(c, x + 344, boxY + 102, 150, 26, "ОЧИСТИТЬ", accent);
+        if (promptFocused && !caretDrawn && lineY < boxY + 87
+                && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+            c.fill(x + 12, lineY - 1, x + 13, lineY + 8, 0xFF8BE0FF);
+        }
+        drawButton(c, x, boxY + 102, 170, 26, "СОХРАНИТЬ ХАРАКТЕР", accent);
+        drawButton(c, x + 182, boxY + 102, 150, 26, "ОЧИСТИТЬ", accent);
         c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · Включай только нужные возможности"), x, boxY + 135, 0xFF8BE0FF, false);
         drawButton(c, x, boxY + 153, 250, 27, "ИНВЕНТАРЬ: " + (VectorConfig.permissionInventory ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x + 266, boxY + 153, 250, 27, "ВЫБРАСЫВАНИЕ: " + (VectorConfig.permissionDrop ? "ВКЛ" : "ВЫКЛ"), accent);
@@ -321,100 +338,29 @@ public final class VectorScreen extends Screen {
     }
     private void drawOrb(DrawContext c, int cx, int cy, int accent) {
         long time = System.currentTimeMillis();
-        int r = 76;
-        int ar = (accent >> 16) & 255, ag = (accent >> 8) & 255, ab = accent & 255;
-
-        // Low-cost scanline shading keeps the large animated sphere smooth
-        // without thousands of per-pixel GUI draw calls every frame.
-        for (int yy = -r - 18; yy <= r + 18; yy += 2) {
-            double ny = Math.abs((double) yy / (r + 18));
-            int half = (int) (Math.sqrt(Math.max(0.0, 1.0 - ny * ny)) * (r + 18));
-            int alpha = Math.max(0, (int) (22 * (1.0 - ny)));
-            if (alpha > 0) c.fill(cx - half, cy + yy, cx + half, cy + yy + 2,
+        int radius = 64;
+        for (int yy = -radius; yy <= radius; yy += 4) {
+            double normalized = (double) yy / radius;
+            int half = (int) (Math.sqrt(Math.max(0.0, 1.0 - normalized * normalized)) * radius);
+            int alpha = Math.max(18, (int) (120 * (1.0 - Math.abs(normalized))));
+            c.fill(cx - half, cy + yy, cx + half, cy + yy + 4,
                     (alpha << 24) | (accent & 0xFFFFFF));
         }
-
-        for (int yy = -r; yy <= r; yy += 2) {
-            double ny = (double) yy / r;
-            double edge = Math.sqrt(Math.max(0.0, 1.0 - ny * ny));
-            int half = (int) (edge * r);
-            double highlight = Math.max(0.0, 1.0 - Math.abs(ny + 0.38) * 1.65);
-            double leftShade = 0.30 + 0.38 * edge + 0.30 * highlight;
-            double rightShade = 0.22 + 0.48 * edge;
-            int shimmer = (int) (Math.sin(time / 430.0 + yy * 0.08) * 4);
-            int left = 0xE8000000
-                    | (Math.min(255, (int)(ar * leftShade) + shimmer) << 16)
-                    | (Math.min(255, (int)(ag * leftShade) + shimmer) << 8)
-                    | Math.min(255, (int)(ab * leftShade) + shimmer);
-            int right = 0xE8000000
-                    | (Math.min(255, (int)(ar * rightShade) + shimmer) << 16)
-                    | (Math.min(255, (int)(ag * rightShade) + shimmer) << 8)
-                    | Math.min(255, (int)(ab * rightShade) + shimmer);
-            c.fill(cx - half, cy + yy, cx, cy + yy + 2, left);
-            c.fill(cx, cy + yy, cx + half, cy + yy + 2, right);
-        }
-
-        // Two orbital rings and animated signal nodes.
-        for (int ring = 0; ring < 3; ring++) {
-            double tilt = ring == 0 ? 0.36 : ring == 1 ? -0.30 : 0.52;
-            double speed = ring == 0 ? 24.0 : ring == 1 ? -31.0 : 43.0;
-            double phase = Math.toRadians((time / speed) % 360.0);
-            for (int step = 0; step < 360; step += 3) {
-                double angle = Math.toRadians(step);
-                int px = cx + (int) (Math.cos(angle + phase) * (r + 10));
-                int py = cy + (int) (Math.sin(angle + phase) * (r * tilt));
-                c.fill(px, py, px + 2, py + 2, ring == 0 ? 0x777DEBFF : 0x557DEBFF);
+        for (int ring = 0; ring < 2; ring++) {
+            double phase = time / (ring == 0 ? 2400.0 : -3100.0);
+            double tilt = ring == 0 ? 0.34 : -0.27;
+            for (int i = 0; i < 18; i++) {
+                double angle = (Math.PI * 2.0 * i / 18.0) + phase;
+                int px = cx + (int) (Math.cos(angle) * (radius + 9));
+                int py = cy + (int) (Math.sin(angle) * (radius * tilt));
+                c.fill(px - 1, py - 1, px + 2, py + 2, 0x997DEBFF);
             }
-            int nodeX = cx + (int) (Math.cos(phase) * (r + 10));
-            int nodeY = cy + (int) (Math.sin(phase) * (r * tilt));
-            c.fill(nodeX - 4, nodeY - 4, nodeX + 5, nodeY + 5, 0xAA7DEBFF);
-            c.fill(nodeX - 2, nodeY - 2, nodeX + 3, nodeY + 3, 0xFFFFFFFF);
         }
-        // Neural lattice: a moving constellation of nodes and synaptic links
-        // inside the core, layered behind the bright central nucleus.
-        int[] nx = new int[14];
-        int[] ny = new int[14];
-        for (int i = 0; i < nx.length; i++) {
-            double angle = (Math.PI * 2.0 * i / nx.length) + time / 2600.0;
-            double radius = 19.0 + 17.0 * (0.5 + 0.5 * Math.sin(time / 730.0 + i * 1.7));
-            nx[i] = cx + (int)(Math.cos(angle) * radius);
-            ny[i] = cy + (int)(Math.sin(angle) * radius * 0.72);
-        }
-        for (int i = 0; i < nx.length; i++) {
-            int next = (i + 1) % nx.length;
-            int cross = (i + 5) % nx.length;
-            drawNeuralLine(c, nx[i], ny[i], nx[next], ny[next], 0x557DEBFF);
-            if ((i & 1) == 0) drawNeuralLine(c, nx[i], ny[i], nx[cross], ny[cross], 0x447DEBFF);
-        }
-        for (int i = 0; i < nx.length; i++) {
-            int pulse = (int)(80 + 120 * (0.5 + 0.5 * Math.sin(time / 190.0 + i * 0.9)));
-            int node = (pulse << 24) | 0x007DEBFF;
-            c.fill(nx[i] - 3, ny[i] - 3, nx[i] + 4, ny[i] + 4, node);
-            c.fill(nx[i] - 1, ny[i] - 1, nx[i] + 2, ny[i] + 2, 0xFFE9FCFF);
-        }
-        for (int i = 0; i < 22; i++) {
-            double angle = i * 2.399963229728653 + time / 1900.0;
-            double radius = 83 + 7 * Math.sin(time / 410.0 + i);
-            int px = cx + (int)(Math.cos(angle) * radius);
-            int py = cy + (int)(Math.sin(angle) * radius * 0.58);
-            int alpha = 70 + (int)(100 * (0.5 + 0.5 * Math.sin(time / 240.0 + i)));
-            c.fill(px - 1, py - 1, px + 2, py + 2, (alpha << 24) | 0x007DEBFF);
-        }
-        c.fill(cx - 25, cy - 39, cx + 12, cy - 35, 0x99E9FCFF);
-        c.fill(cx - 34, cy - 31, cx - 25, cy - 25, 0x667DEBFF);
-        c.fill(cx - 5, cy - 5, cx + 6, cy + 6, 0xFFFFFFFF);
-        c.fill(cx - 2, cy - 2, cx + 3, cy + 3, 0xFFBDF5FF);
+        float pulse = 0.5f + 0.5f * (float) Math.sin(time / 420.0);
+        int coreSize = 8 + Math.round(pulse * 4);
+        drawRounded(c, cx - coreSize / 2, cy - coreSize / 2, coreSize, coreSize,
+                coreSize / 2, 0xFFE9FCFF);
     }
-    private void drawNeuralLine(DrawContext c, int x1, int y1, int x2, int y2, int color) {
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        for (int i = 0; i <= steps; i++) {
-            float p = steps == 0 ? 0f : i / (float) steps;
-            int x = Math.round(x1 + (x2 - x1) * p);
-            int y = Math.round(y1 + (y2 - y1) * p);
-            c.fill(x, y, x + 2, y + 2, color);
-        }
-    }
-
     private void renderVoice(DrawContext c, int x, int y, int accent) {
         int rightX = x + 272;
         c.drawText(textRenderer, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
@@ -427,9 +373,11 @@ public final class VectorScreen extends Screen {
         drawButton(c, x + 136, y + 112, 124, 28,
                 bindingAction != null && bindingAction.equals("menu") ? "НАЖМИ КЛАВИШУ..." : "БИНД МЕНЮ", accent);
         drawColumnLine(c, "КЛАВИША ЗАПИСИ", keyName(VectorConfig.pushToTalkKey) + " / HOLD", x, 260, y + 154);
-        drawColumnLine(c, "КЛАВИША МЕНЮ", keyName(VectorConfig.menuKey), x, 260, y + 177);
+        drawColumnLine(c, "КЛАВИША МЕНЮ", VectorClient.getMenuKeyLabel(), x, 260, y + 177);
         drawButton(c, x, y + 198, 260, 26,
-                "ПОЛЬЗОВАТЕЛЯ: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "ЖЕНСКИЙ" : "МУЖСКОЙ"), accent);
+                "ПОЛ: " + ("female".equalsIgnoreCase(VectorConfig.voiceGender) ? "ЖЕНСКОЙ" : "МУЖСКОЙ"), accent);
+        drawButton(c, x, y + 231, 260, 26,
+                "ОБРАЩЕНИЕ: " + ("english".equalsIgnoreCase(VectorConfig.voiceAddressStyle) ? "СЭР / МИСС" : "ГОСПОДИН / ГОСПОЖА"), accent);
 
         c.fill(rightX - 14, y - 2, rightX - 13, y + 248, 0x66527A91);
         c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
@@ -507,45 +455,94 @@ public final class VectorScreen extends Screen {
     }
 
     private void renderMemory(DrawContext c, int x, int y, int accent) {
-        c.drawText(textRenderer, Text.literal("СОХРАНЁННЫЕ ФАКТЫ · ЛОКАЛЬНО НА ЭТОМ КОМПЬЮТЕРЕ"),
-                x, y, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Удаление записи необратимо. Закреплённые факты можно удалить вручную."),
-                x, y + 16, 0xFFB5C9D8, false);
-        java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
+        drawButton(c, x, y, 104, 24, "ФАКТЫ", accent);
+        drawButton(c, x + 114, y, 112, 24, "ИСТОРИЯ", accent);
+        if (memoryHistoryView) {
+            c.drawText(textRenderer, Text.literal("ИСТОРИЯ ДИАЛОГОВ · ГОЛОС И ТЕЛЕФОН"),
+                    x, y + 31, 0xFF8BE0FF, false);
+            c.drawText(textRenderer, Text.literal("Переписка хранится локально на этом компьютере."),
+                    x, y + 45, 0xFFB5C9D8, false);
+            if (cachedHistoryEntries == null) {
+                cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
+                java.util.Collections.reverse(cachedHistoryEntries);
+            }
+            java.util.List<com.google.gson.JsonObject> entries = cachedHistoryEntries;
+            int pageCount = Math.max(1, (entries.size() + 4) / 5);
+            historyPage = Math.max(0, Math.min(historyPage, pageCount - 1));
+            if (entries.isEmpty()) {
+                c.drawText(textRenderer, Text.literal("История пока пуста. Поговори с VECTOR голосом или в телефоне."),
+                        x, y + 72, 0xFFB8CCD9, false);
+            } else {
+                int start = historyPage * 5;
+                for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+                    com.google.gson.JsonObject entry = entries.get(i);
+                    int rowY = y + 63 + (i - start) * 40;
+                    drawRounded(c, x, rowY, 520, 37, 7, 0xAA142532);
+                    long timestamp = entry.has("timestamp") ? entry.get("timestamp").getAsLong() : 0L;
+                    String stamp = timestamp > 0
+                            ? java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm")
+                                .withZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.Instant.ofEpochMilli(timestamp))
+                            : "ДИАЛОГ";
+                    c.drawText(textRenderer, Text.literal(stamp), x + 8, rowY + 4, 0xFF8BE0FF, false);
+                    String user = entry.has("user") ? entry.get("user").getAsString() : "";
+                    String assistant = entry.has("assistant") ? entry.get("assistant").getAsString() : "";
+                    c.drawText(textRenderer, Text.literal("ТЫ: " + textRenderer.trimToWidth(user, 486)),
+                            x + 8, rowY + 15, 0xFFE1EAF0, false);
+                    c.drawText(textRenderer, Text.literal("VECTOR: " + textRenderer.trimToWidth(assistant, 462)),
+                            x + 8, rowY + 26, 0xFFB8D8E7, false);
+                }
+            }
+            if (pageCount > 1) {
+                c.drawText(textRenderer, Text.literal((historyPage + 1) + " / " + pageCount),
+                        x + 205, y + 269, 0xFFB8CCD9, false);
+                drawButton(c, x + 150, y + 262, 38, 25, "‹", accent);
+                drawButton(c, x + 272, y + 262, 38, 25, "›", accent);
+            }
+            c.drawText(textRenderer, Text.literal("Записей диалога: " + entries.size()
+                    + (entries.size() == 100 ? "+" : "")), x, y + 294, 0xFF91A9B8, false);
+            return;
+        }
+
+        c.drawText(textRenderer, Text.literal("СОХРАНЁННЫЕ ФАКТЫ · ЛОКАЛЬНО НА ЭТОМ ПК"),
+                x, y + 31, 0xFF8BE0FF, false);
+        c.drawText(textRenderer, Text.literal("Закреплённые записи можно удалить вручную."),
+                x, y + 45, 0xFFB5C9D8, false);
+        if (cachedMemoryEntries == null) cachedMemoryEntries = VectorMemoryStore.recentMemories(100);
+        java.util.List<com.google.gson.JsonObject> entries = cachedMemoryEntries;
         int pageCount = Math.max(1, (entries.size() + 4) / 5);
         memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
         if (entries.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Пока нет сохранённых фактов."), x, y + 52, 0xFFB8CCD9, false);
+            c.drawText(textRenderer, Text.literal("Пока нет сохранённых фактов."), x, y + 72, 0xFFB8CCD9, false);
         } else {
             int start = memoryPage * 5;
             for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
                 com.google.gson.JsonObject entry = entries.get(i);
-                int rowY = y + 34 + (i - start) * 43;
-                drawRounded(c, x, rowY, 520, 39, 7, 0xAA142532);
+                int rowY = y + 63 + (i - start) * 40;
+                drawRounded(c, x, rowY, 520, 37, 7, 0xAA142532);
                 String category = entry.has("category") ? entry.get("category").getAsString() : "general";
                 boolean pinned = entry.has("pinned") && entry.get("pinned").getAsBoolean();
                 int importance = entry.has("importance") ? entry.get("importance").getAsInt() : 1;
                 c.drawText(textRenderer, Text.literal(category.toUpperCase(java.util.Locale.ROOT)
                                 + " · ВАЖНОСТЬ " + importance + (pinned ? " · ЗАКРЕПЛЕНО" : "")),
-                        x + 8, rowY + 5, 0xFF8BE0FF, false);
+                        x + 8, rowY + 4, 0xFF8BE0FF, false);
                 String content = entry.get("content").getAsString();
                 c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(content, 405)),
-                        x + 8, rowY + 21, 0xFFE1EAF0, false);
+                        x + 8, rowY + 19, 0xFFE1EAF0, false);
                 String deleteLabel = content.equals(pendingDeleteMemory)
                         && System.currentTimeMillis() < pendingDeleteMemoryUntil ? "ТОЧНО?" : "УДАЛИТЬ";
-                drawButton(c, x + 428, rowY + 7, 84, 25, deleteLabel, 0xFFE07A7A);
+                drawButton(c, x + 428, rowY + 6, 84, 25, deleteLabel, 0xFFE07A7A);
             }
         }
         if (pageCount > 1) {
             c.drawText(textRenderer, Text.literal((memoryPage + 1) + " / " + pageCount),
-                    x + 205, y + 260, 0xFFB8CCD9, false);
-            drawButton(c, x + 150, y + 253, 38, 25, "‹", accent);
-            drawButton(c, x + 272, y + 253, 38, 25, "›", accent);
+                    x + 205, y + 269, 0xFFB8CCD9, false);
+            drawButton(c, x + 150, y + 262, 38, 25, "‹", accent);
+            drawButton(c, x + 272, y + 262, 38, 25, "›", accent);
         }
-        c.drawText(textRenderer, Text.literal("Записей в списке: " + entries.size() + (entries.size() == 100 ? "+" : "")),
-                x, y + 286, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal("Сохранённых фактов: " + entries.size()
+                + (entries.size() == 100 ? "+" : "")), x, y + 294, 0xFF91A9B8, false);
     }
-
     private void renderModules(DrawContext c, int x, int y, int accent) {
         moduleY = y;
         drawModule(c, "VOICE INPUT", "ГОТОВ", true, accent);
@@ -950,7 +947,15 @@ public final class VectorScreen extends Screen {
             int ty = panelY + 69 + i * tabStep;
             int itemY = ty - tabHeight / 2;
             if (inside(mx, my, panelX + 17, itemY, panelX + 160, itemY + tabHeight)) {
-                if (tab != Tab.values()[i]) { tab = Tab.values()[i]; tabChangedAt = System.currentTimeMillis(); playUiSound(); }
+                if (tab != Tab.values()[i]) {
+                    tab = Tab.values()[i];
+                    tabChangedAt = System.currentTimeMillis();
+                    if (tab == Tab.MEMORY) {
+                        cachedMemoryEntries = null;
+                        cachedHistoryEntries = null;
+                    }
+                    playUiSound();
+                }
                 keyFocused = modelFocused = ttsKeyFocused = groqKeyFocused = geminiKeyFocused = false;
                 promptFocused = false;
                 return true;
@@ -964,24 +969,55 @@ public final class VectorScreen extends Screen {
         if (!inside(mx, my, x, y,
                 panelX + panelWidth - 14, panelY + panelHeight - 30)) return true;
         if (tab == Tab.MEMORY) {
-            java.util.List<com.google.gson.JsonObject> entries = VectorMemoryStore.recentMemories(100);
-            int pageCount = Math.max(1, (entries.size() + 4) / 5);
-            memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
-            if (pageCount > 1 && inside(mx, my, x + 150, y + 253, x + 188, y + 278)) {
+            if (inside(mx, my, x, y, x + 104, y + 24)) {
+                memoryHistoryView = false;
+                memoryPage = 0;
+                cachedMemoryEntries = null;
+                playUiSound();
+                return true;
+            }
+            if (inside(mx, my, x + 114, y, x + 226, y + 24)) {
+                memoryHistoryView = true;
+                historyPage = 0;
+                cachedHistoryEntries = null;
+                playUiSound();
+                return true;
+            }
+            if (memoryHistoryView) {
+                if (cachedHistoryEntries == null) {
+                    cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
+                    java.util.Collections.reverse(cachedHistoryEntries);
+                }
+                int pages = Math.max(1, (cachedHistoryEntries.size() + 4) / 5);
+                historyPage = Math.max(0, Math.min(historyPage, pages - 1));
+                if (pages > 1 && inside(mx, my, x + 150, y + 262, x + 188, y + 287)) {
+                    historyPage = Math.max(0, historyPage - 1);
+                    playUiSound();
+                } else if (pages > 1 && inside(mx, my, x + 272, y + 262, x + 310, y + 287)) {
+                    historyPage = Math.min(pages - 1, historyPage + 1);
+                    playUiSound();
+                }
+                return true;
+            }
+            if (cachedMemoryEntries == null) cachedMemoryEntries = VectorMemoryStore.recentMemories(100);
+            java.util.List<com.google.gson.JsonObject> entries = cachedMemoryEntries;
+            int pages = Math.max(1, (entries.size() + 4) / 5);
+            memoryPage = Math.max(0, Math.min(memoryPage, pages - 1));
+            if (pages > 1 && inside(mx, my, x + 150, y + 262, x + 188, y + 287)) {
                 memoryPage = Math.max(0, memoryPage - 1);
                 playUiSound();
                 return true;
             }
-            if (pageCount > 1 && inside(mx, my, x + 272, y + 253, x + 310, y + 278)) {
-                memoryPage = Math.min(pageCount - 1, memoryPage + 1);
+            if (pages > 1 && inside(mx, my, x + 272, y + 262, x + 310, y + 287)) {
+                memoryPage = Math.min(pages - 1, memoryPage + 1);
                 playUiSound();
                 return true;
             }
             int start = memoryPage * 5;
             for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
                 com.google.gson.JsonObject entry = entries.get(i);
-                int rowY = y + 34 + (i - start) * 43;
-                if (inside(mx, my, x + 428, rowY + 7, x + 512, rowY + 32)) {
+                int rowY = y + 63 + (i - start) * 40;
+                if (inside(mx, my, x + 428, rowY + 6, x + 512, rowY + 31)) {
                     String content = entry.get("content").getAsString();
                     if (!content.equals(pendingDeleteMemory)
                             || System.currentTimeMillis() >= pendingDeleteMemoryUntil) {
@@ -991,10 +1027,7 @@ public final class VectorScreen extends Screen {
                         boolean removed = VectorMemoryStore.removeMemory(content);
                         pendingDeleteMemory = null;
                         pendingDeleteMemoryUntil = 0L;
-                        if (removed) {
-                            java.util.List<com.google.gson.JsonObject> remaining = VectorMemoryStore.recentMemories(100);
-                            memoryPage = Math.min(memoryPage, Math.max(0, (remaining.size() - 1) / 5));
-                        }
+                        cachedMemoryEntries = null;
                         VectorHud.setProviderNotice(removed ? "Запись памяти удалена." : "Не удалось удалить запись памяти.");
                     }
                     playUiSound();
@@ -1254,20 +1287,18 @@ public final class VectorScreen extends Screen {
                 return true;
             }
             if (inside(mx, my, x, boxY + 102, x + 170, boxY + 128)) {
-                VectorClient.togglePromptDictation(text -> {
-                    if (!promptDraft.isBlank() && !promptDraft.endsWith("\n")) promptDraft += "\n";
-                    promptDraft += text;
-                    if (promptDraft.length() > 4000) promptDraft = promptDraft.substring(promptDraft.length() - 4000);
-                    VectorConfig.customPrompt = promptDraft;
-                    VectorConfig.save();
-                });
-                playUiSound(); return true;
+                VectorConfig.customPrompt = promptDraft;
+                VectorConfig.save();
+                promptFocused = false;
+                playUiSound();
+                return true;
             }
             if (inside(mx, my, x + 182, boxY + 102, x + 332, boxY + 128)) {
-                VectorConfig.customPrompt = promptDraft; VectorConfig.save(); promptFocused = false; playUiSound(); return true;
-            }
-            if (inside(mx, my, x + 344, boxY + 102, x + 494, boxY + 128)) {
-                promptDraft = ""; VectorConfig.customPrompt = ""; VectorConfig.save(); promptFocused = true; return true;
+                promptDraft = "";
+                VectorConfig.customPrompt = "";
+                VectorConfig.save();
+                promptFocused = true;
+                return true;
             }
             if (inside(mx,my,x,boxY+153,x+250,boxY+180))
                 VectorPermissionStore.setBuiltInEnabled("inventory", !VectorPermissionStore.isBuiltInEnabled("inventory"));
@@ -1297,6 +1328,11 @@ public final class VectorScreen extends Screen {
             if (inside(mx, my, x + 136, y + 112, x + 260, y + 140)) { bindingAction = "menu"; return true; }
             if (inside(mx, my, x, y + 198, x + 260, y + 224)) {
                 VectorConfig.voiceGender = "female".equalsIgnoreCase(VectorConfig.voiceGender) ? "male" : "female";
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            if (inside(mx, my, x, y + 231, x + 260, y + 257)) {
+                VectorConfig.voiceAddressStyle = "english".equalsIgnoreCase(VectorConfig.voiceAddressStyle)
+                        ? "russian" : "english";
                 VectorConfig.save(); playUiSound(); return true;
             }
             if (inside(mx, my, rightX, y + 46, rightX + 255, y + 74)) {

@@ -244,7 +244,8 @@ class VectorConfigTest {
         Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
 
         VectorConfig.load(tempDir);
-        assertEquals(75, VectorConfig.phoneKey);
+        assertEquals(75, VectorConfig.menuKey);
+        assertEquals(80, VectorConfig.phoneKey);
         assertEquals(0.88f, VectorConfig.phoneScale);
 
         VectorConfig.phoneKey = 80;
@@ -268,8 +269,41 @@ class VectorConfigTest {
 
         VectorConfig.load(tempDir);
 
-        assertEquals(75, VectorConfig.phoneKey);
+        assertEquals(80, VectorConfig.phoneKey);
+        assertEquals(75, VectorConfig.menuKey);
         assertEquals(1.15f, VectorConfig.phoneScale);
+    }
+
+    @Test
+    void previousDefaultShortcutsMigrateToRequestedMenuAndPhoneKeys() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"),
+                "{\"menuKey\":74,\"phoneKey\":75}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals(75, VectorConfig.menuKey);
+        assertEquals(80, VectorConfig.phoneKey);
+    }
+
+    @Test
+    void addressTitleFollowsGenderAndSelectedLanguageStyle() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        assertEquals("господин", VectorConfig.addressTitle());
+
+        VectorConfig.voiceGender = "female";
+        assertEquals("госпожа", VectorConfig.addressTitle());
+
+        VectorConfig.voiceAddressStyle = "english";
+        assertEquals("мисс", VectorConfig.addressTitle());
+
+        VectorConfig.voiceGender = "male";
+        assertEquals("сэр", VectorConfig.addressTitle());
     }
 
     @Test
