@@ -63,6 +63,7 @@ public final class VectorClient implements ClientModInitializer {
         VectorMemoryStore.initialize(gameDirectory);
         VectorPhoneChatStore.initialize(gameDirectory);
         VectorStorageMemory.initialize(gameDirectory);
+        VectorWorldTrackers.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
         LocalQwenRuntime.warmupAsync();
@@ -113,6 +114,7 @@ public final class VectorClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
             VectorStorageMemory.tick(client);
+            VectorWorldTrackers.tick(client);
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
