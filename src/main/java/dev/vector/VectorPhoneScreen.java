@@ -576,8 +576,14 @@ public final class VectorPhoneScreen extends Screen {
                         "Не удалось получить ответ: " + (error == null || error.isBlank()
                                 ? "Неизвестная ошибка AI-провайдера." : error),
                         "Ошибка соединения"));
-        activePhoneRequest = phoneRequest;
-        schedulePhoneRequestTimeout(requestId, local, phoneRequest);
+        // A very fast provider may finish before askPhoneChat returns.
+        // Only attach the watchdog if this request is still the active one.
+        if (requestPending && activeRequestId == requestId) {
+            activePhoneRequest = phoneRequest;
+            schedulePhoneRequestTimeout(requestId, local, phoneRequest);
+        } else if (phoneRequest != null && phoneRequest.isCancelled()) {
+            phoneRequest.cancel();
+        }
     }
 
     private static void schedulePhoneRequestTimeout(long requestId, boolean local,
