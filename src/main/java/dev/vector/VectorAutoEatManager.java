@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public final class VectorAutoEatManager {
     private static final Pattern THRESHOLD_PATTERN =
-            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,32}([0-9]{1,2})");
+            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,32}([0-9]{1,3})");
     private static final int EATING_RETRY_TICKS = 36;
     private static final int MAX_INVENTORY_SLOTS = 36;
 
@@ -38,24 +38,31 @@ public final class VectorAutoEatManager {
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
-        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
-        boolean autoEatTopic = command.contains("автопоед") || command.contains("автоед")
-                || command.contains("следи") || command.contains("следить")
-                || command.contains("контролируй") || command.contains("отслеживай");
-        boolean enable = hungerTopic && autoEatTopic
-                || command.contains("включи автопоедание");
-        boolean disable = (command.contains("выключи") || command.contains("отключи")
-                || command.contains("перестань") || command.contains("не надо")
-                || command.contains("останови") || command.contains("не следи")
-                || command.contains("не контролируй") || command.contains("не отслеживай"))
-                && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
+        boolean enable = isEnableRequest(command);
+        boolean disable = isDisableRequest(command);
+        boolean thresholdUpdate = isThresholdUpdateRequest(command);
 
-        if (!enable && !disable) return false;
+        if (!enable && !disable && !thresholdUpdate) return false;
 
         if (disable) {
             VectorConfig.autoEatEnabled = false;
             VectorConfig.save();
-            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", "Контроль голода выключен.");
+            String reply = "Контроль голода выключен.";
+            VectorSessionContext.recordTurn(spokenText, reply);
+            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
+            return true;
+        }
+
+        if (thresholdUpdate && !enable) {
+            Matcher matcher = THRESHOLD_PATTERN.matcher(command);
+            if (matcher.find()) {
+                VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
+                VectorConfig.save();
+                String reply = "Порог автопоедания установлен на " + VectorConfig.autoEatThreshold
+                        + "/20. Автопоедание " + (VectorConfig.autoEatEnabled ? "включено." : "пока выключено.");
+                VectorSessionContext.recordTurn(spokenText, reply);
+                VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
+            }
             return true;
         }
 
@@ -76,9 +83,10 @@ public final class VectorAutoEatManager {
 
         VectorConfig.autoEatEnabled = true;
         VectorConfig.save();
-        VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ",
-                "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
-                        + "/20, до полного насыщения.");
+        String reply = "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
+                + "/20, до полного насыщения.";
+        VectorSessionContext.recordTurn(spokenText, reply);
+        VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
         return true;
     }
 
@@ -198,6 +206,38 @@ public final class VectorAutoEatManager {
         return best;
     }
 
+    static boolean isEnableRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
+        boolean automationIntent = containsAny(command,
+                "автопоед", "автоед", "следи", "следить", "контролируй", "отслеживай",
+                "не давай", "не позволяй", "не допускай", "опуск", "опуст", "поддерживай", "автоматическ",
+                "съешь", "ешь", "достань еду", "возьми еду", "восполняй", "пополни");
+        return hungerTopic && automationIntent || command.contains("включи автопоедание");
+    }
+
+    static boolean isThresholdUpdateRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        return (command.contains("голод") || command.contains("сытост"))
+                && containsAny(command, "порог", "лимит", "установи", "поставь");
+    }
+
+    static boolean isDisableRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
+        boolean disableIntent = containsAny(command, "выключи", "отключи", "перестань",
+                "не надо", "останови", "не следи", "не контролируй", "не отслеживай");
+        return disableIntent && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
+    }
+
+    private static boolean containsAny(String value, String... terms) {
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
     private static boolean isUndesirableFood(String id) {
         return id.equals("minecraft:rotten_flesh")
                 || id.equals("minecraft:spider_eye")
@@ -266,6 +306,11 @@ public final class VectorAutoEatManager {
 
     static int clampThreshold(int threshold) {
         return Math.max(1, Math.min(20, threshold));
+    }
+
+    public static void onSessionEnded() {
+        clearTracking();
+        lastNoFoodNoticeAge = Integer.MIN_VALUE;
     }
 
     static int parseThreshold(String command, int fallback) {

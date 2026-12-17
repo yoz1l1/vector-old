@@ -12,8 +12,10 @@ public final class GameActions {
 
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
-        if (VectorPlayerAssist.tryHandle(client, spokenText)) return true;
+        // Automation commands must be resolved before generic read-only
+        // status lookups such as "how hungry am I?".
         if (VectorAutoEatManager.tryHandle(client, spokenText)) return true;
+        if (VectorPlayerAssist.tryHandle(client, spokenText)) return true;
 
         String command = spokenText.trim().toLowerCase(java.util.Locale.ROOT);
 

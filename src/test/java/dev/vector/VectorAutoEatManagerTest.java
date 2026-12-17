@@ -11,6 +11,8 @@ class VectorAutoEatManagerTest {
         assertFalse(VectorAutoEatManager.shouldTrigger(4, 4));
         assertFalse(VectorAutoEatManager.shouldTrigger(20, 4));
         assertFalse(VectorAutoEatManager.shouldTrigger(-1, 4));
+        assertTrue(VectorAutoEatManager.shouldTrigger(9, 10));
+        assertFalse(VectorAutoEatManager.shouldTrigger(10, 10));
     }
 
     @Test
@@ -21,11 +23,38 @@ class VectorAutoEatManagerTest {
     }
 
     @Test
-    void parsesThresholdFromSpokenRussianCommand() {
+    void parsesThresholdFromSpokenRussianCommands() {
         assertEquals(4, VectorAutoEatManager.parseThreshold("следи за голодом ниже 4 единиц", 7));
         assertEquals(6, VectorAutoEatManager.parseThreshold("контролируй голод меньше 6", 4));
         assertEquals(7, VectorAutoEatManager.parseThreshold("следи за голодом", 7));
-        assertEquals(4, VectorAutoEatManager.parseThreshold("следи за голодом ниже к примеру 4 единиц голода", 7));
+        assertEquals(4, VectorAutoEatManager.parseThreshold(
+                "следи за голодом ниже к примеру 4 единиц голода", 7));
+        assertEquals(10, VectorAutoEatManager.parseThreshold(
+                "не давай голоду опускаться ниже 10 единиц", 4));
+        assertEquals(20, VectorAutoEatManager.parseThreshold("порог голода 100", 4));
+        assertEquals(10, VectorAutoEatManager.parseThreshold(
+                "создай модуль: следи за моим голодом ниже 10 единиц голода, "
+                        + "возьми любую еду из инвентаря и съешь до полного", 4));
         assertEquals(7, VectorAutoEatManager.parseThreshold("не следи за голодом", 7));
+    }
+
+    @Test
+    void recognizesNaturalLanguageAutoEatRulesButNotAdviceQuestions() {
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "создай модуль: следи за моим голодом ниже 10 единиц голода, "
+                        + "возьми любую еду из инвентаря и съешь до полного"));
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "не давай голоду опускаться ниже 10, автоматически съедай еду до полного"));
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "следи за голодом и установи порог 10"));
+        assertTrue(VectorAutoEatManager.isThresholdUpdateRequest(
+                "следи за голодом и установи порог 10"));
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "не допускай, чтобы голод опускался ниже 10"));
+        assertTrue(VectorAutoEatManager.isEnableRequest("следи за голодом"));
+        assertTrue(VectorAutoEatManager.isThresholdUpdateRequest("установи порог голода 10"));
+        assertFalse(VectorAutoEatManager.isEnableRequest("как мне быстро спустить мой голод?"));
+        assertTrue(VectorAutoEatManager.isDisableRequest("выключи автопоедание"));
+        assertTrue(VectorAutoEatManager.isDisableRequest("не следи за голодом"));
     }
 }
