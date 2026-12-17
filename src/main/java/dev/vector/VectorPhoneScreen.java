@@ -613,19 +613,23 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private static void timeoutPhoneRequest(long requestId, AIService.PhoneChatRequest request, boolean local) {
-        if (!claimPhoneRequestCompletion(requestId)) return;
-        clearPhoneRequestWatchdog(requestId);
-        if (request != null) request.cancel();
-        applyClaimedPhoneRequest(requestId, "error",
-                local
-                        ? "Локальная модель не ответила за 11 минут. Запрос отменён. Проверь её состояние и журнал VECTOR."
-                        : "Облачный ИИ не ответил за 100 секунд. Запрос отменён. Проверь подключение и API-ключи.",
-                "Превышено время ожидания");
+        synchronized (VectorPhoneScreen.class) {
+            if (!claimPhoneRequestCompletion(requestId)) return;
+            clearPhoneRequestWatchdog(requestId);
+            if (request != null) request.cancel();
+            applyClaimedPhoneRequest(requestId, "error",
+                    local
+                            ? "Локальная модель не ответила за 11 минут. Запрос отменён. Проверь её состояние и журнал VECTOR."
+                            : "Облачный ИИ не ответил за 130 секунд. Запрос отменён. Проверь подключение и API-ключи.",
+                    "Превышено время ожидания");
+        }
     }
 
     private static void completePhoneRequest(long requestId, String role, String message, String newStatus) {
-        if (!claimPhoneRequestCompletion(requestId)) return;
-        applyClaimedPhoneRequest(requestId, role, message, newStatus);
+        synchronized (VectorPhoneScreen.class) {
+            if (!claimPhoneRequestCompletion(requestId)) return;
+            applyClaimedPhoneRequest(requestId, role, message, newStatus);
+        }
     }
 
     /** Only one of the provider callback and watchdog may settle a request. */
