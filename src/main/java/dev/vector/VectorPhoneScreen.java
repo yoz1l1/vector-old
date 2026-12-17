@@ -132,6 +132,11 @@ public final class VectorPhoneScreen extends Screen {
     @Override public boolean shouldPause() { return false; }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Intentionally transparent: do not dim or blur the live world and HUD.
+    }
+
+    @Override
     public void tick() {
         if (closing && System.currentTimeMillis() - closingAt >= CLOSE_DURATION_MS) {
             if (client != null && client.currentScreen == this) client.setScreen(null);
