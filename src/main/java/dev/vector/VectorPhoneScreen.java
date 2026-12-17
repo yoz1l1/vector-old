@@ -12,6 +12,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Animated iPhone-inspired VECTOR chat panel that slides in from the right. */
 public final class VectorPhoneScreen extends Screen {
@@ -22,9 +23,13 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile boolean requestPending;
     private static volatile long requestSequence;
     private static volatile long activeRequestId;
+    private static volatile AIService.PhoneChatRequest activePhoneRequest;
+    private static final AtomicLong completedRequestId = new AtomicLong();
 
-    private static final long CLOUD_REQUEST_TIMEOUT_MS = 45_000L;
-    private static final long LOCAL_REQUEST_TIMEOUT_MS = 180_000L;
+    // Cloud failover may run two bounded 42-second attempts; local Qwen allows
+    // its 10-minute HTTP read timeout plus startup/cleanup margin.
+    private static final long CLOUD_REQUEST_TIMEOUT_MS = 100_000L;
+    private static final long LOCAL_REQUEST_TIMEOUT_MS = 660_000L;
 
     private final long openedAt = System.currentTimeMillis();
     private long closingAt;
@@ -487,7 +492,7 @@ public final class VectorPhoneScreen extends Screen {
         scrollOffset = 0;
 
         boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
-        AIService.askPhoneChat(outgoing, context,
+        AIService.PhoneChatRequest phoneRequest = AIService.askPhoneChat(outgoing, context,
                 answer -> completePhoneRequest(requestId, "assistant",
                         answer == null || answer.isBlank()
                                 ? "VECTOR вернул пустой ответ. Проверь выбранную модель и её журнал."
@@ -497,10 +502,12 @@ public final class VectorPhoneScreen extends Screen {
                         "Не удалось получить ответ: " + (error == null || error.isBlank()
                                 ? "Неизвестная ошибка AI-провайдера." : error),
                         "Ошибка соединения"));
-        schedulePhoneRequestTimeout(requestId, local);
+        activePhoneRequest = phoneRequest;
+        schedulePhoneRequestTimeout(requestId, local, phoneRequest);
     }
 
-    private static void schedulePhoneRequestTimeout(long requestId, boolean local) {
+    private static void schedulePhoneRequestTimeout(long requestId, boolean local,
+                                                     AIService.PhoneChatRequest request) {
         long timeout = local ? LOCAL_REQUEST_TIMEOUT_MS : CLOUD_REQUEST_TIMEOUT_MS;
         Thread watchdog = new Thread(() -> {
             try {
@@ -509,21 +516,39 @@ public final class VectorPhoneScreen extends Screen {
                 Thread.currentThread().interrupt();
                 return;
             }
-            completePhoneRequest(requestId, "error",
-                    local
-                            ? "Локальная модель не ответила за 3 минуты. Проверь её состояние и журнал VECTOR."
-                            : "Облачный ИИ не ответил за 45 секунд. Проверь подключение и API-ключи.",
-                    "Превышено время ожидания");
+            timeoutPhoneRequest(requestId, request, local);
         }, "VECTOR-Phone-Chat-Timeout");
         watchdog.setDaemon(true);
         watchdog.start();
     }
 
+    private static void timeoutPhoneRequest(long requestId, AIService.PhoneChatRequest request, boolean local) {
+        if (!claimPhoneRequestCompletion(requestId)) return;
+        if (request != null) request.cancel();
+        applyClaimedPhoneRequest(requestId, "error",
+                local
+                        ? "Локальная модель не ответила за 11 минут. Запрос отменён. Проверь её состояние и журнал VECTOR."
+                        : "Облачный ИИ не ответил за 100 секунд. Запрос отменён. Проверь подключение и API-ключи.",
+                "Превышено время ожидания");
+    }
+
     private static void completePhoneRequest(long requestId, String role, String message, String newStatus) {
+        if (!claimPhoneRequestCompletion(requestId)) return;
+        applyClaimedPhoneRequest(requestId, role, message, newStatus);
+    }
+
+    /** Only one of the provider callback and watchdog may settle a request. */
+    private static boolean claimPhoneRequestCompletion(long requestId) {
+        return requestPending && activeRequestId == requestId
+                && completedRequestId.compareAndSet(requestId - 1L, requestId);
+    }
+
+    private static void applyClaimedPhoneRequest(long requestId, String role, String message, String newStatus) {
         MinecraftClient current = MinecraftClient.getInstance();
         Runnable apply = () -> {
-            if (!requestPending || activeRequestId != requestId) return;
+            if (activeRequestId != requestId) return;
             requestPending = false;
+            activePhoneRequest = null;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
                 screen.appendVisibleMessage(role, message);
                 screen.status = newStatus;
@@ -538,8 +563,9 @@ public final class VectorPhoneScreen extends Screen {
 
         if (current == null) {
             synchronized (VectorPhoneScreen.class) {
-                if (!requestPending || activeRequestId != requestId) return;
+                if (activeRequestId != requestId) return;
                 requestPending = false;
+                activePhoneRequest = null;
                 VectorPhoneChatStore.append(role, message);
             }
         } else if (current.isOnThread()) {
