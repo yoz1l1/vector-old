@@ -117,6 +117,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorStorageMemory.tick(client);
             VectorWorldTrackers.tick(client);
             VectorReminderManager.tick(client);
+            VectorAutoEatManager.tick(client);
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
