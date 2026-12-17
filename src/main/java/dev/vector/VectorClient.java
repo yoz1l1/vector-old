@@ -21,9 +21,6 @@ public final class VectorClient implements ClientModInitializer {
     private static boolean recording;
     private static boolean pushToTalkWasPressed;
     private VoiceInput voiceInput;
-    private static VoiceInput promptVoiceInput;
-    private static volatile java.util.function.Consumer<String> promptListener;
-    private static volatile boolean promptRecording;
 
     public static void rebindPushToTalk(int keyCode) {
         VectorConfig.pushToTalkKey = keyCode;
@@ -105,19 +102,6 @@ public final class VectorClient implements ClientModInitializer {
                     }
                 }));
 
-        promptVoiceInput = new VoiceInput(modelPath,
-                text -> MinecraftClient.getInstance().execute(() -> {
-                    promptRecording = false;
-                    java.util.function.Consumer<String> listener = promptListener;
-                    promptListener = null;
-                    if (listener != null && !text.isBlank()) listener.accept(text);
-                }),
-                error -> MinecraftClient.getInstance().execute(() -> {
-                    promptRecording = false;
-                    promptListener = null;
-                    VectorHud.setProviderNotice("Vosk: " + error);
-                }));
-
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
             VectorExtensionManager.tick(client);
@@ -156,7 +140,6 @@ public final class VectorClient implements ClientModInitializer {
             VectorExtensionWorkerRuntime.shutdown();
             VectorExtensionManager.shutdown();
             voiceInput.close();
-            if (promptVoiceInput != null) promptVoiceInput.close();
             PoisonNoticeHud.reset();
             VoiceOutput.stop();
             LocalQwenRuntime.shutdown();
@@ -192,22 +175,6 @@ public final class VectorClient implements ClientModInitializer {
             }
         });
     }
-
-    public static boolean togglePromptDictation(java.util.function.Consumer<String> listener) {
-        if (promptVoiceInput == null) return false;
-        if (promptRecording) {
-            promptRecording = false;
-            // Keep the listener until VoiceInput emits the final transcript.
-            promptVoiceInput.stop();
-            return false;
-        }
-        promptListener = listener;
-        promptRecording = promptVoiceInput.start();
-        if (!promptRecording) promptListener = null;
-        return promptRecording;
-    }
-
-    public static boolean isPromptRecording() { return promptRecording; }
 
     private static void drawRounded(net.minecraft.client.gui.DrawContext context, int x, int y,
                                     int width, int height, int color) {
