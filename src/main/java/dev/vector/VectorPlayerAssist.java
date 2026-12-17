@@ -147,7 +147,7 @@ public final class VectorPlayerAssist {
     private static String ground(MinecraftClient client) {
         BlockPos below = client.player.getBlockPos().down();
         var state = client.world.getBlockState(below);
-        String block = state.getName().getString();
+        String block = state.getBlock().getName().getString();
         int blockLight = client.world.getLightLevel(LightType.BLOCK, below);
         int skyLight = client.world.getLightLevel(LightType.SKY, below);
         return "Под ногами: " + block + ". Освещённость: блок " + blockLight
