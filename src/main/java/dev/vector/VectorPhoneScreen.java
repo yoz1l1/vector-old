@@ -607,6 +607,27 @@ public final class VectorPhoneScreen extends Screen {
                 && completedRequestId.compareAndSet(requestId - 1L, requestId);
     }
 
+    private static void recordCompletedPhoneTurnFromStore(String role, String answer) {
+        if (!"assistant".equals(role) || answer == null || answer.isBlank()) return;
+        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(200);
+        String question = null;
+        for (int i = messages.size() - 2; i >= 0; i--) {
+            VectorPhoneChatStore.Message previous = messages.get(i);
+            if ("assistant".equals(previous.role()) || "error".equals(previous.role())) break;
+            if ("user".equals(previous.role())) {
+                question = previous.text();
+                break;
+            }
+        }
+        if (question == null || question.isBlank()) return;
+        String userText = question;
+        Thread historyWriter = new Thread(
+                () -> VectorMemoryStore.recordTurn(userText, answer),
+                "VECTOR-Phone-History-Write");
+        historyWriter.setDaemon(true);
+        historyWriter.start();
+    }
+
     private static void applyClaimedPhoneRequest(long requestId, String role, String message, String newStatus) {
         MinecraftClient current = MinecraftClient.getInstance();
         Runnable apply = () -> {
@@ -622,6 +643,7 @@ public final class VectorPhoneScreen extends Screen {
                 // The phone may have been closed while the request was running.
                 // Persist the reply so it appears the next time the phone is opened.
                 VectorPhoneChatStore.append(role, message);
+                recordCompletedPhoneTurnFromStore(role, message);
             }
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
         };
@@ -633,6 +655,7 @@ public final class VectorPhoneScreen extends Screen {
                 requestPending = false;
                 activePhoneRequest = null;
                 VectorPhoneChatStore.append(role, message);
+                recordCompletedPhoneTurnFromStore(role, message);
             }
         } else if (current.isOnThread()) {
             apply.run();
