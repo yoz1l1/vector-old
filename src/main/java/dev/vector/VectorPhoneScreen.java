@@ -241,10 +241,10 @@ public final class VectorPhoneScreen extends Screen {
                     || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("превыш")
                     ? 0xFFFFB8B8 : 0xFF85AFC2;
-            drawReadableText(c, visibleStatus, 27, 194, statusColor, false);
+            drawReadableText(c, visibleStatus, 27, 198, statusColor, false);
         }
 
-        int viewportTop = 207;
+        int viewportTop = 212;
         int viewportBottom = 521;
         List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
         int contentHeight = bubbles.isEmpty() ? 0
@@ -307,7 +307,9 @@ public final class VectorPhoneScreen extends Screen {
         int cursor = viewportTop + 9;
         int maxTextWidth = 230;
         for (VectorPhoneChatStore.Message message : chatMessages) {
-            List<OrderedText> lines = textRenderer.wrapLines(Text.literal(message.text()), maxTextWidth);
+            String visibleText = message.text().length() > 1600
+                    ? message.text().substring(0, 1597) + "…" : message.text();
+            List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
             int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.2f) + 28));
