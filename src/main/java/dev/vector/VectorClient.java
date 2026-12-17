@@ -52,32 +52,6 @@ public final class VectorClient implements ClientModInitializer {
         return menuKey == null ? "K" : menuKey.getBoundKeyLocalizedText().getString();
     }
 
-    private static void syncKeyBindingsFromOptions() {
-        boolean changed = false;
-        if (menuKey != null) {
-            int code = menuKey.getBoundKey().getCode();
-            if (VectorConfig.menuKey != code) { VectorConfig.menuKey = code; changed = true; }
-        }
-        if (phoneKey != null) {
-            int code = phoneKey.getBoundKey().getCode();
-            if (VectorConfig.phoneKey != code) { VectorConfig.phoneKey = code; changed = true; }
-        }
-        if (pushToTalkKey != null) {
-            int code = pushToTalkKey.getBoundKey().getCode();
-            if (VectorConfig.pushToTalkKey != code) { VectorConfig.pushToTalkKey = code; changed = true; }
-        }
-        if (changed) VectorConfig.save();
-    }
-
-    public static void rebindPhone(int keyCode) {
-        VectorConfig.phoneKey = keyCode;
-        if (phoneKey != null) {
-            phoneKey.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(keyCode));
-            KeyBinding.updateKeysByCode();
-        }
-        VectorConfig.save();
-    }
-
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
@@ -145,7 +119,6 @@ public final class VectorClient implements ClientModInitializer {
                 }));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            syncKeyBindingsFromOptions();
             GameAgent.tick(client);
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
