@@ -19,7 +19,7 @@ import java.util.List;
  * the phone transcript itself is never persisted across server connections.
  */
 public final class VectorPhoneChatStore {
-    private static final int MAX_MESSAGES = 200;
+    static final int MAX_MESSAGES = 500;
     private static final int MAX_MESSAGE_CHARS = 6000;
     private static volatile List<Message> cachedMessages = List.of();
 
