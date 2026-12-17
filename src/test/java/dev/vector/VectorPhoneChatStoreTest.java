@@ -66,7 +66,7 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void historyIsBoundedToMostRecentTwoHundredMessages() {
+    void historyIsBoundedToMostRecentFiveHundredMessages() {
         for (int i = 0; i < 505; i++) {
             assertTrue(VectorPhoneChatStore.append("user", "message-" + i));
         }
