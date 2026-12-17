@@ -29,13 +29,32 @@ public final class VectorPlayerAssist {
                 "времени в мире", "сколько сейчас времени", "какое сейчас время в мире",
                 "который час в игре")) return "time";
         if (containsAny(value, "здоров", "сердц", "хп")) return "health";
-        if (containsAny(value, "голод", "сытост", "уровень еды", "насколько я голод")) return "hunger";
+        if (isHungerStatusQuestion(value)) return "hunger";
         if (containsAny(value, "опыт", "уровень игрока", "мой уровень", "сколько xp")) return "experience";
         if (containsAny(value, "эффект", "зель", "бафф", "дебафф")) return "effects";
         if (containsAny(value, "прочност", "износ", "сломается", "состояние брони", "состояние инструмента")) return "durability";
         if (containsAny(value, "блок под ног", "что под ногами", "подо мной", "блок подо мной",
                 "свет под ногами", "блок прямо под ногами", "под ногами")) return "ground";
         return "";
+    }
+
+    static boolean isHungerStatusQuestion(String spokenText) {
+        if (spokenText == null || spokenText.isBlank()) return false;
+        String value = spokenText.toLowerCase(Locale.ROOT);
+
+        if (!containsAny(value, "голод", "сытост", "уровень еды")) return false;
+        // Requests for advice or automation are not status lookups. In particular,
+        // "как быстро спустить голод" must reach the conversational AI, while
+        // "следи за голодом" must reach the auto-eating command handler.
+        if (containsAny(value, "как", "почему", "что делать", "спуст", "сниз", "пониз",
+                "уменьш", "потрат", "убав", "следи", "следить", "контролируй",
+                "отслеживай", "не давай", "поддерживай", "автоматическ",
+                "автопоед", "автоед", "съешь", "ешь", "достань", "восполняй",
+                "пополни", "покушай")) return false;
+
+        return containsAny(value, "проверь", "покажи", "сколько", "какой",
+                "насколько", "уровень", "текущий", "сейчас", "посмотри")
+                || value.matches(".*голод\\s*[:=]?\\s*\\d+.*");
     }
 
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
