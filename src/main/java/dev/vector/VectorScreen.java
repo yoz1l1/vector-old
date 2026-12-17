@@ -945,6 +945,24 @@ public final class VectorScreen extends Screen {
                     tab = Tab.values()[i];
                     tabChangedAt = System.currentTimeMillis();
                     if (tab == Tab.MEMORY) {
+                        cachedMemoryEntries = null;
+                        cachedHistoryEntries = null;
+                    }
+                    playUiSound();
+                }
+                keyFocused = modelFocused = ttsKeyFocused = groqKeyFocused = geminiKeyFocused = false;
+                promptFocused = false;
+                return true;
+            }
+        }
+        int x = panelX + 198, y = panelY + 66 + 29;
+        float contentFade = ease(Math.min(1f, (System.currentTimeMillis() - tabChangedAt) / 180f));
+        double contentOffsetY = (1f - contentFade) * 5f;
+        mx = x + (mx - x) / 1.025;
+        my = y + (my - y - contentOffsetY) / 1.025;
+        if (!inside(mx, my, x, y,
+                panelX + panelWidth - 14, panelY + panelHeight - 30)) return true;
+        if (tab == Tab.MEMORY) {
             if (inside(mx, my, x, y, x + 104, y + 24)) {
                 memoryHistoryView = false;
                 memoryPage = 0;
