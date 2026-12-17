@@ -169,8 +169,6 @@ public final class AIService {
                     onError.accept(exception.getMessage() == null
                             ? exception.getClass().getSimpleName() : exception.getMessage());
                 }
-            } finally {
-                task.clearConnection(null);
             }
         }, "VECTOR-Phone-Chat");
         task.setWorker(worker);
