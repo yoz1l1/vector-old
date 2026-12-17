@@ -305,8 +305,8 @@ public final class AIService {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
-                String contextualPrompt = shouldIncludeConversationContext(localSelected, VectorConfig.shareConversationContext)
-                        ? buildConversationContext(userText) : userText;
+                String contextualPrompt = buildConversationContext(userText,
+                        shouldIncludeConversationContext(localSelected, VectorConfig.shareConversationContext));
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt, onProgress, onSpeechProgress);
                     if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
@@ -571,32 +571,55 @@ public final class AIService {
      * short follow-ups ("а в любой?", "и что насчёт этого?") understandable
      * without relying on provider-side conversation storage.
      */
-    private static String buildConversationContext(String currentPrompt) {
+    private static String buildConversationContext(String currentPrompt, boolean includeSharedHistory) {
         StringBuilder context = new StringBuilder();
-        java.util.List<JsonObject> history = VectorMemoryStore.recentHistory(8);
-        if (!history.isEmpty()) {
-            context.append("КРАТКАЯ ИСТОРИЯ ДИАЛОГА (от старых реплик к новым):\n");
-            for (JsonObject turn : history) {
-                String user = turn.has("user") ? turn.get("user").getAsString() : "";
-                String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
-                if (user.isBlank()) continue;
-                context.append("Пользователь: ").append(limitText(user, 500)).append('\n');
-                if (!assistant.isBlank())
-                    context.append("VECTOR: ").append(limitText(assistant, 500)).append('\n');
+
+        // The active server-session dialogue is always available for follow-ups.
+        // It is held in memory and is not loaded from older server sessions.
+        String sessionContext = VectorSessionContext.buildRecentContext(8, 4200);
+        if (!sessionContext.isBlank()) {
+            context.append("ДИАЛОГ ТЕКУЩЕЙ СЕРВЕРНОЙ СЕССИИ (от старых реплик к новым):\n")
+                    .append(sessionContext);
+        }
+
+        // The dedicated phone transcript is also session-scoped and may contain
+        // details that the voice interface needs to understand a cross-interface follow-up.
+        String phoneContext = VectorPhoneChatStore.buildRecentContext(16, 2600);
+        if (!phoneContext.isBlank()) {
+            if (!context.isEmpty()) context.append('\n');
+            context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА:\n").append(phoneContext);
+        }
+
+        // Older sessions and saved facts stay local unless the cloud-context switch
+        // is explicitly enabled. Local Qwen can use them without transmitting data.
+        if (includeSharedHistory) {
+            java.util.List<JsonObject> history = VectorMemoryStore.recentHistory(8);
+            if (!history.isEmpty()) {
+                if (!context.isEmpty()) context.append('\n');
+                context.append("ПРЕДЫДУЩАЯ ОБЩАЯ ИСТОРИЯ (старые сессии):\n");
+                for (JsonObject turn : history) {
+                    String user = turn.has("user") ? turn.get("user").getAsString() : "";
+                    String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
+                    if (user.isBlank()) continue;
+                    context.append("Пользователь: ").append(limitText(user, 450)).append('\n');
+                    if (!assistant.isBlank())
+                        context.append("VECTOR: ").append(limitText(assistant, 450)).append('\n');
+                }
+            }
+            java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(currentPrompt, 3);
+            if (!memories.isEmpty()) {
+                context.append("\nСОХРАНЁННЫЕ ФАКТЫ О ПРЕДПОЧТЕНИЯХ И КОНТЕКСТЕ:\n");
+                for (JsonObject memory : memories) {
+                    if (memory.has("content"))
+                        context.append("- ").append(limitText(memory.get("content").getAsString(), 350)).append('\n');
+                }
             }
         }
-        java.util.List<JsonObject> memories = VectorMemoryStore.searchMemories(currentPrompt, 3);
-        if (!memories.isEmpty()) {
-            context.append("\nСОХРАНЁННЫЕ ФАКТЫ О ПРЕДПОЧТЕНИЯХ И КОНТЕКСТЕ:\n");
-            for (JsonObject memory : memories) {
-                if (memory.has("content"))
-                    context.append("- ").append(limitText(memory.get("content").getAsString(), 350)).append('\n');
-            }
-        }
+
         if (context.length() == 0) return currentPrompt;
-        context.append("\nТЕКУЩИЙ ЗАПРОС (отвечай именно на него, учитывая контекст выше):\n")
+        context.append("\nПОСЛЕДНИЙ ЗАПРОС ПОЛЬЗОВАТЕЛЯ (отвечай именно на него):\n")
                 .append(currentPrompt == null ? "" : currentPrompt);
-        return limitText(context.toString(), 8500);
+        return limitText(context.toString(), 9000);
     }
 
     private static boolean isChatMode(String streamedJson) {
