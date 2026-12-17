@@ -53,7 +53,7 @@ public final class VectorAutoEatManager {
             return true;
         }
 
-        if (thresholdUpdate) {
+        if (thresholdUpdate && !enable) {
             Matcher matcher = THRESHOLD_PATTERN.matcher(command);
             if (matcher.find()) {
                 VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
