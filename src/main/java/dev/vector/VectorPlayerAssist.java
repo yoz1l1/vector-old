@@ -21,7 +21,8 @@ public final class VectorPlayerAssist {
     static String classifyRequest(String spokenText) {
         if (spokenText == null || spokenText.isBlank()) return "";
         String value = spokenText.toLowerCase(Locale.ROOT);
-        if (containsAny(value, "координат", "где я", "моя позиция", "мою позицию", "местополож")) return "position";
+        if (containsAny(value, "координат", "где я нахожусь", "где я сейчас", "моя позиция",
+                "мою позицию", "местополож", "в каком месте я")) return "position";
         if (containsAny(value, "биом")) return "biome";
         if (containsAny(value, "погод", "дожд", "гроз", "снег")) return "weather";
         if (containsAny(value, "игровое время", "время в игре", "время суток",
