@@ -349,8 +349,8 @@ public final class VectorScreen extends Screen {
      */
     private void drawOrb(DrawContext c, int cx, int cy, int accent) {
         long now = System.currentTimeMillis();
-        int rings = 7;
-        int sectors = 20;
+        int rings = 6;
+        int sectors = 18;
         int radius = 58;
         double yaw = now / 4300.0;
         double pitch = Math.sin(now / 5100.0) * 0.23;
@@ -362,7 +362,7 @@ public final class VectorScreen extends Screen {
         double[][] depth = new double[rings][sectors];
 
         // Soft atmospheric halo and two slow orbital tracks.
-        for (int layer = 0; layer < 4; layer++) {
+        for (int layer = 0; layer < 3; layer++) {
             int r = radius + 9 + layer * 5;
             int alpha = 13 - layer * 2;
             drawOrbEllipse(c, cx, cy, r, Math.max(9, r / 3), yaw * (layer % 2 == 0 ? 1.0 : -0.72),
@@ -462,30 +462,22 @@ public final class VectorScreen extends Screen {
             int y = y0 + dy * i / steps;
             int localAlpha = alpha;
             if (i == pulseStep) localAlpha = Math.min(220, alpha + 90);
-            if ((i & 1) == 0 || front > 0.58) {
+            if (i == pulseStep || i % 3 == 0 || (front > 0.7 && (i & 1) == 0)) {
                 c.fill(x, y, x + 1, y + 1, (localAlpha << 24) | rgb);
             }
         }
     }
 
     private void drawOrbEllipse(DrawContext c, int cx, int cy, int rx, int ry, double rotation, int color) {
-        int previousX = 0, previousY = 0;
-        for (int i = 0; i <= 36; i++) {
-            double angle = Math.PI * 2.0 * i / 36.0;
+        // Dotted ellipse sampling gives the orbital trails a fine glow at a fixed,
+        // low primitive count instead of rasterizing every pixel of every segment.
+        for (int i = 0; i < 40; i++) {
+            double angle = Math.PI * 2.0 * i / 40.0;
             double ex = Math.cos(angle) * rx;
             double ey = Math.sin(angle) * ry;
             int x = cx + (int) Math.round(ex * Math.cos(rotation) - ey * Math.sin(rotation));
             int y = cy + (int) Math.round(ex * Math.sin(rotation) + ey * Math.cos(rotation));
-            if (i > 0) {
-                int steps = Math.max(Math.abs(x - previousX), Math.abs(y - previousY));
-                for (int step = 0; step <= steps; step++) {
-                    int px = previousX + (x - previousX) * step / Math.max(1, steps);
-                    int py = previousY + (y - previousY) * step / Math.max(1, steps);
-                    c.fill(px, py, px + 1, py + 1, color);
-                }
-            }
-            previousX = x;
-            previousY = y;
+            c.fill(x, y, x + 2, y + 2, color);
         }
     }
 
