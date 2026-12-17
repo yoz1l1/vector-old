@@ -45,6 +45,12 @@ class VectorAutoEatManagerTest {
                         + "возьми любую еду из инвентаря и съешь до полного"));
         assertTrue(VectorAutoEatManager.isEnableRequest(
                 "не давай голоду опускаться ниже 10, автоматически съедай еду до полного"));
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "следи за голодом и установи порог 10"));
+        assertTrue(VectorAutoEatManager.isThresholdUpdateRequest(
+                "следи за голодом и установи порог 10"));
+        assertTrue(VectorAutoEatManager.isEnableRequest(
+                "не допускай, чтобы голод опускался ниже 10"));
         assertTrue(VectorAutoEatManager.isEnableRequest("следи за голодом"));
         assertTrue(VectorAutoEatManager.isThresholdUpdateRequest("установи порог голода 10"));
         assertFalse(VectorAutoEatManager.isEnableRequest("как мне быстро спустить мой голод?"));
