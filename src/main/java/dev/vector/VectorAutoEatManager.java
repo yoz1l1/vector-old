@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public final class VectorAutoEatManager {
     private static final Pattern THRESHOLD_PATTERN =
-            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,10}([0-9]{1,2})");
+            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,32}([0-9]{1,2})");
     private static final int EATING_RETRY_TICKS = 36;
     private static final int MAX_INVENTORY_SLOTS = 36;
 
@@ -46,7 +46,8 @@ public final class VectorAutoEatManager {
                 || command.contains("включи автопоедание");
         boolean disable = (command.contains("выключи") || command.contains("отключи")
                 || command.contains("перестань") || command.contains("не надо")
-                || command.contains("останови"))
+                || command.contains("останови") || command.contains("не следи")
+                || command.contains("не контролируй") || command.contains("не отслеживай"))
                 && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
 
         if (!enable && !disable) return false;
