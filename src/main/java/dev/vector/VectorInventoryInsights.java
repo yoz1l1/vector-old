@@ -32,7 +32,7 @@ public final class VectorInventoryInsights {
         if (client == null || client.player == null) return List.of();
         Map<String, ResourceCount> totals = new LinkedHashMap<>();
         for (String id : TRACKED_RESOURCES) {
-            var item = Registries.ITEM.get(net.minecraft.util.Identifier.of(id));
+            var item = Registries.ITEM.get(new net.minecraft.util.Identifier(id));
             if (item != net.minecraft.item.Items.AIR) {
                 totals.put(id, new ResourceCount(id, item.getName().getString(), 0));
             }
