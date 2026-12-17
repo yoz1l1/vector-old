@@ -212,7 +212,7 @@ public final class VectorAutoEatManager {
         boolean hungerTopic = command.contains("голод") || command.contains("сытост");
         boolean automationIntent = containsAny(command,
                 "автопоед", "автоед", "следи", "следить", "контролируй", "отслеживай",
-                "не давай", "не позволяй", "поддерживай", "автоматическ",
+                "не давай", "не позволяй", "не допускай", "опуск", "опуст", "поддерживай", "автоматическ",
                 "съешь", "ешь", "достань еду", "возьми еду", "восполняй", "пополни");
         return hungerTopic && automationIntent || command.contains("включи автопоедание");
     }
