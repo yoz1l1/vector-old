@@ -1,0 +1,253 @@
+package dev.vector;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.FoodComponent;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.screen.slot.Slot;
+import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.util.Hand;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Optional client-side hunger watcher. It only uses food already in the player's
+ * inventory and restores any temporary hotbar swap after the eating sequence.
+ */
+public final class VectorAutoEatManager {
+    private static final Pattern THRESHOLD_PATTERN =
+            Pattern.compile("(?:ниже|меньше|до|порог(?:а|ом)?)[^0-9]{0,10}([0-9]{1,2})");
+    private static final int EATING_RETRY_TICKS = 36;
+    private static final int MAX_INVENTORY_SLOTS = 36;
+
+    private static int assignedHotbarSlot = -1;
+    private static int swappedInventorySlot = -1;
+    private static int rememberedSelectedSlot = -1;
+    private static String expectedFoodId = "";
+    private static int nextAttemptAge;
+    private static int lastNoFoodNoticeAge = Integer.MIN_VALUE;
+
+    private VectorAutoEatManager() {}
+
+    private record FoodChoice(int inventorySlot, String itemId, int hunger, float saturation) {}
+
+    public static boolean tryHandle(MinecraftClient client, String spokenText) {
+        if (client == null || client.player == null || spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        boolean hungerTopic = command.contains("голод") || command.contains("сытост");
+        boolean autoEatTopic = command.contains("автопоед") || command.contains("автоед")
+                || command.contains("следи") || command.contains("следить")
+                || command.contains("контролируй") || command.contains("отслеживай");
+        boolean enable = hungerTopic && autoEatTopic
+                || command.contains("включи автопоедание");
+        boolean disable = (command.contains("выключи") || command.contains("отключи")
+                || command.contains("перестань") || command.contains("не надо")
+                || command.contains("останови"))
+                && (hungerTopic || command.contains("автопоед") || command.contains("автоед"));
+
+        if (!enable && !disable) return false;
+
+        if (disable) {
+            VectorConfig.autoEatEnabled = false;
+            VectorConfig.save();
+            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", "Контроль голода выключен.");
+            return true;
+        }
+
+        if (!VectorConfig.permissionInventory) {
+            VectorToastHud.show("VECTOR · ДОСТУП", "Автопоедание требует разрешения на работу с инвентарём.");
+            return true;
+        }
+
+        Matcher matcher = THRESHOLD_PATTERN.matcher(command);
+        if (matcher.find()) {
+            try {
+                VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
+            } catch (NumberFormatException ignored) {
+                VectorToastHud.show("VECTOR", "Порог голода должен быть числом от 1 до 20.");
+                return true;
+            }
+        }
+
+        VectorConfig.autoEatEnabled = true;
+        VectorConfig.save();
+        VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ",
+                "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
+                        + "/20, до полного насыщения.");
+        return true;
+    }
+
+    public static void tick(MinecraftClient client) {
+        if (client == null || client.player == null || client.interactionManager == null) {
+            clearTracking();
+            return;
+        }
+
+        if (!VectorConfig.autoEatEnabled || !VectorConfig.permissionInventory) {
+            restoreTemporarySwap(client);
+            return;
+        }
+
+        // Never take control while a container, inventory or another screen is open.
+        if (client.currentScreen != null
+                || client.player.currentScreenHandler != client.player.playerScreenHandler) return;
+        if (client.player.isUsingItem()) return;
+        if (client.player.age < nextAttemptAge) return;
+
+        PlayerInventory inventory = client.player.getInventory();
+        int foodLevel = client.player.getHungerManager().getFoodLevel();
+        if (foodLevel >= 20 || !shouldTrigger(foodLevel, VectorConfig.autoEatThreshold)) {
+            restoreTemporarySwap(client);
+            return;
+        }
+
+        if (assignedHotbarSlot >= 0) {
+            ItemStack held = inventory.getStack(assignedHotbarSlot);
+            String heldId = held.isEmpty() ? "" : Registries.ITEM.getId(held.getItem()).toString();
+            if (inventory.selectedSlot != assignedHotbarSlot
+                    || held.isEmpty() || !expectedFoodId.equals(heldId)) {
+                restoreTemporarySwap(client);
+            } else {
+                startEating(client);
+                return;
+            }
+        }
+
+        FoodChoice choice = findBestFood(inventory);
+        if (choice == null) {
+            if (lastNoFoodNoticeAge == Integer.MIN_VALUE
+                    || client.player.age - lastNoFoodNoticeAge >= 200) {
+                lastNoFoodNoticeAge = client.player.age;
+                VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ",
+                        "Голод низкий, но подходящей еды в инвентаре нет.");
+            }
+            nextAttemptAge = client.player.age + 40;
+            return;
+        }
+
+        rememberedSelectedSlot = inventory.selectedSlot;
+        expectedFoodId = choice.itemId();
+        if (choice.inventorySlot() <= 8) {
+            assignedHotbarSlot = choice.inventorySlot();
+            swappedInventorySlot = -1;
+        } else {
+            int hotbarTarget = findEmptyHotbarSlot(inventory);
+            if (hotbarTarget < 0) hotbarTarget = inventory.selectedSlot;
+            int screenSlot = findPlayerScreenSlot(client, choice.inventorySlot());
+            if (screenSlot < 0) {
+                nextAttemptAge = client.player.age + 20;
+                return;
+            }
+            client.interactionManager.clickSlot(client.player.playerScreenHandler.syncId,
+                    screenSlot, hotbarTarget, SlotActionType.SWAP, client.player);
+            assignedHotbarSlot = hotbarTarget;
+            swappedInventorySlot = choice.inventorySlot();
+        }
+
+        inventory.selectedSlot = assignedHotbarSlot;
+        startEating(client);
+    }
+
+    private static void startEating(MinecraftClient client) {
+        if (assignedHotbarSlot < 0 || client.player.isUsingItem()) return;
+        ItemStack food = client.player.getInventory().getStack(assignedHotbarSlot);
+        if (food.isEmpty() || food.getItem().getFoodComponent() == null) {
+            restoreTemporarySwap(client);
+            return;
+        }
+        client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
+        nextAttemptAge = client.player.age + EATING_RETRY_TICKS;
+    }
+
+    private static FoodChoice findBestFood(PlayerInventory inventory) {
+        FoodChoice best = null;
+        for (int slot = 0; slot < Math.min(MAX_INVENTORY_SLOTS, inventory.size()); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isEmpty()) continue;
+            FoodComponent food = stack.getItem().getFoodComponent();
+            if (food == null) continue;
+
+            String id = Registries.ITEM.getId(stack.getItem()).toString();
+            if (isUndesirableFood(id)) continue;
+            FoodChoice candidate = new FoodChoice(slot, id, food.getHunger(), food.getSaturationModifier());
+            if (best == null || candidate.hunger() > best.hunger()
+                    || (candidate.hunger() == best.hunger()
+                    && candidate.saturation() > best.saturation())) best = candidate;
+        }
+        return best;
+    }
+
+    private static boolean isUndesirableFood(String id) {
+        return id.equals("minecraft:rotten_flesh")
+                || id.equals("minecraft:spider_eye")
+                || id.equals("minecraft:poisonous_potato")
+                || id.equals("minecraft:pufferfish")
+                || id.equals("minecraft:chicken");
+    }
+
+    private static int findEmptyHotbarSlot(PlayerInventory inventory) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (inventory.getStack(slot).isEmpty()) return slot;
+        }
+        return -1;
+    }
+
+    private static int findPlayerScreenSlot(MinecraftClient client, int inventorySlot) {
+        for (int i = 0; i < client.player.playerScreenHandler.slots.size(); i++) {
+            Slot candidate = client.player.playerScreenHandler.slots.get(i);
+            if (candidate.inventory == client.player.getInventory()
+                    && candidate.getIndex() == inventorySlot) return i;
+        }
+        return -1;
+    }
+
+    private static void restoreTemporarySwap(MinecraftClient client) {
+        if (assignedHotbarSlot < 0) return;
+        PlayerInventory inventory = client.player.getInventory();
+        if (swappedInventorySlot >= 0
+                && client.player.currentScreenHandler == client.player.playerScreenHandler) {
+            int screenSlot = findPlayerScreenSlot(client, swappedInventorySlot);
+            ItemStack hotbarStack = inventory.getStack(assignedHotbarSlot);
+            String currentId = hotbarStack.isEmpty()
+                    ? "" : Registries.ITEM.getId(hotbarStack.getItem()).toString();
+            if (screenSlot >= 0 && (hotbarStack.isEmpty() || expectedFoodId.equals(currentId))) {
+                client.interactionManager.clickSlot(client.player.playerScreenHandler.syncId,
+                        screenSlot, assignedHotbarSlot, SlotActionType.SWAP, client.player);
+            }
+        }
+        if (inventory.selectedSlot == assignedHotbarSlot && rememberedSelectedSlot >= 0) {
+            inventory.selectedSlot = rememberedSelectedSlot;
+        }
+        clearTracking();
+    }
+
+    private static void clearTracking() {
+        assignedHotbarSlot = -1;
+        swappedInventorySlot = -1;
+        rememberedSelectedSlot = -1;
+        expectedFoodId = "";
+        nextAttemptAge = 0;
+    }
+
+    static boolean shouldTrigger(int foodLevel, int threshold) {
+        return foodLevel >= 0 && foodLevel < 20 && foodLevel < clampThreshold(threshold);
+    }
+
+    static int clampThreshold(int threshold) {
+        return Math.max(1, Math.min(20, threshold));
+    }
+
+    static int parseThreshold(String command, int fallback) {
+        if (command == null) return clampThreshold(fallback);
+        Matcher matcher = THRESHOLD_PATTERN.matcher(command.toLowerCase(Locale.ROOT));
+        if (!matcher.find()) return clampThreshold(fallback);
+        try {
+            return clampThreshold(Integer.parseInt(matcher.group(1)));
+        } catch (NumberFormatException ignored) {
+            return clampThreshold(fallback);
+        }
+    }
+}
