@@ -42,6 +42,13 @@ class VectorPhoneScreenTest {
     }
 
     @Test
+    void defaultDisplayScaleMakesTheHandsetMoreCompact() {
+        float scale = VectorPhoneScreen.displayedScale(0.88f, 1280, 720);
+        assertEquals(0.5808f, scale, 0.0001f);
+        assertTrue(scale < 0.6336f);
+    }
+
+    @Test
     void phoneIsDockedToTheBottomAndRightWithAnEightPixelInset() {
         assertEquals(360, VectorPhoneScreen.bottomDockY(480, 120));
         assertEquals(636, VectorPhoneScreen.bottomDockY(720, 84));
