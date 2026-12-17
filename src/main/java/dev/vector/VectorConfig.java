@@ -178,6 +178,11 @@ public final class VectorConfig {
             pushToTalkKey = getInt(json, "pushToTalkKey", 86);
             menuKey = getInt(json, "menuKey", 75);
             phoneKey = getInt(json, "phoneKey", 80);
+            // Migrate the previous built-in defaults to the requested K/P layout.
+            if (menuKey == 74 && phoneKey == 75) {
+                menuKey = 75;
+                phoneKey = 80;
+            }
             phoneScale = Math.max(0.65f, Math.min(1.15f, getFloat(json, "phoneScale", 0.88f)));
             backgroundColor = getInt(json, "backgroundColor", 0x182535);
             accentColor = getInt(json, "accentColor", 0x55D8FF);
