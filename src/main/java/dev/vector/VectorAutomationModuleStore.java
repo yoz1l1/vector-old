@@ -191,7 +191,54 @@ public final class VectorAutomationModuleStore {
         return id;
     }
 
+    /** Returns a validated, integrity-checked specification for the natural-language editor. */
+    public static synchronized String readEditableSpec(String id) throws IOException {
+        if (!VectorExtensionStore.isRegistered(id)
+                || "pending_approval".equals(VectorExtensionStore.getStatus(id))) {
+            throw new IOException("Сначала одобри установку модуля.");
+        }
+        loadRule(id);
+        Path directory = VectorExtensionStore.getExtensionDirectory(id);
+        Path extensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+        Path realDirectory = directory.toRealPath();
+        if (!realDirectory.startsWith(extensionsRoot)
+                || !realDirectory.equals(directory.toAbsolutePath().normalize())) {
+            throw new IOException("Каталог модуля находится вне хранилища расширений.");
+        }
+        Path realFile = realDirectory.resolve("automation.json").toRealPath();
+        if (!realFile.startsWith(realDirectory) || !Files.isRegularFile(realFile)
+                || Files.size(realFile) > MAX_SPEC_BYTES) {
+            throw new IOException("Спецификация модуля отсутствует или превышает допустимый размер.");
+        }
+        return Files.readString(realFile, StandardCharsets.UTF_8);
+    }
+
+    /** Applies a complete v3 specification to an existing module while preserving its ID and grants. */
+    public static synchronized String updateExistingModule(String id, String modelResponse) throws IOException {
+        if (!VectorExtensionStore.isRegistered(id)
+                || "pending_approval".equals(VectorExtensionStore.getStatus(id))) {
+            throw new IOException("Редактировать можно только одобренный модуль.");
+        }
+        loadRule(id);
+        JsonObject model = parseObject(modelResponse);
+        if (!model.has("triggers")) {
+            throw new IOException("Редактор должен вернуть полную спецификацию модуля схемы v3.");
+        }
+        return createPendingMultiTriggerModule(model, id);
+    }
+
     private static String createPendingMultiTriggerModule(JsonObject model) throws IOException {
+        return createPendingMultiTriggerModule(model, null);
+    }
+
+    private static String createPendingMultiTriggerModule(JsonObject model, String existingId) throws IOException {
+        if (existingId != null) {
+            if (!VectorExtensionStore.isRegistered(existingId)
+                    || "pending_approval".equals(VectorExtensionStore.getStatus(existingId))) {
+                throw new IOException("Сначала одобри установку модуля; черновики редактировать нельзя.");
+            }
+            loadRule(existingId);
+        }
         java.util.Set<String> allowedKeys = new java.util.HashSet<>(
                 Set.of("displayName", "triggers", "cooldownSeconds", "operations"));
         if (model.has("matchMode")) allowedKeys.add("matchMode");
@@ -288,7 +335,9 @@ public final class VectorAutomationModuleStore {
             permissions.put(permissionId, description);
         }
 
-        String id = "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String id = existingId == null
+                ? "auto_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
+                : existingId;
         JsonObject spec = new JsonObject();
         spec.addProperty("schemaVersion", 3);
         spec.addProperty("id", id);
@@ -317,29 +366,71 @@ public final class VectorAutomationModuleStore {
         }
         spec.add("operations", storedOperations);
 
-        if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
-            throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
-        }
-        Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
-        Path specFile = extensionDirectory.resolve("automation.json").normalize();
-        try {
-            Files.createDirectories(extensionDirectory);
-            Path realExtensionDirectory = extensionDirectory.toRealPath();
+        if (existingId == null) {
+            if (!VectorExtensionStore.registerPendingExtension(id, displayName, "1.0.0", permissions)) {
+                throw new IOException("Не удалось зарегистрировать расширение в постоянном реестре.");
+            }
+            Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
+            Path specFile = extensionDirectory.resolve("automation.json").normalize();
+            try {
+                Files.createDirectories(extensionDirectory);
+                Path realExtensionDirectory = extensionDirectory.toRealPath();
+                Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
+                if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
+                    throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
+                }
+                writeAtomic(realExtensionDirectory.resolve("automation.json"), spec.toString());
+                if (!VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json")) {
+                    throw new IOException("Не удалось записать SHA-256 контрольную сумму automation.json.");
+                }
+            } catch (IOException | RuntimeException exception) {
+                VectorPermissionStore.setExtensionEnabled(id, false);
+                VectorExtensionStore.setStatus(id, "failed");
+                try { Files.deleteIfExists(specFile); } catch (IOException ignored) {}
+                throw new IOException("Модуль зарегистрирован, но не удалось записать его спецификацию: "
+                        + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
+                        exception);
+            }
+        } else {
+            Path extensionDirectory = VectorExtensionStore.getExtensionDirectory(id);
             Path realExtensionsRoot = VectorExtensionStore.getExtensionsDirectory().toRealPath();
-            if (!realExtensionDirectory.startsWith(realExtensionsRoot)) {
-                throw new IOException("Каталог расширения выходит за пределы vector-data/extensions.");
+            Path realExtensionDirectory = extensionDirectory.toRealPath();
+            if (!realExtensionDirectory.startsWith(realExtensionsRoot)
+                    || !realExtensionDirectory.equals(extensionDirectory.toAbsolutePath().normalize())) {
+                throw new IOException("Каталог модуля выходит за пределы vector-data/extensions.");
             }
-            writeAtomic(realExtensionDirectory.resolve("automation.json"), spec.toString());
-            if (!VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json")) {
-                throw new IOException("Не удалось записать SHA-256 контрольную сумму automation.json.");
+            Path realSpecFile = realExtensionDirectory.resolve("automation.json").toRealPath();
+            if (!realSpecFile.startsWith(realExtensionDirectory) || !Files.isRegularFile(realSpecFile)
+                    || Files.size(realSpecFile) > MAX_SPEC_BYTES) {
+                throw new IOException("Файл automation.json отсутствует или имеет недопустимый путь/размер.");
             }
-        } catch (IOException | RuntimeException exception) {
-            VectorPermissionStore.setExtensionEnabled(id, false);
-            VectorExtensionStore.setStatus(id, "failed");
-            try { Files.deleteIfExists(specFile); } catch (IOException ignored) {}
-            throw new IOException("Модуль зарегистрирован, но не удалось записать его спецификацию: "
-                    + (exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage()),
-                    exception);
+            String previousSpec = Files.readString(realSpecFile, StandardCharsets.UTF_8);
+            try {
+                writeAtomic(realSpecFile, spec.toString());
+                if (!VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json")) {
+                    throw new IOException("Не удалось обновить SHA-256 контрольную сумму automation.json.");
+                }
+                String nextVersion = incrementPatchVersion(VectorExtensionStore.getVersion(id));
+                if (!VectorExtensionStore.updateExtension(id, displayName, nextVersion, permissions)) {
+                    throw new IOException("Не удалось обновить manifest и разрешения существующего модуля.");
+                }
+            } catch (Exception exception) {
+                boolean restored = false;
+                try {
+                    writeAtomic(realSpecFile, previousSpec);
+                    restored = VectorExtensionStore.recordPackageFileIntegrity(id, "automation.json");
+                } catch (Exception rollbackError) {
+                    VectorExtensionManager.log(id, "ОШИБКА отката редактора модулей: " + rollbackError.getMessage());
+                }
+                if (!restored) {
+                    VectorExtensionStore.disableExtension(id);
+                    VectorExtensionManager.log(id, "Модуль отключён: не удалось гарантированно восстановить прежнюю спецификацию.");
+                }
+                throw new IOException("Не удалось обновить модуль; прежняя конфигурация "
+                        + (restored ? "восстановлена." : "не подтверждена, модуль отключён.")
+                        + " Причина: " + (exception.getMessage() == null
+                        ? exception.getClass().getSimpleName() : exception.getMessage()), exception);
+            }
         }
         VectorAutomationRuntime.invalidate(id);
         return id;
@@ -554,6 +645,20 @@ public final class VectorAutomationModuleStore {
 
     private static String sanitizeMessage(String value) {
         return value.replaceAll("[\\p{Cntrl}§]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static String incrementPatchVersion(String version) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("^(\\d+)\\.(\\d+)\\.(\\d+)$")
+                .matcher(version == null ? "" : version);
+        if (!matcher.matches()) return "1.0.1";
+        try {
+            long patch = Long.parseLong(matcher.group(3));
+            if (patch == Long.MAX_VALUE) return matcher.group(1) + "." + matcher.group(2) + ".1";
+            return matcher.group(1) + "." + matcher.group(2) + "." + (patch + 1);
+        } catch (NumberFormatException exception) {
+            return "1.0.1";
+        }
     }
 
     private static void writeAtomic(Path destination, String content) throws IOException {
