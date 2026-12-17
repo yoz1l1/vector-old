@@ -183,7 +183,8 @@ public final class VectorScreen extends Screen {
         }
         c.getMatrices().pop();
         c.disableScissor();
-        c.drawText(textRenderer, Text.literal(keyName(VectorConfig.menuKey) + "  /  ЗАКРЫТЬ"), panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
+        c.drawText(textRenderer, Text.literal(VectorPhoneHud.compactKey(VectorClient.getMenuKeyLabel()) + "  /  ЗАКРЫТЬ"),
+                panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
         c.getMatrices().pop();
         super.render(c, mouseX, mouseY, delta);
     }
