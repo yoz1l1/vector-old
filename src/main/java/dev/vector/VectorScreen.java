@@ -456,7 +456,10 @@ public final class VectorScreen extends Screen {
                     x, y + 31, 0xFF8BE0FF, false);
             c.drawText(textRenderer, Text.literal("Переписка хранится локально на этом компьютере."),
                     x, y + 45, 0xFFB5C9D8, false);
-            if (cachedHistoryEntries == null) cachedHistoryEntries = VectorMemoryStore.recentHistory(100);
+            if (cachedHistoryEntries == null) {
+                cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
+                java.util.Collections.reverse(cachedHistoryEntries);
+            }
             java.util.List<com.google.gson.JsonObject> entries = cachedHistoryEntries;
             int pageCount = Math.max(1, (entries.size() + 4) / 5);
             historyPage = Math.max(0, Math.min(historyPage, pageCount - 1));
