@@ -708,13 +708,14 @@ public final class VectorScreen extends Screen {
             int statusWidth = textRenderer.getWidth(status);
             c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
                     "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
-            drawModuleTrashIcon(c, x + 327, rowY);
+            drawButton(c, x + 327, rowY, 20, 22, "✎", accent);
+            drawModuleTrashIcon(c, x + 351, rowY);
         }
         if (listPageCount > 1) {
             c.drawText(textRenderer, Text.literal((extensionListPage + 1) + "/" + listPageCount),
-                    x + 366, sectionY + 24, 0xFFB8CCD9, false);
-            drawButton(c, x + 390, sectionY + 16, 34, 22, "‹", accent);
-            drawButton(c, x + 430, sectionY + 16, 34, 22, "›", accent);
+                    x + 374, sectionY + 24, 0xFFB8CCD9, false);
+            drawButton(c, x + 400, sectionY + 16, 34, 22, "‹", accent);
+            drawButton(c, x + 440, sectionY + 16, 34, 22, "›", accent);
         }
 
         String selectedId = ids.get(selectedExtensionIndex);
@@ -1191,14 +1192,14 @@ public final class VectorScreen extends Screen {
             int listPageCount = Math.max(1, (ids.size() + 1) / 2);
             extensionListPage = Math.max(0, Math.min(extensionListPage, listPageCount - 1));
             int listStart = extensionListPage * 2;
-            if (listPageCount > 1 && inside(mx, my, x + 390, sectionY + 16, x + 424, sectionY + 38)) {
+            if (listPageCount > 1 && inside(mx, my, x + 400, sectionY + 16, x + 434, sectionY + 38)) {
                 extensionListPage = Math.max(0, extensionListPage - 1);
                 selectedExtensionIndex = extensionListPage * 2;
                 extensionPermissionPage = 0;
                 playUiSound();
                 return true;
             }
-            if (listPageCount > 1 && inside(mx, my, x + 430, sectionY + 16, x + 464, sectionY + 38)) {
+            if (listPageCount > 1 && inside(mx, my, x + 440, sectionY + 16, x + 474, sectionY + 38)) {
                 extensionListPage = Math.min(listPageCount - 1, extensionListPage + 1);
                 selectedExtensionIndex = extensionListPage * 2;
                 extensionPermissionPage = 0;
@@ -1208,7 +1209,24 @@ public final class VectorScreen extends Screen {
             for (int i = listStart; i < Math.min(listStart + 2, ids.size()); i++) {
                 int rowY = sectionY + 16 + (i - listStart) * 25;
                 String rowId = ids.get(i);
-                if (inside(mx, my, x + 327, rowY, x + 349, rowY + 22)) {
+                if (inside(mx, my, x + 327, rowY, x + 347, rowY + 22)) {
+                    if ("pending_approval".equals(VectorExtensionStore.getStatus(rowId))) {
+                        showExtensionNotice("Сначала одобри установку модуля, затем его можно редактировать.");
+                    } else {
+                        try {
+                            VectorAutomationModuleStore.readEditableSpec(rowId);
+                            if (client != null) client.setScreen(new VectorExtensionBuilderScreen(this, rowId));
+                        } catch (Exception exception) {
+                            String reason = exception.getMessage() == null
+                                    ? "У модуля нет поддерживаемой спецификации automation.json."
+                                    : exception.getMessage();
+                            showExtensionNotice("Этот модуль нельзя редактировать здесь: " + reason);
+                        }
+                    }
+                    playUiSound();
+                    return true;
+                }
+                if (inside(mx, my, x + 351, rowY, x + 373, rowY + 22)) {
                     long now = System.currentTimeMillis();
                     if (!rowId.equals(pendingDeleteExtensionId) || now >= pendingDeleteUntil) {
                         pendingDeleteExtensionId = rowId;
