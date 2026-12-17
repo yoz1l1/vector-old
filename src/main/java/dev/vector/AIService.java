@@ -120,7 +120,7 @@ public final class AIService {
                     VectorHud.setProviderNotice(fallbackNotice(provider, used, false));
                 }
                 onSuccess.accept(limitText(answer.trim(), 6000));
-            } catch (Exception exception) {
+            } catch (Exception | LinkageError exception) {
                 onError.accept(exception.getMessage() == null
                         ? exception.getClass().getSimpleName() : exception.getMessage());
             }

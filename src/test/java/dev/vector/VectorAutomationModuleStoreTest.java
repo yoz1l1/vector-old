@@ -30,7 +30,9 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("health_below"));
         assertTrue(contract.contains("hud.notify"));
         assertTrue(contract.contains("hud.notify_voice"));
-        assertTrue(contract.contains("private left-side toast"));
+        assertTrue(contract.contains("voice.speak"));
+        assertTrue(contract.contains("visible private toast"));
+        assertTrue(contract.contains("For text only, use hud.notify"));
         assertTrue(contract.contains("«ниже 4 HP»"));
         assertTrue(contract.contains("«ниже 4 сердец»"));
         assertTrue(contract.contains("Do not output permissions"));

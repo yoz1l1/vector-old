@@ -21,6 +21,7 @@ public final class VectorHud {
     private static volatile String providerNotice = "";
     private static volatile long responseToken;
     private static volatile boolean speechStartedForRequest;
+    private static volatile long lastStreamingUpdateAt;
     private static float scrollPosition;
 
     private VectorHud() {}
@@ -43,11 +44,14 @@ public final class VectorHud {
 
     /** Called after the streamed audio queue has fully drained. */
     public static void markSpeechFinished() {
-        if (speechStartedForRequest) visibleUntil = System.currentTimeMillis() + 3000L;
+        // Always end the live panel, including text-only streams and cancelled TTS.
+        visibleUntil = System.currentTimeMillis() + 1_800L;
+        lastStreamingUpdateAt = 0L;
     }
 
     public static void setStreamingResponse(String value) {
         response = value == null ? "" : value;
+        lastStreamingUpdateAt = System.currentTimeMillis();
         visibleUntil = Long.MAX_VALUE;
     }
 
@@ -135,6 +139,7 @@ public final class VectorHud {
         response = "";
         shownAt = 0L;
         visibleUntil = 0L;
+        lastStreamingUpdateAt = 0L;
     }
 
     public static void render(DrawContext context) {
@@ -142,6 +147,12 @@ public final class VectorHud {
         if (client.player == null || client.options == null || client.options.hudHidden) return;
 
         long now = System.currentTimeMillis();
+        // A failed audio callback must never leave the live dialogue on screen forever.
+        if (visibleUntil == Long.MAX_VALUE && lastStreamingUpdateAt > 0L
+                && now - lastStreamingUpdateAt > 15_000L) {
+            visibleUntil = now + 1_000L;
+            lastStreamingUpdateAt = 0L;
+        }
         if (now >= visibleUntil || (request.isBlank() && response.isBlank())) {
             clear();
             return;

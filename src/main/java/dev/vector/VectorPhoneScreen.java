@@ -20,6 +20,11 @@ public final class VectorPhoneScreen extends Screen {
     private static final long OPEN_DURATION_MS = 760L;
     private static final long CLOSE_DURATION_MS = 520L;
     private static volatile boolean requestPending;
+    private static volatile long requestSequence;
+    private static volatile long activeRequestId;
+
+    private static final long CLOUD_REQUEST_TIMEOUT_MS = 45_000L;
+    private static final long LOCAL_REQUEST_TIMEOUT_MS = 180_000L;
 
     private final long openedAt = System.currentTimeMillis();
     private long closingAt;
@@ -50,7 +55,8 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     static float displayedScale(float configured, int screenWidth, int screenHeight) {
-        float preferred = MathHelper.clamp(configured, 0.65f, 1.15f) * 0.64f;
+        // Keep text readable even when the user chooses the smallest handset size.
+        float preferred = Math.max(0.52f, MathHelper.clamp(configured, 0.65f, 1.15f) * 0.72f);
         float widthLimit = Math.max(0.01f, (screenWidth - 16f) / BASE_WIDTH);
         // Keep a visible margin above the screen bottom while still docking to it.
         float heightLimit = Math.max(0.01f, (screenHeight - 16f) * 0.82f / BASE_HEIGHT);
@@ -146,9 +152,7 @@ public final class VectorPhoneScreen extends Screen {
         // The resting position is always bottom-right docked; the opening motion rises into it.
         phoneY = Math.round(targetY + (physicalHeight + 20) * (1f - openProgress));
 
-        int dimAlpha = Math.round(112f * openProgress);
-        if (dimAlpha > 0) context.fill(0, 0, sw, sh, (dimAlpha << 24) | 0x00040A10);
-
+        // Leave the live Minecraft world and vanilla chat HUD visible behind the handset.
         context.getMatrices().push();
         context.getMatrices().translate(phoneX, phoneY, 0);
         context.getMatrices().scale(phoneScale, phoneScale, 1f);
@@ -200,23 +204,44 @@ public final class VectorPhoneScreen extends Screen {
         // Conversation surface and provider / privacy state.
         rounded(c, 12, 112, 336, 424, 24, 0xFF111E2A);
         rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
-        c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 127, 0xFFDCEAF2, true);
-        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 143, 0xFF7395A8, false);
-        String contextStatus = requestPending ? "VECTOR ДУМАЕТ…"
-                : "local".equalsIgnoreCase(VectorConfig.aiProvider) ? "QWEN · ЛОКАЛЬНО"
-                : VectorConfig.shareConversationContext ? "КОНТЕКСТ: ВКЛЮЧЁН"
-                : "КОНТЕКСТ: ВЫКЛЮЧЕН";
-        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(contextStatus, 164)), 177, 143,
-                requestPending ? 0xFF79DDF5 : 0xFF8DAFC0, false);
+        c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 126, 0xFFDCEAF2, true);
+        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 141, 0xFF7395A8, false);
+
+        boolean localContext = "local".equalsIgnoreCase(VectorConfig.aiProvider);
+        String contextStatus = localContext ? "QWEN · КОНТЕКСТ ВКЛЮЧЁН"
+                : VectorConfig.shareConversationContext ? "КОНТЕКСТ ВКЛЮЧЁН" : "КОНТЕКСТ ВЫКЛЮЧЕН";
+        c.drawText(textRenderer, Text.literal(contextStatus), 27, 154,
+                localContext || VectorConfig.shareConversationContext ? 0xFF82DDBA : 0xFFFFC77A, false);
+        if (!localContext) {
+            boolean enabled = VectorConfig.shareConversationContext;
+            rounded(c, 266, 148, 72, 18, 8, enabled ? 0xFF254B43 : 0xFF17516A);
+            c.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ВЫКЛ." : "ВКЛЮЧИТЬ"),
+                    302, 153, 0xFFF0FAFC);
+        }
+
+        String contextHint = localContext
+                ? "Qwen автоматически учитывает историю этого чата."
+                : VectorConfig.shareConversationContext
+                    ? "Последние реплики помогают VECTOR понимать продолжение беседы."
+                    : "Включи контекст: последние реплики помогут VECTOR понимать продолжение разговора.";
+        List<OrderedText> contextHintLines = textRenderer.wrapLines(Text.literal(contextHint), 302);
+        int hintY = 166;
+        for (int i = 0; i < Math.min(2, contextHintLines.size()); i++) {
+            c.drawText(textRenderer, contextHintLines.get(i), 27, hintY,
+                    0xFF91AFC0, false);
+            hintY += 9;
+        }
+
         String visibleStatus = status == null || status.isBlank() ? "" : textRenderer.trimToWidth(status, 304);
         if (!visibleStatus.isBlank()) {
             int statusColor = status.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
+                    || status.toLowerCase(java.util.Locale.ROOT).contains("превыш")
                     ? 0xFFFFB8B8 : 0xFF85AFC2;
-            c.drawText(textRenderer, Text.literal(visibleStatus), 27, 157, statusColor, false);
+            c.drawText(textRenderer, Text.literal(visibleStatus), 27, 185, statusColor, false);
         }
 
-        int viewportTop = 169;
+        int viewportTop = 199;
         int viewportBottom = 521;
         List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
         int contentHeight = bubbles.isEmpty() ? 0
@@ -407,6 +432,15 @@ public final class VectorPhoneScreen extends Screen {
             }
             return true;
         }
+        if (!"local".equalsIgnoreCase(VectorConfig.aiProvider)
+                && inside(localX, localY, 266, 148, 338, 166)) {
+            VectorConfig.shareConversationContext = !VectorConfig.shareConversationContext;
+            VectorConfig.save();
+            status = VectorConfig.shareConversationContext
+                    ? "Контекст включён: последние реплики будут передаваться облачному ИИ."
+                    : "Контекст выключен: облачный ИИ будет получать только новое сообщение.";
+            return true;
+        }
         if (inside(localX, localY, 19, 547, 291, 598)) {
             inputFocused = true;
             return true;
@@ -447,49 +481,76 @@ public final class VectorPhoneScreen extends Screen {
         inputFocused = true;
         appendVisibleMessage("user", outgoing);
         requestPending = true;
+        long requestId = ++requestSequence;
+        activeRequestId = requestId;
         status = "VECTOR формирует ответ";
         scrollOffset = 0;
 
-        AIService.askPhoneChat(outgoing, context, answer -> {
-            MinecraftClient current = MinecraftClient.getInstance();
-            if (current != null) {
-                current.execute(() -> {
-                    try {
-                        if (answer == null || answer.isBlank()) {
-                            appendVisibleMessage("error", "VECTOR вернул пустой ответ. Проверь выбранную модель и её журнал.");
-                            VectorToastHud.show("VECTOR · ОШИБКА", "Модель вернула пустой ответ.");
-                            status = "Пустой ответ модели";
-                        } else {
-                            appendVisibleMessage("assistant", answer);
-                            status = "Ответ получен";
-                        }
-                        scrollOffset = 0;
-                    } finally {
-                        requestPending = false;
-                    }
-                });
-            } else {
-                requestPending = false;
+        boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
+        AIService.askPhoneChat(outgoing, context,
+                answer -> completePhoneRequest(requestId, "assistant",
+                        answer == null || answer.isBlank()
+                                ? "VECTOR вернул пустой ответ. Проверь выбранную модель и её журнал."
+                                : answer,
+                        answer == null || answer.isBlank() ? "Пустой ответ модели" : "Ответ получен"),
+                error -> completePhoneRequest(requestId, "error",
+                        "Не удалось получить ответ: " + (error == null || error.isBlank()
+                                ? "Неизвестная ошибка AI-провайдера." : error),
+                        "Ошибка соединения"));
+        schedulePhoneRequestTimeout(requestId, local);
+    }
+
+    private static void schedulePhoneRequestTimeout(long requestId, boolean local) {
+        long timeout = local ? LOCAL_REQUEST_TIMEOUT_MS : CLOUD_REQUEST_TIMEOUT_MS;
+        Thread watchdog = new Thread(() -> {
+            try {
+                Thread.sleep(timeout);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
-        }, error -> {
-            MinecraftClient current = MinecraftClient.getInstance();
-            if (current != null) {
-                current.execute(() -> {
-                    try {
-                        String detail = error == null || error.isBlank()
-                                ? "Неизвестная ошибка AI-провайдера." : error;
-                        appendVisibleMessage("error", "Не удалось получить ответ: " + detail);
-                        VectorToastHud.show("VECTOR · ОШИБКА", detail);
-                        status = "Ошибка соединения";
-                        scrollOffset = 0;
-                    } finally {
-                        requestPending = false;
-                    }
-                });
+            completePhoneRequest(requestId, "error",
+                    local
+                            ? "Локальная модель не ответила за 3 минуты. Проверь её состояние и журнал VECTOR."
+                            : "Облачный ИИ не ответил за 45 секунд. Проверь подключение и API-ключи.",
+                    "Превышено время ожидания");
+        }, "VECTOR-Phone-Chat-Timeout");
+        watchdog.setDaemon(true);
+        watchdog.start();
+    }
+
+    private static void completePhoneRequest(long requestId, String role, String message, String newStatus) {
+        MinecraftClient current = MinecraftClient.getInstance();
+        Runnable apply = () -> {
+            if (!requestPending || activeRequestId != requestId) return;
+            requestPending = false;
+            if (current.currentScreen instanceof VectorPhoneScreen screen) {
+                screen.appendVisibleMessage(role, message);
+                screen.status = newStatus;
+                screen.scrollOffset = 0;
             } else {
-                requestPending = false;
+                // The phone may have been closed while the request was running.
+                // Persist the reply so it appears the next time the phone is opened.
+                VectorPhoneChatStore.append(role, message);
             }
-        });
+            if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
+        };
+
+        if (current == null) {
+            synchronized (VectorPhoneScreen.class) {
+                if (!requestPending || activeRequestId != requestId) return;
+                requestPending = false;
+                VectorPhoneChatStore.append(role, message);
+            }
+        } else if (current.isOnThread()) {
+            apply.run();
+        } else {
+            current.execute(apply);
+        }
+    }
+
+    static long phoneRequestTimeoutMillis(boolean local) {
+        return local ? LOCAL_REQUEST_TIMEOUT_MS : CLOUD_REQUEST_TIMEOUT_MS;
     }
 
     private void beginClose() {
@@ -590,7 +651,7 @@ public final class VectorPhoneScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         double localX = (mouseX - phoneX) / phoneScale;
         double localY = (mouseY - phoneY) / phoneScale;
-        if (!inside(localX, localY, 17, 169, BASE_WIDTH - 17, 521)) return false;
+        if (!inside(localX, localY, 17, 199, BASE_WIDTH - 17, 521)) return false;
         scrollOffset = MathHelper.clamp(scrollOffset + (float)(verticalAmount * 38.0),
                 0f, cachedScrollMaximum);
         return true;
