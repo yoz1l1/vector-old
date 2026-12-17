@@ -70,8 +70,14 @@ public final class VectorOperationRegistry {
                         VectorExtensionManager.log(id, "Голосовое объявление не запущено: голосовой вывод отключён.");
                         return false;
                     }
-                    VoiceOutput.speakVoiceOnly(message);
-                    VectorExtensionManager.log(id, "Голосовое объявление поставлено в очередь без текстовой плашки.");
+                    VoiceOutput.speakVoiceOnly(message, error -> {
+                        VectorExtensionManager.log(id, "Голосовое объявление не воспроизведено: "
+                                + (error == null ? "неизвестная ошибка" : error));
+                        VectorToastHud.show("VECTOR · ГОЛОС",
+                                "Не удалось воспроизвести голосовое объявление: "
+                                        + (error == null ? "неизвестная ошибка" : error));
+                    });
+                    VectorExtensionManager.log(id, "Запущено голосовое объявление без текстовой плашки.");
                     return true;
                 });
         register(operations, new OperationDescriptor("chat.send",

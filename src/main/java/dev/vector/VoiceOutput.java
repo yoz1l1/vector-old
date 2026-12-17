@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.BlockingQueue;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -140,6 +142,8 @@ public final class VoiceOutput {
         private volatile boolean finished;
         private volatile boolean synthesisFailed;
         private volatile boolean playbackFinished;
+        private volatile boolean playbackFailed;
+        private volatile Thread synthesizerWorker;
         private boolean firstPhraseQueued;
 
         private StreamingSession(long generation, String voice) {
@@ -154,20 +158,23 @@ public final class VoiceOutput {
                     // Stage the executable and selected voice while Qwen is still
                     // generating its first phrase, rather than delaying first playback.
                     prepareAsciiRuntime(voice);
-                    while (generation == GENERATION.get()) {
-                        String phrase = queue.take();
+                    while (generation == GENERATION.get() && !playbackFailed && !playbackFinished) {
+                        String phrase = queue.poll(150, TimeUnit.MILLISECONDS);
+                        if (phrase == null) continue;
                         if (phrase == END) break;
                         byte[] audio = synthesize(phrase, generation, voice);
-                        if (generation != GENERATION.get()) break;
-                        audioQueue.put(new AudioChunk(audio, phrase, false));
+                        if (generation != GENERATION.get() || playbackFailed) break;
+                        boolean queued = offerWhileActive(audioQueue, new AudioChunk(audio, phrase, false),
+                                () -> generation == GENERATION.get() && !playbackFailed && !playbackFinished);
+                        if (!queued) break;
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     synthesisFailed = true;
                     if (generation == GENERATION.get()) lastError = "Piper: " + safeMessage(e);
                 } finally {
-                    if (generation == GENERATION.get() && !playbackFinished) {
+                    if (generation == GENERATION.get() && !playbackFinished && !playbackFailed) {
                         try {
                             while (generation == GENERATION.get() && !playbackFinished
                                     && !audioQueue.offer(AUDIO_END, 150, TimeUnit.MILLISECONDS)) {
@@ -181,6 +188,7 @@ public final class VoiceOutput {
                 }
             }, "VECTOR-Piper-Synth");
             synthesizer.setDaemon(true);
+            synthesizerWorker = synthesizer;
             activeSynthesisWorker = synthesizer;
             synthesizer.start();
 
@@ -217,8 +225,11 @@ public final class VoiceOutput {
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     if (generation == GENERATION.get()) {
+                        playbackFailed = true;
+                        synthesisFailed = true;
+                        abortSynthesis();
                         lastError = "Piper: " + safeMessage(e);
                         String fallback;
                         synchronized (StreamingSession.this) { fallback = previous; }
@@ -235,6 +246,15 @@ public final class VoiceOutput {
             playback.setDaemon(true);
             activeStreamWorker = playback;
             playback.start();
+        }
+
+        /** Interrupts this session's producer and any Piper process currently synthesizing it. */
+        private void abortSynthesis() {
+            // Interrupt only this session's producer. Its synthesize() finally block
+            // terminates its own process; touching the global process reference here
+            // could accidentally kill a newer TTS session during a rapid replacement.
+            Thread worker = synthesizerWorker;
+            if (worker != null && worker != Thread.currentThread()) worker.interrupt();
         }
 
         /** Accepts cumulative Qwen text, queues only newly completed phrases. */
@@ -356,7 +376,23 @@ public final class VoiceOutput {
 
     /** Speaks without rendering transcript text or an error fallback on the HUD. */
     public static void speakVoiceOnly(String text) {
-        if (VectorConfig.ttsEnabled) speakWithVoice(text, VectorConfig.ttsVoice, null, false);
+        speakVoiceOnly(text, null);
+    }
+
+    /** Voice-only output may report failure, but never publishes the announcement text. */
+    public static void speakVoiceOnly(String text, java.util.function.Consumer<String> onError) {
+        if (!VectorConfig.ttsEnabled) {
+            dispatchVoiceOnlyError(onError, "Голосовой вывод отключён в настройках.");
+            return;
+        }
+        speakWithVoice(text, VectorConfig.ttsVoice, null, false, onError);
+    }
+
+    private static void dispatchVoiceOnlyError(java.util.function.Consumer<String> onError, String error) {
+        if (onError == null) return;
+        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        if (client == null) onError.accept(error);
+        else client.execute(() -> onError.accept(error));
     }
 
     public static void speakPreview(String text, String voice) {
@@ -369,6 +405,12 @@ public final class VoiceOutput {
 
     private static void speakWithVoice(String text, String voice, Runnable onFinished,
                                        boolean showTextFeedback) {
+        speakWithVoice(text, voice, onFinished, showTextFeedback, null);
+    }
+
+    private static void speakWithVoice(String text, String voice, Runnable onFinished,
+                                       boolean showTextFeedback,
+                                       java.util.function.Consumer<String> onError) {
         if (text == null || text.isBlank()) return;
         // A new reply replaces the previous one instead of leaving multiple
         // Piper processes competing for the audio device.
@@ -376,13 +418,14 @@ public final class VoiceOutput {
         long generation = GENERATION.incrementAndGet();
         String voiceId = selectedVoice(voice);
         Thread worker = new Thread(() -> synthesizeAndPlay(
-                text, generation, voiceId, onFinished, showTextFeedback), "VECTOR-Piper-TTS");
+                text, generation, voiceId, onFinished, showTextFeedback, onError), "VECTOR-Piper-TTS");
         worker.setDaemon(true);
         worker.start();
     }
 
     private static void synthesizeAndPlay(String text, long generation, String voice,
-                                          Runnable onFinished, boolean showTextFeedback) {
+                                          Runnable onFinished, boolean showTextFeedback,
+                                          java.util.function.Consumer<String> onError) {
         try {
             ensureInstalled(voice);
             StringBuilder spoken = new StringBuilder();
@@ -399,10 +442,14 @@ public final class VoiceOutput {
                 spoken.append(part).append(" ");
             }
             if (generation == GENERATION.get()) lastError = "PIPER ГОТОВ · ЛОКАЛЬНО";
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             if (generation == GENERATION.get()) {
                 lastError = "Piper: " + safeMessage(e);
                 if (showTextFeedback) VectorHud.setStreamingResponse(text);
+                if (onError != null) {
+                    String failure = lastError;
+                    dispatchVoiceOnlyError(onError, failure);
+                }
             }
         } finally {
             if (generation == GENERATION.get() && showTextFeedback) {
@@ -914,6 +961,14 @@ public final class VoiceOutput {
 
 
 
+    static <T> boolean offerWhileActive(BlockingQueue<T> queue, T value,
+                                         BooleanSupplier keepRunning) throws InterruptedException {
+        while (keepRunning.getAsBoolean()) {
+            if (queue.offer(value, 150, TimeUnit.MILLISECONDS)) return true;
+        }
+        return false;
+    }
+
     static List<String> splitText(String text, int maxChars) {
         if (maxChars < 1) throw new IllegalArgumentException("maxChars must be positive.");
         List<String> parts = new ArrayList<>();
@@ -1020,7 +1075,7 @@ public final class VoiceOutput {
         }
     }
 
-    private static String safeMessage(Exception e) {
+    private static String safeMessage(Throwable e) {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 

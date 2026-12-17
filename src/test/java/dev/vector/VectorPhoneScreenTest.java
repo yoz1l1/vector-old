@@ -37,8 +37,8 @@ class VectorPhoneScreenTest {
         assertTrue(360f * compact <= 1280f - 16f);
         assertTrue(640f * compact <= (720f - 16f) * 0.82f);
 
-        assertEquals(45_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(false));
-        assertEquals(180_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(true));
+        assertEquals(100_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(false));
+        assertEquals(660_000L, VectorPhoneScreen.phoneRequestTimeoutMillis(true));
     }
 
     @Test

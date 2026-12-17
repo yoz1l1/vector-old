@@ -128,7 +128,6 @@ public final class GameAgent {
                     waiting = false;
                     VectorHud.setResponse("Ошибка ИИ: " + error);
                     VectorHud.markSpeechFinished();
-                    VectorHud.markSpeechFinished();
                 }));
     }
 

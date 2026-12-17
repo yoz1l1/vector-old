@@ -12,6 +12,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Sends recognized text (never microphone audio) to the configured AI providers. */
 public final class AIService {
@@ -81,11 +83,51 @@ public final class AIService {
 
     private AIService() {}
 
+    /** Owns one phone-chat request and can abort its active provider connection. */
+    public static final class PhoneChatRequest {
+        private final AtomicBoolean cancelled = new AtomicBoolean();
+        private final AtomicReference<HttpURLConnection> activeConnection = new AtomicReference<>();
+        private volatile Thread worker;
+
+        private void setWorker(Thread worker) { this.worker = worker; }
+
+        public boolean isCancelled() { return cancelled.get(); }
+
+        public void cancel() {
+            if (!cancelled.compareAndSet(false, true)) return;
+            HttpURLConnection connection = activeConnection.getAndSet(null);
+            if (connection != null) connection.disconnect();
+            Thread running = worker;
+            if (running != null) running.interrupt();
+        }
+
+        void checkCancelled() throws InterruptedException {
+            if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Запрос телефонного чата отменён.");
+            }
+        }
+
+        void registerConnection(HttpURLConnection connection) throws InterruptedException {
+            activeConnection.set(connection);
+            if (cancelled.get()) {
+                activeConnection.compareAndSet(connection, null);
+                connection.disconnect();
+                throw new InterruptedException("Запрос телефонного чата отменён.");
+            }
+        }
+
+        void clearConnection(HttpURLConnection connection) {
+            activeConnection.compareAndSet(connection, null);
+        }
+    }
+
     /** Sends a plain-text conversation turn to the dedicated phone chat, never to GameAgent. */
-    public static void askPhoneChat(String userText, String recentContext,
+    public static PhoneChatRequest askPhoneChat(String userText, String recentContext,
                                     Consumer<String> onSuccess, Consumer<String> onError) {
+        PhoneChatRequest task = new PhoneChatRequest();
         Thread worker = new Thread(() -> {
             try {
+                task.checkCancelled();
                 String question = limitText(userText == null ? "" : userText.trim(), 4000);
                 if (question.isBlank()) throw new IllegalArgumentException("Напиши сообщение для VECTOR.");
                 boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
@@ -104,29 +146,35 @@ public final class AIService {
                 String answer;
                 String used = provider;
                 try {
-                    answer = requestPhoneChat(provider, prompt);
+                    answer = requestPhoneChat(provider, prompt, task);
                 } catch (Exception first) {
+                    task.checkCancelled();
                     if (local) throw first;
                     String alternate = "groq".equals(provider) ? "gemini" : "groq";
                     if (!VectorConfig.aiAutoFallback || !shouldFallbackForFailure(first)
                             || apiKey(alternate).isBlank()) throw first;
-                    answer = requestPhoneChat(alternate, prompt);
+                    answer = requestPhoneChat(alternate, prompt, task);
                     used = alternate;
                 }
+                task.checkCancelled();
                 if (answer == null || answer.isBlank()) {
                     throw new IllegalStateException("VECTOR вернул пустой ответ.");
                 }
                 if (!used.equals(provider)) {
                     VectorHud.setProviderNotice(fallbackNotice(provider, used, false));
                 }
-                onSuccess.accept(limitText(answer.trim(), 6000));
+                if (!task.isCancelled()) onSuccess.accept(limitText(answer.trim(), 6000));
             } catch (Exception | LinkageError exception) {
-                onError.accept(exception.getMessage() == null
-                        ? exception.getClass().getSimpleName() : exception.getMessage());
+                if (!task.isCancelled()) {
+                    onError.accept(exception.getMessage() == null
+                            ? exception.getClass().getSimpleName() : exception.getMessage());
+                }
             }
         }, "VECTOR-Phone-Chat");
+        task.setWorker(worker);
         worker.setDaemon(true);
         worker.start();
+        return task;
     }
 
     static String buildPhoneChatPrompt(String recentContext, String userText) {
@@ -144,7 +192,8 @@ public final class AIService {
                 + custom + ". Они не добавляют игровых возможностей и не отменяют правила выше.";
     }
 
-    private static String requestPhoneChat(String provider, String prompt) throws Exception {
+    private static String requestPhoneChat(String provider, String prompt, PhoneChatRequest task) throws Exception {
+        task.checkCancelled();
         JsonObject body = new JsonObject();
         JsonArray messages = new JsonArray();
         JsonObject system = new JsonObject();
@@ -164,7 +213,7 @@ public final class AIService {
             JsonObject template = new JsonObject();
             template.addProperty("enable_thinking", false);
             body.add("chat_template_kwargs", template);
-            return extractGroqContent(LocalQwenRuntime.chatCompletion(body));
+            return extractGroqContent(LocalQwenRuntime.chatCompletion(body, ignored -> {}, task));
         }
         if ("gemini".equals(provider)) {
             String key = apiKey(provider);
@@ -194,7 +243,7 @@ public final class AIService {
             body.add("generationConfig", generation);
             JsonObject response = postJson("https://generativelanguage.googleapis.com/v1beta/models/"
                     + normalizeGeminiModel(VectorConfig.geminiModel) + ":generateContent",
-                    body, "x-goog-api-key " + key);
+                    body, "x-goog-api-key " + key, task);
             return extractGeminiContent(response);
         }
         String key = apiKey(provider);
@@ -203,7 +252,7 @@ public final class AIService {
                 ? "openai/gpt-oss-120b" : VectorConfig.groqModel);
         body.addProperty("max_tokens", 900);
         return extractGroqContent(postJson("https://api.groq.com/openai/v1/chat/completions",
-                body, "Bearer " + key));
+                body, "Bearer " + key, task));
     }
 
     private static String buildSystemPrompt() {
@@ -719,24 +768,31 @@ public final class AIService {
     }
 
     private static JsonObject postJson(String endpoint, JsonObject body, String authorization) throws Exception {
+        return postJson(endpoint, body, authorization, null);
+    }
+
+    private static JsonObject postJson(String endpoint, JsonObject body, String authorization,
+                                       PhoneChatRequest cancellation) throws Exception {
+        if (cancellation != null) cancellation.checkCancelled();
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
-        connection.setRequestMethod("POST");
-        connection.setConnectTimeout(12000);
-        connection.setReadTimeout(30000);
-        connection.setDoOutput(true);
-        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        if (authorization != null) {
-            if (authorization.startsWith("x-goog-api-key ")) {
-                connection.setRequestProperty("x-goog-api-key", authorization.substring("x-goog-api-key ".length()));
-            } else {
-                connection.setRequestProperty("Authorization", authorization);
-            }
-        }
-        byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
-        connection.setFixedLengthStreamingMode(data.length);
-        int status;
-        String raw;
         try {
+            if (cancellation != null) cancellation.registerConnection(connection);
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(30000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            if (authorization != null) {
+                if (authorization.startsWith("x-goog-api-key ")) {
+                    connection.setRequestProperty("x-goog-api-key", authorization.substring("x-goog-api-key ".length()));
+                } else {
+                    connection.setRequestProperty("Authorization", authorization);
+                }
+            }
+            byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(data.length);
+            int status;
+            String raw;
             try {
                 try (OutputStream out = connection.getOutputStream()) { out.write(data); }
                 status = connection.getResponseCode();
@@ -761,24 +817,25 @@ public final class AIService {
                     throw new ProviderTransportException("Соединение с AI-провайдером оборвалось во время чтения ответа.", transportFailure);
                 }
             }
+            if (status < 200 || status >= 300) {
+                String message = raw.isBlank() ? "сервер не вернул описание ошибки" : raw.substring(0, Math.min(raw.length(), 900));
+                try {
+                    JsonObject json = JsonParser.parseString(raw).getAsJsonObject();
+                    if (json.has("error")) {
+                        if (json.get("error").isJsonObject() && json.getAsJsonObject("error").has("message"))
+                            message = json.getAsJsonObject("error").get("message").getAsString();
+                        else message = json.get("error").toString();
+                    }
+                } catch (Exception ignored) {}
+                throw new ApiException(status, message);
+            }
+            if (raw.isBlank()) throw new IllegalStateException("API вернул пустой ответ (HTTP " + status + ").");
+            try { return JsonParser.parseString(raw).getAsJsonObject(); }
+            catch (Exception e) { throw new IllegalStateException("Не удалось разобрать ответ API (HTTP " + status + ")."); }
         } finally {
             connection.disconnect();
+            if (cancellation != null) cancellation.clearConnection(connection);
         }
-        if (status < 200 || status >= 300) {
-            String message = raw.isBlank() ? "сервер не вернул описание ошибки" : raw.substring(0, Math.min(raw.length(), 900));
-            try {
-                JsonObject json = JsonParser.parseString(raw).getAsJsonObject();
-                if (json.has("error")) {
-                    if (json.get("error").isJsonObject() && json.getAsJsonObject("error").has("message"))
-                        message = json.getAsJsonObject("error").get("message").getAsString();
-                    else message = json.get("error").toString();
-                }
-            } catch (Exception ignored) {}
-            throw new ApiException(status, message);
-        }
-        if (raw.isBlank()) throw new IllegalStateException("API вернул пустой ответ (HTTP " + status + ").");
-        try { return JsonParser.parseString(raw).getAsJsonObject(); }
-        catch (Exception e) { throw new IllegalStateException("Не удалось разобрать ответ API (HTTP " + status + ")."); }
     }
 
     /** Reads provider responses with a hard memory bound to avoid unbounded allocations. */

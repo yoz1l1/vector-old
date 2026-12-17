@@ -141,6 +141,12 @@ public final class LocalQwenRuntime {
      * so the existing action validator remains the only execution path.
      */
     public static JsonObject chatCompletion(JsonObject request, Consumer<String> onToken) throws Exception {
+        return chatCompletion(request, onToken, null);
+    }
+
+    static JsonObject chatCompletion(JsonObject request, Consumer<String> onToken,
+                                     AIService.PhoneChatRequest cancellation) throws Exception {
+        if (cancellation != null) cancellation.checkCancelled();
         synchronized (LOCK) {
             ensureStarted();
             activeRequests++;
@@ -153,6 +159,7 @@ public final class LocalQwenRuntime {
             byte[] data = request.toString().getBytes(StandardCharsets.UTF_8);
             connection = (HttpURLConnection) new URL(baseUrl() + "/v1/chat/completions").openConnection();
             ACTIVE_CONNECTIONS.add(connection);
+            if (cancellation != null) cancellation.registerConnection(connection);
             if (shutdownRequested) {
                 connection.disconnect();
                 throw new IOException("Запрос Qwen отменён: клиент Minecraft завершает работу.");
@@ -267,6 +274,7 @@ public final class LocalQwenRuntime {
             if (connection != null) {
                 ACTIVE_CONNECTIONS.remove(connection);
                 connection.disconnect();
+                if (cancellation != null) cancellation.clearConnection(connection);
             }
             synchronized (LOCK) {
                 activeRequests = Math.max(0, activeRequests - 1);
