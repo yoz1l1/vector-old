@@ -351,7 +351,7 @@ public final class VectorScreen extends Screen {
         long now = System.currentTimeMillis();
         int rings = 6;
         int sectors = 18;
-        int radius = 58;
+        int radius = 72;
         double yaw = now / 4300.0;
         double pitch = Math.sin(now / 5100.0) * 0.23;
         double cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
