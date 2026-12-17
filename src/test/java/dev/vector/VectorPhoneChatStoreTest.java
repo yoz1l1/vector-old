@@ -38,6 +38,14 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
+    void cachedTranscriptUpdatesAfterAppendAndClear() {
+        assertTrue(VectorPhoneChatStore.append("user", "Cached question"));
+        assertEquals("Cached question", VectorPhoneChatStore.recentMessages(1).get(0).text());
+        assertTrue(VectorPhoneChatStore.clear());
+        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+    }
+
+    @Test
     void rejectsUnknownRolesAndEmptyMessagesAndIgnoresMalformedLines() throws Exception {
         Path file = VectorPhoneChatStore.getFile();
         Files.writeString(file, "not-json\n"
