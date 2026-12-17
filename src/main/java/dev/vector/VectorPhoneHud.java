@@ -11,7 +11,8 @@ public final class VectorPhoneHud {
     public static void render(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.options == null || client.options.hudHidden
-                || client.currentScreen != null || !VectorConfig.showHud) return;
+                || (client.currentScreen != null && !(client.currentScreen instanceof VectorPhoneScreen))
+                || !VectorConfig.showHud) return;
 
         int screenWidth = context.getScaledWindowWidth();
         int screenHeight = context.getScaledWindowHeight();
