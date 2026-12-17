@@ -37,7 +37,7 @@ public final class VectorToolsScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context);
+        renderBackground(context, mouseX, mouseY, delta);
         panelWidth = Math.min(760, width - 28);
         panelHeight = Math.min(430, height - 28);
         panelX = (width - panelWidth) / 2;
