@@ -37,8 +37,8 @@ public final class VectorConfig {
     /** russian: господин/госпожа; english: сэр/мисс. */
     public static String voiceAddressStyle = "russian";
     public static int pushToTalkKey = 86;
-    public static int menuKey = 74;
-    public static int phoneKey = 75;
+    public static int menuKey = 75;
+    public static int phoneKey = 80;
     public static float phoneScale = 0.88f;
     public static int backgroundColor = 0x182535;
     public static int accentColor = 0x55D8FF;
