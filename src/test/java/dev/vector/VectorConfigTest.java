@@ -279,7 +279,7 @@ class VectorConfigTest {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
         Files.writeString(configDir.resolve("config.json"),
-                "{\\"menuKey\\":74,\\"phoneKey\\":75}", StandardCharsets.UTF_8);
+                "{\"menuKey\":74,\"phoneKey\":75}", StandardCharsets.UTF_8);
 
         VectorConfig.load(tempDir);
 
