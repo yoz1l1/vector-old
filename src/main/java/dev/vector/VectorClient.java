@@ -18,6 +18,7 @@ public final class VectorClient implements ClientModInitializer {
     private static KeyBinding pushToTalkKey;
     private static KeyBinding menuKey;
     private static KeyBinding phoneKey;
+    private static KeyBinding toolsKey;
     private static boolean recording;
     private static boolean pushToTalkWasPressed;
     private VoiceInput voiceInput;
@@ -61,6 +62,7 @@ public final class VectorClient implements ClientModInitializer {
         VectorAutomationRuntime.initialize();
         VectorMemoryStore.initialize(gameDirectory);
         VectorPhoneChatStore.initialize(gameDirectory);
+        VectorStorageMemory.initialize(gameDirectory);
         VoiceOutput.refreshVoices();
         // Load the selected local model in the background before the first request.
         LocalQwenRuntime.warmupAsync();
@@ -81,6 +83,12 @@ public final class VectorClient implements ClientModInitializer {
                 "key.vector.open_phone",
                 InputUtil.Type.KEYSYM,
                 VectorConfig.phoneKey,
+                "category.vector"
+        ));
+        toolsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.vector.open_tools",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_O,
                 "category.vector"
         ));
 
@@ -104,6 +112,7 @@ public final class VectorClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
+            VectorStorageMemory.tick(client);
             VectorExtensionManager.tick(client);
             VectorExtensionWorkerRuntime.tick(client);
             VectorAutomationRuntime.tick(client);
@@ -118,6 +127,10 @@ public final class VectorClient implements ClientModInitializer {
             while (menuKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VectorScreen());
                 else if (client.currentScreen instanceof VectorScreen) client.setScreen(null);
+            }
+            while (toolsKey.wasPressed()) {
+                if (client.currentScreen == null) client.setScreen(new VectorToolsScreen());
+                else if (client.currentScreen instanceof VectorToolsScreen) client.setScreen(null);
             }
 
             // The phone owns text input; a held push-to-talk key must never start

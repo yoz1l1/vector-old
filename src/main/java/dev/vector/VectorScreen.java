@@ -51,6 +51,12 @@ public final class VectorScreen extends Screen {
         loadPickerColor();
     }
 
+    /** Opens the existing extension/plugin manager from the tools launcher. */
+    public void openModulesTab() {
+        tab = Tab.MODULES;
+        tabChangedAt = System.currentTimeMillis();
+    }
+
     /** Focuses a freshly-created module in the live module list without reopening Minecraft. */
     public void focusExtension(String extensionId) {
         tab = Tab.MODULES;
