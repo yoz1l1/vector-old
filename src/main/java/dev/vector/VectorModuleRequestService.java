@@ -20,7 +20,8 @@ public final class VectorModuleRequestService {
 
     public static boolean isModuleIntent(String request) {
         if (request == null || request.isBlank()) return false;
-        String value = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        String value = request.toLowerCase(Locale.ROOT).replace('ё', 'е')
+                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim().replaceAll("\\s+", " ");
         boolean explicit = value.contains("создай модуль") || value.contains("создать модуль")
                 || value.contains("сделай модуль") || value.contains("добавь модуль")
                 || value.contains("создай функцию");
@@ -28,14 +29,13 @@ public final class VectorModuleRequestService {
 
         boolean persistent = containsAny(value, "следи", "отслеживай", "отслеживать",
                 "мониторь", "мониторить", "наблюдай", "контролируй",
-                "сообщай мне, когда", "сообщай когда", "напоминай, когда",
-                "напоминай когда", "предупреждай, когда", "предупреждай когда",
+                "сообщай когда", "напоминай когда", "предупреждай когда",
                 "автоматически восполняй", "сам восполняй", "сам ешь", "не давай опускаться");
         boolean target = containsAny(value, "голод", "еды", "чат", "сообщени",
                 "набор", "объявлен", "работ", "ваканс", "здоров",
                 "прочност", "брон", "эффект");
-        boolean chatSearch = containsAny(value, "найди в чате", "ищи в чате",
-                "отслеживай чат", "следи за чатом", "мониторь чат");
+        boolean chatSearch = value.contains("чат") && containsAny(value,
+                "найди", "найти", "ищи", "искать", "отслеживай", "следи", "мониторь");
         return (persistent && target) || chatSearch;
     }
 
