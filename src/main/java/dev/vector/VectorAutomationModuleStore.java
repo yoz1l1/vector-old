@@ -728,7 +728,8 @@ public final class VectorAutomationModuleStore {
                     || !VectorExtensionSdk.isValidChatPhrase(phrase)) return false;
             String normalizedMessage = VectorExtensionSdk.normalizeChatMatchText(message);
             String normalizedPhrase = VectorExtensionSdk.normalizeChatMatchText(phrase);
-            return !normalizedMessage.isBlank() && normalizedMessage.contains(normalizedPhrase);
+            return !normalizedMessage.isBlank()
+                    && (" " + normalizedMessage + " ").contains(" " + normalizedPhrase + " ");
         }
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
