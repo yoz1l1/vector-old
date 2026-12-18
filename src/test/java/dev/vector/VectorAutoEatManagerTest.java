@@ -1,8 +1,5 @@
 package dev.vector;
 
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.item.FoodComponent;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -10,20 +7,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class VectorAutoEatManagerTest {
     @Test
     void rejectsFoodWithAnyPossibleHarmfulStatusEffectButAllowsBeneficialEffects() {
-        FoodComponent poisonFood = new FoodComponent.Builder()
-                .hunger(4)
-                .saturationModifier(0.3f)
-                .statusEffect(new StatusEffectInstance(StatusEffects.POISON, 100), 0.01f)
-                .build();
-        FoodComponent regenerationFood = new FoodComponent.Builder()
-                .hunger(4)
-                .saturationModifier(0.3f)
-                .statusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100), 1.0f)
-                .build();
-
-        assertTrue(VectorAutoEatManager.hasHarmfulFoodEffects(poisonFood));
-        assertFalse(VectorAutoEatManager.hasHarmfulFoodEffects(regenerationFood));
+        assertTrue(VectorAutoEatManager.isHarmfulFoodEffect(0.01f, false));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(0.0f, false));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(1.0f, true));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(-1.0f, true));
         assertTrue(VectorAutoEatManager.hasHarmfulFoodEffects(null));
+    }
+
+    @Test
+    void recognizesConsumedSoupOrHoneyBottleRemainders() {
+        assertTrue(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:honey_bottle", "minecraft:glass_bottle", "minecraft:glass_bottle"));
+        assertTrue(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:mushroom_stew", "minecraft:bowl", "minecraft:bowl"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:bread", "", "minecraft:bread"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:honey_bottle", "minecraft:glass_bottle", "minecraft:diamond"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:bowl", "minecraft:bowl", "minecraft:bowl"));
     }
 
     @Test
