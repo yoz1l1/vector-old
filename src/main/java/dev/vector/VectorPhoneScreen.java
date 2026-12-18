@@ -225,13 +225,14 @@ public final class VectorPhoneScreen extends Screen {
         // Conversation surface and provider / privacy state.
         rounded(c, 12, 112, 336, 424, 24, 0xFF111E2A);
         rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
-        c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 126, 0xFFDCEAF2, true);
-        c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 141, 0xFF7395A8, false);
         if (historyMode) {
             renderHistoryPanel(c, mouseX, mouseY);
             drawCloseAffordance(c);
             return;
         }
+        c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 126, 0xFFDCEAF2, true);
+        c.drawText(textRenderer, Text.literal("АРХИВ НА ПК · КОНТЕКСТ ПЕРЕДАЁТСЯ МОДЕЛИ"),
+                27, 141, 0xFF7395A8, false);
 
         VectorConversationStore.Conversation selected = VectorConversationStore.activeConversation();
         String selectedTitle = selected == null ? "Новый диалог" : selected.title();
@@ -343,9 +344,9 @@ public final class VectorPhoneScreen extends Screen {
             int color = active ? 0xFF214E62 : hover ? 0xFF263D4D : 0xFF172936;
             rounded(c, 24, y, 312, 38, 10, color);
             if (active) c.fill(29, y + 8, 31, y + 30, 0xFF73D8F5);
-            String title = textRenderer.trimToWidth(conversation.title(), 218);
+            String title = textRenderer.trimToWidth(conversation.title(), 190);
             drawReadableText(c, title, 36, y + 5, 0xFFE8F3F8, true);
-            String preview = textRenderer.trimToWidth(conversation.preview(), 218);
+            String preview = textRenderer.trimToWidth(conversation.preview(), 190);
             drawReadableText(c, preview, 36, y + 21, 0xFF8EA8B7, false);
             String count = conversation.messageCount() + " репл.";
             c.drawText(textRenderer, Text.literal(count), 276, y + 14,
@@ -357,7 +358,7 @@ public final class VectorPhoneScreen extends Screen {
         c.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("ВОЗВРАТ К ДИАЛОГУ СОХРАНИТ ЕГО КОНТЕКСТ"),
                 180, 572, 0xFFA9C2D0);
-        drawReadableText(c, "20 последних разговоров хранятся локально", 27, 603,
+        drawReadableText(c, "Архив хранится на ПК; контекст идёт модели", 27, 603,
                 0xFF6F8B9B, false);
     }
 
