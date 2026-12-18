@@ -54,6 +54,8 @@ public final class GameAgent {
     }
 
     public static void start(MinecraftClient client, String request) {
+        // The phone appends its user and assistant messages itself; voice requests are archived here.
+        boolean phoneConversation = VectorPhoneScreen.isOpen();
         if (VectorModuleRequestService.isModuleEditIntent(request)) {
             if (waiting) {
                 VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
@@ -106,7 +108,7 @@ public final class GameAgent {
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
             String overview = buildInventoryOverview(client);
             waiting = false;
-            recordTurnAsync(request, overview);
+            if (!phoneConversation) recordTurnAsync(request, overview);
             VectorHud.setResponse(overview);
             return;
         }
@@ -170,7 +172,7 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply);
+                    if (!savedReply.isBlank() && !phoneConversation) recordTurnAsync(request, savedReply);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -188,6 +190,8 @@ public final class GameAgent {
 
     private static void recordTurnAsync(String request, String reply) {
         VectorSessionContext.recordTurn(request, reply);
+        VectorConversationStore.appendMessage("user", request);
+        VectorConversationStore.appendMessage("assistant", reply);
     }
 
     private static boolean isSimpleInventoryOverviewRequest(String request) {
