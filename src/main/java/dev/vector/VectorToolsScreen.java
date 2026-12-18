@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 
 /** Launcher for the built-in VECTOR gameplay tools. */
 public final class VectorToolsScreen extends Screen {
@@ -26,6 +27,13 @@ public final class VectorToolsScreen extends Screen {
     private int panelWidth;
     private int panelHeight;
     private final long openedAt = System.currentTimeMillis();
+    private List<VectorInventoryInsights.ResourceCount> cachedResources = List.of();
+    private List<ItemStack> cachedModelStacks = List.of();
+    private List<VectorInventoryInsights.EnchantmentInfo> cachedEnchantments = List.of();
+    private List<VectorStorageMemory.Entry> cachedSearchMatches = List.of();
+    private String cachedSearchQuery;
+    private int ticksSinceCacheRefresh;
+    private boolean inventoryCachesInitialized;
 
     public VectorToolsScreen() {
         super(Text.literal("VECTOR Tools"));
@@ -34,6 +42,39 @@ public final class VectorToolsScreen extends Screen {
     @Override
     public boolean shouldPause() {
         return false;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        ticksSinceCacheRefresh++;
+        if (!inventoryCachesInitialized || ticksSinceCacheRefresh >= 10) {
+            ticksSinceCacheRefresh = 0;
+            if (page == Page.RESOURCES || page == Page.MODEL) refreshInventoryCaches();
+        }
+        if (page == Page.SEARCH && !Objects.equals(cachedSearchQuery, searchQuery)) refreshSearchCache();
+    }
+
+    private void refreshInventoryCaches() {
+        cachedResources = VectorInventoryInsights.resources(client);
+        cachedModelStacks = VectorInventoryInsights.inventoryStacks(client, 30);
+        selectedModelIndex = Math.max(0, Math.min(selectedModelIndex, Math.max(0, cachedModelStacks.size() - 1)));
+        cachedEnchantments = cachedModelStacks.isEmpty() ? List.of()
+                : VectorInventoryInsights.enchantments(cachedModelStacks.get(selectedModelIndex));
+        inventoryCachesInitialized = true;
+    }
+
+    private void refreshSearchCache() {
+        cachedSearchMatches = VectorStorageMemory.search(searchQuery, 7);
+        cachedSearchQuery = searchQuery;
+    }
+
+    private void ensureInventoryCaches() {
+        if (!inventoryCachesInitialized) refreshInventoryCaches();
+    }
+
+    private void ensureSearchCache() {
+        if (!Objects.equals(cachedSearchQuery, searchQuery)) refreshSearchCache();
     }
 
     @Override
@@ -326,7 +367,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer, Text.literal("РЕСУРСЫ В ИНВЕНТАРЕ"), x, y, 0xFF8BE0FF, false);
         context.drawText(textRenderer, Text.literal("Сводка по рудам, слиткам и ценным материалам · без сканирования мира"),
                 x, y + 16, 0xFF91A9B8, false);
-        List<VectorInventoryInsights.ResourceCount> resources = VectorInventoryInsights.resources(client);
+        ensureInventoryCaches();
+        List<VectorInventoryInsights.ResourceCount> resources = cachedResources;
         if (resources.isEmpty()) {
             context.drawText(textRenderer, Text.literal("Отслеживаемые ресурсы пока не найдены в инвентаре."),
                     x, y + 58, 0xFFB9E7C5, false);
@@ -350,7 +392,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer, Text.literal("Выбери предмет из инвентаря — справа отобразится его модель и зачарования."),
                 x, y + 16, 0xFF91A9B8, false);
 
-        List<ItemStack> stacks = VectorInventoryInsights.inventoryStacks(client, 30);
+        ensureInventoryCaches();
+        List<ItemStack> stacks = cachedModelStacks;
         if (stacks.isEmpty()) {
             context.drawText(textRenderer, Text.literal("Инвентарь пуст."),
                     x, y + 58, 0xFFB9E7C5, false);
@@ -394,8 +437,7 @@ public final class VectorToolsScreen extends Screen {
                     previewX + 82, previewY + 50, percent <= 10 ? 0xFFFF8D8D : 0xFF69D8F1, false);
         }
 
-        List<VectorInventoryInsights.EnchantmentInfo> enchantments =
-                VectorInventoryInsights.enchantments(selected);
+        List<VectorInventoryInsights.EnchantmentInfo> enchantments = cachedEnchantments;
         context.drawText(textRenderer, Text.literal("ЗАЧАРОВАНИЯ"), previewX, previewY + 118, 0xFF8BE0FF, false);
         if (enchantments.isEmpty()) {
             context.drawText(textRenderer, Text.literal("Нет зачарований."),
@@ -505,7 +547,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer,
                 Text.literal(searchQuery.isBlank() ? "Начни вводить название или ID предмета…" : searchQuery + "▏"),
                 x + 10, y + 35, 0xFFE7F2F8, false);
-        List<VectorStorageMemory.Entry> matches = VectorStorageMemory.search(searchQuery, 7);
+        ensureSearchCache();
+        List<VectorStorageMemory.Entry> matches = cachedSearchMatches;
         if (searchQuery.isBlank()) {
             context.drawText(textRenderer, Text.literal("Примеры: алмаз, diamond, minecraft:iron_ingot"),
                     x, y + 72, 0xFF91A9B8, false);
@@ -546,11 +589,17 @@ public final class VectorToolsScreen extends Screen {
             int rowY = navY + i * 20;
             if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 18) {
                 page = Page.values()[i];
+                if (page == Page.RESOURCES || page == Page.MODEL) {
+                    inventoryCachesInitialized = false;
+                    ticksSinceCacheRefresh = 10;
+                }
+                if (page == Page.SEARCH) cachedSearchQuery = null;
                 return true;
             }
         }
         if (page == Page.MODEL) {
-            List<ItemStack> stacks = VectorInventoryInsights.inventoryStacks(client, 30);
+            ensureInventoryCaches();
+            List<ItemStack> stacks = cachedModelStacks;
             for (int i = 0; i < stacks.size(); i++) {
                 int column = i % 6;
                 int row = i / 6;
@@ -558,6 +607,7 @@ public final class VectorToolsScreen extends Screen {
                 int tileY = panelY + 86 + 42 + row * 42;
                 if (inside(mouseX, mouseY, tileX, tileY, tileX + 37, tileY + 37)) {
                     selectedModelIndex = i;
+                    cachedEnchantments = VectorInventoryInsights.enchantments(cachedModelStacks.get(i));
                     return true;
                 }
             }
@@ -615,6 +665,7 @@ public final class VectorToolsScreen extends Screen {
         if (page == Page.SEARCH) {
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!searchQuery.isEmpty()) searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                refreshSearchCache();
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) return super.keyPressed(keyCode, scanCode, modifiers);
@@ -627,6 +678,7 @@ public final class VectorToolsScreen extends Screen {
     public boolean charTyped(char chr, int modifiers) {
         if (page == Page.SEARCH && !Character.isISOControl(chr) && searchQuery.length() < 64) {
             searchQuery += chr;
+            refreshSearchCache();
             return true;
         }
         return super.charTyped(chr, modifiers);
