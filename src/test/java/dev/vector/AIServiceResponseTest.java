@@ -100,4 +100,21 @@ class AIServiceResponseTest {
         assertThrows(IllegalArgumentException.class,
                 () -> AIService.readBounded(new ByteArrayInputStream(new byte[0]), 0));
     }
+
+
+    @Test
+    void blocksLatinProseButAllowsTechnicalSnippets() {
+        assertTrue(AIService.isRussianOnlyText("Привет! Сейчас проверю настройки."));
+        assertFalse(AIService.isRussianOnlyText("Hello! Сейчас проверю настройки."));
+        assertTrue(AIService.isRussianOnlyText("Команда /med card отправляет запрос."));
+        assertTrue(AIService.isRussianOnlyText("Пример: `minecraft:diamond`"));
+        assertTrue(AIService.isRussianOnlyText("Пример кода:\n```java\nString value = \"hello\";\n```"));
+    }
+
+    @Test
+    void validatesStructuredUserFacingMessages() {
+        assertTrue(AIService.isRussianModelResponse("{\"mode\":\"chat\",\"message\":\"Ответ готов.\"}"));
+        assertFalse(AIService.isRussianModelResponse("{\"mode\":\"chat\",\"message\":\"The answer is ready.\"}"));
+        assertTrue(AIService.isRussianModelResponse("{\"mode\":\"inventory\",\"message\":\"Переношу предмет.\",\"actions\":[]}"));
+    }
 }
