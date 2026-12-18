@@ -66,6 +66,33 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
+    void oversizedUtf8TranscriptIsCompactedAndStillReadableAfterRestart() throws Exception {
+        Path directory = gameDirectory.resolve("vector-data").resolve("phone");
+        Files.createDirectories(directory);
+        Path file = directory.resolve("chat.jsonl");
+        String largeMessage = "界".repeat(6000);
+        StringBuilder legacySizedLog = new StringBuilder();
+        for (int i = 0; i < 500; i++) {
+            legacySizedLog.append("{\"schemaVersion\":1,\"timestamp\":").append(i)
+                    .append(",\"role\":\"user\",\"text\":\"")
+                    .append(largeMessage).append("\"}\n");
+        }
+        Files.writeString(file, legacySizedLog, StandardCharsets.UTF_8);
+        assertTrue(Files.size(file) > 8L * 1024L * 1024L);
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        assertTrue(Files.size(file) <= 8L * 1024L * 1024L);
+        List<VectorPhoneChatStore.Message> compacted = VectorPhoneChatStore.recentMessages(500);
+        assertTrue(compacted.size() < 500);
+        assertEquals(largeMessage, compacted.get(compacted.size() - 1).text());
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        assertEquals(compacted, VectorPhoneChatStore.recentMessages(500));
+    }
+
+    @Test
     void cachedTranscriptUpdatesAfterAppendAndClear() {
         assertTrue(VectorPhoneChatStore.append("user", "Cached question"));
         assertEquals("Cached question", VectorPhoneChatStore.recentMessages(1).get(0).text());
@@ -136,6 +163,25 @@ class VectorPhoneChatStoreTest {
         long archivedAgain = VectorMemoryStore.recentHistory(100).stream()
                 .filter(turn -> "Вопрос текущего сервера".equals(turn.get("user").getAsString())).count();
         assertEquals(archivedCount, archivedAgain);
+    }
+
+    @Test
+    void invalidRowsAreBackedUpBeforeValidRowsAreCompacted() throws Exception {
+        Path directory = gameDirectory.resolve("vector-data").resolve("phone");
+        Files.createDirectories(directory);
+        Path file = directory.resolve("chat.jsonl");
+        String valid = "{\"schemaVersion\":1,\"timestamp\":1,\"role\":\"user\",\"text\":\"keep this message\"}";
+        String original = valid + "\n{ this row is damaged\n";
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        assertEquals("keep this message", VectorPhoneChatStore.recentMessages(10).get(0).text());
+        assertFalse(Files.readString(file, StandardCharsets.UTF_8).contains("this row is damaged"));
+        try (Stream<Path> files = Files.list(directory)) {
+            assertTrue(files.anyMatch(candidate ->
+                    candidate.getFileName().toString().startsWith("chat.jsonl.corrupt-")));
+        }
     }
 
     @Test

@@ -6,6 +6,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VectorAutoEatManagerTest {
     @Test
+    void rejectsFoodWithAnyPossibleHarmfulStatusEffectButAllowsBeneficialEffects() {
+        assertTrue(VectorAutoEatManager.isHarmfulFoodEffect(0.01f, false));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(0.0f, false));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(1.0f, true));
+        assertFalse(VectorAutoEatManager.isHarmfulFoodEffect(-1.0f, true));
+        assertTrue(VectorAutoEatManager.hasHarmfulFoodEffects(null));
+    }
+
+    @Test
+    void recognizesConsumedSoupOrHoneyBottleRemainders() {
+        assertTrue(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:honey_bottle", "minecraft:glass_bottle", "minecraft:glass_bottle"));
+        assertTrue(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:mushroom_stew", "minecraft:bowl", "minecraft:bowl"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:bread", "", "minecraft:bread"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:honey_bottle", "minecraft:glass_bottle", "minecraft:diamond"));
+        assertFalse(VectorAutoEatManager.isConsumedFoodRemainder(
+                "minecraft:bowl", "minecraft:bowl", "minecraft:bowl"));
+    }
+
+    @Test
     void onlyTriggersBelowConfiguredThreshold() {
         assertTrue(VectorAutoEatManager.shouldTrigger(3, 4));
         assertFalse(VectorAutoEatManager.shouldTrigger(4, 4));

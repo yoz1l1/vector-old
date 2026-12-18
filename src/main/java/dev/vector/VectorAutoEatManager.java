@@ -27,6 +27,7 @@ public final class VectorAutoEatManager {
     private static int swappedInventorySlot = -1;
     private static int rememberedSelectedSlot = -1;
     private static String expectedFoodId = "";
+    private static String expectedFoodRemainderId = "";
     /** Owning module for a one-shot-to-full-hunger inventory eating task. */
     private static String moduleEatingExtensionId;
     private static boolean sessionActive;
@@ -35,7 +36,8 @@ public final class VectorAutoEatManager {
 
     private VectorAutoEatManager() {}
 
-    private record FoodChoice(int inventorySlot, String itemId, int hunger, float saturation) {}
+    private record FoodChoice(int inventorySlot, String itemId, String remainderItemId,
+                              int hunger, float saturation) {}
 
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
@@ -118,7 +120,11 @@ public final class VectorAutoEatManager {
         return VectorExtensionStore.isRegistered(extensionId)
                 && "installed".equals(VectorExtensionStore.getStatus(extensionId))
                 && VectorPermissionStore.isExtensionEnabled(extensionId)
-                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_consume");
+                // hunger_below requires this read grant; do not let a running task
+                // outlive the module's permission to inspect the hunger bar.
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_consume")
+                && VectorExtensionStore.verifyPackageIntegrity(extensionId);
     }
 
     public static void tick(MinecraftClient client) {
@@ -172,14 +178,18 @@ public final class VectorAutoEatManager {
             if (inventory.selectedSlot != assignedHotbarSlot) {
                 restoreTemporarySlotSwap(client);
                 sessionActive = false;
+                if (moduleTask) stopModuleEating("Автопоедание остановлено: игрок вручную переключил слот хотбара.");
                 return;
             }
-            if (held.isEmpty()) {
-                // The current food stack was consumed. Restore the displaced item
-                // before selecting the next food stack from the main inventory.
+            if (held.isEmpty() || isConsumedFoodRemainder(
+                    expectedFoodId, expectedFoodRemainderId, heldId)) {
+                // The food was consumed. If it left a bowl/bottle in the selected
+                // slot, return that container to the food's original inventory slot
+                // while restoring whatever was temporarily displaced from the hotbar.
                 restoreTemporarySlotSwap(client);
             } else if (!expectedFoodId.equals(heldId)) {
                 restoreTemporarySwap(client);
+                if (moduleTask) stopModuleEating("Автопоедание остановлено: выбранный модулем предмет изменился.");
                 return;
             } else {
                 startEating(client);
@@ -196,11 +206,13 @@ public final class VectorAutoEatManager {
                         "Голод низкий, но подходящей еды в инвентаре нет.");
             }
             nextAttemptAge = client.player.age + 40;
+            if (moduleTask) stopModuleEating("Автопоедание остановлено: безопасной еды в инвентаре не найдено.");
             return;
         }
 
         rememberedSelectedSlot = inventory.selectedSlot;
         expectedFoodId = choice.itemId();
+        expectedFoodRemainderId = choice.remainderItemId();
         if (choice.inventorySlot() <= 8) {
             assignedHotbarSlot = choice.inventorySlot();
             swappedInventorySlot = -1;
@@ -242,8 +254,12 @@ public final class VectorAutoEatManager {
             if (food == null) continue;
 
             String id = Registries.ITEM.getId(stack.getItem()).toString();
-            if (isUndesirableFood(id)) continue;
-            FoodChoice candidate = new FoodChoice(slot, id, food.getHunger(), food.getSaturationModifier());
+            if (isUndesirableFood(id) || hasHarmfulFoodEffects(food)) continue;
+            net.minecraft.item.Item remainder = stack.getItem().getRecipeRemainder();
+            String remainderId = remainder == null ? ""
+                    : Registries.ITEM.getId(remainder).toString();
+            FoodChoice candidate = new FoodChoice(slot, id, remainderId,
+                    food.getHunger(), food.getSaturationModifier());
             if (best == null || candidate.hunger() > best.hunger()
                     || (candidate.hunger() == best.hunger()
                     && candidate.saturation() > best.saturation())) best = candidate;
@@ -294,6 +310,24 @@ public final class VectorAutoEatManager {
         return false;
     }
 
+    static boolean hasHarmfulFoodEffects(FoodComponent food) {
+        if (food == null) return true;
+        return food.getStatusEffects().stream().anyMatch(effect ->
+                isHarmfulFoodEffect(effect.getSecond(), effect.getFirst().getEffectType().isBeneficial()));
+    }
+
+    static boolean isHarmfulFoodEffect(float applicationChance, boolean beneficial) {
+        return applicationChance > 0.0f && !beneficial;
+    }
+
+    static boolean isConsumedFoodRemainder(String expectedFoodId, String expectedRemainderId,
+                                           String currentItemId) {
+        return expectedFoodId != null && expectedRemainderId != null && currentItemId != null
+                && !expectedRemainderId.isBlank()
+                && !expectedRemainderId.equals(expectedFoodId)
+                && expectedRemainderId.equals(currentItemId);
+    }
+
     private static boolean isUndesirableFood(String id) {
         return id.equals("minecraft:rotten_flesh")
                 || id.equals("minecraft:spider_eye")
@@ -332,7 +366,8 @@ public final class VectorAutoEatManager {
             ItemStack hotbarStack = inventory.getStack(assignedHotbarSlot);
             String currentId = hotbarStack.isEmpty()
                     ? "" : Registries.ITEM.getId(hotbarStack.getItem()).toString();
-            if (screenSlot >= 0 && (hotbarStack.isEmpty() || expectedFoodId.equals(currentId))) {
+            if (screenSlot >= 0 && (hotbarStack.isEmpty() || expectedFoodId.equals(currentId)
+                    || isConsumedFoodRemainder(expectedFoodId, expectedFoodRemainderId, currentId))) {
                 client.interactionManager.clickSlot(client.player.playerScreenHandler.syncId,
                         screenSlot, assignedHotbarSlot, SlotActionType.SWAP, client.player);
             }
@@ -343,11 +378,19 @@ public final class VectorAutoEatManager {
         clearSlotTracking();
     }
 
+    private static void stopModuleEating(String reason) {
+        String extensionId = moduleEatingExtensionId;
+        moduleEatingExtensionId = null;
+        sessionActive = false;
+        if (extensionId != null) VectorExtensionManager.log(extensionId, reason);
+    }
+
     private static void clearSlotTracking() {
         assignedHotbarSlot = -1;
         swappedInventorySlot = -1;
         rememberedSelectedSlot = -1;
         expectedFoodId = "";
+        expectedFoodRemainderId = "";
         nextAttemptAge = 0;
     }
 
