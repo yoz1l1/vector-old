@@ -55,6 +55,25 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void lateReplyIsSavedToItsOriginatingThreadAfterTheUserSwitchesAway() {
+        VectorConversationStore.appendMessage("user", "Первый разговор");
+        String firstId = VectorConversationStore.activeConversationId();
+
+        VectorConversationStore.Conversation second = VectorConversationStore.createNewConversation();
+        assertNotNull(second);
+        String secondId = second.id();
+        VectorConversationStore.appendMessage("user", "Второй разговор");
+
+        assertTrue(VectorConversationStore.appendMessageToConversation(firstId, "assistant",
+                "Ответ на первый разговор."));
+        assertEquals(secondId, VectorConversationStore.activeConversationId());
+
+        assertTrue(VectorConversationStore.selectConversation(firstId));
+        assertTrue(VectorConversationStore.buildActiveContext(4000).contains("Ответ на первый разговор."));
+        assertFalse(VectorConversationStore.buildActiveContext(4000).contains("Второй разговор"));
+    }
+
+    @Test
     void pendingPhoneMessageIsNotDuplicatedInVoiceReplyContext() {
         VectorConversationStore.appendMessage("user", "Первый вопрос");
         VectorConversationStore.appendMessage("assistant", "Первый ответ");
