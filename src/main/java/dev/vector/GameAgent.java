@@ -99,7 +99,12 @@ public final class GameAgent {
             if (!started) waiting = false;
             return;
         }
-        if (GameActions.tryHandle(client, request)) return;
+        if (GameActions.tryHandle(client, request)) {
+            String reply = VectorHud.getCurrentMessage();
+            if (reply != null && !reply.isBlank())
+                recordTurnAsync(request, reply, conversationId, phoneConversation);
+            return;
+        }
         if (waiting) {
             VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
             return;
@@ -109,7 +114,7 @@ public final class GameAgent {
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
             String overview = buildInventoryOverview(client);
             waiting = false;
-            if (!phoneConversation) recordTurnAsync(request, overview, conversationId);
+            recordTurnAsync(request, overview, conversationId, phoneConversation);
             VectorHud.setResponse(overview);
             return;
         }
@@ -173,7 +178,7 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank() && !phoneConversation) recordTurnAsync(request, savedReply, conversationId);
+                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply, conversationId, phoneConversation);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -184,14 +189,18 @@ public final class GameAgent {
                     VoiceOutput.StreamingSession session = speechSession.get();
                     if (session != null) session.cancel();
                     waiting = false;
-                    VectorHud.setResponse("Ошибка ИИ: " + error);
+                    String failureReply = "Ошибка ИИ: " + error;
+                    recordTurnAsync(request, failureReply, conversationId, phoneConversation);
+                    VectorHud.setResponse(failureReply);
                     VectorHud.markSpeechFinished();
                 }));
     }
 
-    private static void recordTurnAsync(String request, String reply, String conversationId) {
+    private static void recordTurnAsync(String request, String reply, String conversationId,
+                                         boolean userAlreadyRecorded) {
         VectorSessionContext.recordTurn(request, reply);
-        VectorConversationStore.appendMessageToConversation(conversationId, "user", request);
+        if (!userAlreadyRecorded)
+            VectorConversationStore.appendMessageToConversation(conversationId, "user", request);
         VectorConversationStore.appendMessageToConversation(conversationId, "assistant", reply);
     }
 
