@@ -40,7 +40,7 @@ class VectorAutomationModuleStoreTest {
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
 
-        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorExtensionStore.approveExtensionWithConsent(id));
         assertTrue(VectorPermissionStore.isExtensionEnabled(id));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
@@ -98,6 +98,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(rule.isChatOnly());
         assertTrue(rule.matchesChatMessage("ВНИМАНИЕ! НАБОР В ПОЛИЦИЮ открыт."));
         assertTrue(rule.matchesChatMessage("[Работа] Требуются, сотрудники!"));
+        assertFalse(rule.matchesChatMessage("Объявлен наборчик в полицию."));
         assertFalse(rule.matchesChatMessage("Ищем друзей для выживания."));
         assertFalse(rule.matchesChatMessage(""));
 
