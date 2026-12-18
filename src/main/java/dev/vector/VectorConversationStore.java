@@ -92,11 +92,20 @@ public final class VectorConversationStore {
 
     /** Makes an existing conversation active and persists that selection across restarts. */
     public static synchronized boolean selectConversation(String id) {
-        if (id == null || find(id) == null) return false;
+        Conversation selected = find(id);
+        if (selected == null) return false;
         if (id.equals(activeConversationId)) return true;
         String previous = activeConversationId;
+        Conversation resumed = new Conversation(selected.id(), selected.createdAt(),
+                System.currentTimeMillis(), selected.title(), selected.messages());
+        List<Conversation> updated = new ArrayList<>(conversations);
+        int index = indexOf(updated, id);
+        updated.set(index, resumed);
         activeConversationId = id;
-        if (persistCurrent()) return true;
+        if (persist(updated, id)) {
+            conversations = List.copyOf(updated);
+            return true;
+        }
         activeConversationId = previous;
         return false;
     }
