@@ -6,6 +6,7 @@ import net.minecraft.text.Text;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -17,6 +18,9 @@ public final class VectorAutomationRuntime {
     private static final Map<String, Long> LAST_NOTIFICATION = new HashMap<>();
     private static final Map<String, Boolean> PREVIOUS_MATCH = new HashMap<>();
     private static final Set<String> FAILED = new HashSet<>();
+    private static final ArrayDeque<String> PENDING_CHAT_MESSAGES = new ArrayDeque<>();
+    private static final int MAX_PENDING_CHAT_MESSAGES = 64;
+    private static final int MAX_CHAT_MESSAGES_PER_TICK = 12;
 
     private VectorAutomationRuntime() {}
 
@@ -25,6 +29,32 @@ public final class VectorAutomationRuntime {
         LAST_NOTIFICATION.clear();
         PREVIOUS_MATCH.clear();
         FAILED.clear();
+        PENDING_CHAT_MESSAGES.clear();
+    }
+
+    /**
+     * Receives bounded client-visible chat text. It is held only in memory until
+     * END_CLIENT_TICK and is never added to AI prompts, disk history, or telemetry.
+     */
+    public static synchronized void enqueueChatMessage(String message) {
+        if (message == null || message.isBlank() || !hasActiveChatWatchers()) return;
+        String bounded = message.length() > VectorExtensionSdk.MAX_CHAT_MESSAGE_LENGTH
+                ? message.substring(0, VectorExtensionSdk.MAX_CHAT_MESSAGE_LENGTH) : message;
+        if (PENDING_CHAT_MESSAGES.size() >= MAX_PENDING_CHAT_MESSAGES) {
+            PENDING_CHAT_MESSAGES.removeFirst();
+        }
+        PENDING_CHAT_MESSAGES.addLast(bounded);
+    }
+
+    private static boolean hasActiveChatWatchers() {
+        for (Map.Entry<String, VectorAutomationModuleStore.Rule> entry : RULES.entrySet()) {
+            String id = entry.getKey();
+            if (entry.getValue().isChatOnly()
+                    && "installed".equals(VectorExtensionStore.getStatus(id))
+                    && VectorPermissionStore.isExtensionEnabled(id)
+                    && VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_read")) return true;
+        }
+        return false;
     }
 
     /** Drops cached state after an extension manifest/spec update. */
@@ -42,8 +72,10 @@ public final class VectorAutomationRuntime {
         boolean snapshotCaptured = false;
         if (client == null || client.player == null) {
             // A disconnect/player replacement breaks continuity: the next matching
-            // tick in a world must count as a fresh entry.
+            // tick in a world must count as a fresh entry. Do not replay queued chat
+            // from the previous server after a reconnect.
             clearAllOnEnterState(PREVIOUS_MATCH);
+            PENDING_CHAT_MESSAGES.clear();
             return;
         }
         VectorInventorySnapshot inventorySnapshot = null;
@@ -156,7 +188,42 @@ public final class VectorAutomationRuntime {
                 LAST_NOTIFICATION.put(id, now);
             }
         }
+        processPendingChatMessages(client);
     }
+
+    /** Consumes a small bounded batch so chat bursts cannot monopolize a client tick. */
+    private static void processPendingChatMessages(MinecraftClient client) {
+        int remaining = Math.min(MAX_CHAT_MESSAGES_PER_TICK, PENDING_CHAT_MESSAGES.size());
+        while (remaining-- > 0 && !PENDING_CHAT_MESSAGES.isEmpty()) {
+            String message = PENDING_CHAT_MESSAGES.removeFirst();
+            for (Map.Entry<String, VectorAutomationModuleStore.Rule> entry : RULES.entrySet()) {
+                String id = entry.getKey();
+                VectorAutomationModuleStore.Rule rule = entry.getValue();
+                if (!rule.isChatOnly()
+                        || !"installed".equals(VectorExtensionStore.getStatus(id))
+                        || !VectorPermissionStore.isExtensionEnabled(id)
+                        || !VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_read")
+                        || !rule.matchesChatMessage(message)) continue;
+
+                long now = System.nanoTime();
+                Long previous = LAST_NOTIFICATION.get(id);
+                if (previous != null && !isCooldownElapsed(now, previous, rule.cooldownSeconds)) continue;
+                boolean authorized = rule.operations.stream()
+                        .allMatch(operation -> VectorOperationRegistry.isAuthorized(id, operation.id()));
+                if (!authorized) continue;
+
+                boolean completed = true;
+                for (VectorOperationRegistry.OperationCall operation : rule.operations) {
+                    if (!VectorOperationRegistry.execute(id, operation, client)) {
+                        completed = false;
+                        break;
+                    }
+                }
+                if (completed) LAST_NOTIFICATION.put(id, now);
+            }
+        }
+    }
+
     /** Returns whether the requested cooldown has elapsed between monotonic timestamps. */
     static boolean isCooldownElapsed(long nowNanos, long previousNanos, int cooldownSeconds) {
         if (cooldownSeconds < 0) return false;
