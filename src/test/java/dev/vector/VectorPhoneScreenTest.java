@@ -115,4 +115,16 @@ class VectorPhoneScreenTest {
         assertTrue(360f * tiny <= 16f);
         assertTrue(640f * tiny <= 16f);
     }
+
+    @Test
+    void historyPickerShowsSevenRowsAndScrollsAcrossTwentyConversations() {
+        assertEquals(13, VectorPhoneScreen.historyScrollMaximum(20));
+        assertEquals(0, VectorPhoneScreen.historyIndexAt(198, 0, 20));
+        assertEquals(1, VectorPhoneScreen.historyIndexAt(240, 0, 20));
+        assertEquals(8, VectorPhoneScreen.historyIndexAt(198, 8, 20));
+        assertEquals(-1, VectorPhoneScreen.historyIndexAt(196, 0, 20));
+        assertEquals(-1, VectorPhoneScreen.historyIndexAt(237, 0, 20));
+        assertEquals(-1, VectorPhoneScreen.historyIndexAt(198 + 7 * 42, 0, 20));
+        assertEquals(-1, VectorPhoneScreen.historyIndexAt(198, 0, 0));
+    }
 }

@@ -54,6 +54,9 @@ public final class GameAgent {
     }
 
     public static void start(MinecraftClient client, String request) {
+        // The phone appends its user and assistant messages itself; voice requests are archived here.
+        boolean phoneConversation = VectorPhoneScreen.isOpen();
+        String conversationId = VectorConversationStore.activeConversationId();
         if (VectorModuleRequestService.isModuleEditIntent(request)) {
             if (waiting) {
                 VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
@@ -65,10 +68,12 @@ public final class GameAgent {
             boolean started = VectorModuleRequestService.edit(client, request,
                     message -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, message, conversationId, false);
                         VectorHud.setResponse(message);
                     },
                     error -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, error, conversationId, false);
                         VectorHud.setResponse(error);
                     });
             if (!started) waiting = false;
@@ -86,17 +91,25 @@ public final class GameAgent {
                     client == null ? null : client.currentScreen,
                     id -> {
                         waiting = false;
-                        VectorHud.setResponse("Модуль «" + VectorExtensionStore.getDisplayName(id)
-                                + "» подготовлен. Проверь список разрешений и нажми «ПРИНЯТЬ».");
+                        String result = "Модуль «" + VectorExtensionStore.getDisplayName(id)
+                                + "» подготовлен. Проверь список разрешений и нажми «ПРИНЯТЬ».";
+                        if (!phoneConversation) recordTurnAsync(request, result, conversationId, false);
+                        VectorHud.setResponse(result);
                     },
                     error -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, error, conversationId, false);
                         VectorHud.setResponse(error);
                     });
             if (!started) waiting = false;
             return;
         }
-        if (GameActions.tryHandle(client, request)) return;
+        if (GameActions.tryHandle(client, request)) {
+            String reply = VectorHud.getCurrentMessage();
+            if (!phoneConversation && reply != null && !reply.isBlank())
+                recordTurnAsync(request, reply, conversationId, false);
+            return;
+        }
         if (waiting) {
             VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
             return;
@@ -106,7 +119,7 @@ public final class GameAgent {
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
             String overview = buildInventoryOverview(client);
             waiting = false;
-            recordTurnAsync(request, overview);
+            if (!phoneConversation) recordTurnAsync(request, overview, conversationId, false);
             VectorHud.setResponse(overview);
             return;
         }
@@ -170,7 +183,8 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply);
+                    if (!phoneConversation && !savedReply.isBlank())
+                        recordTurnAsync(request, savedReply, conversationId, false);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -181,13 +195,20 @@ public final class GameAgent {
                     VoiceOutput.StreamingSession session = speechSession.get();
                     if (session != null) session.cancel();
                     waiting = false;
-                    VectorHud.setResponse("Ошибка ИИ: " + error);
+                    String failureReply = "Ошибка ИИ: " + error;
+                    if (!phoneConversation)
+                        recordTurnAsync(request, failureReply, conversationId, false);
+                    VectorHud.setResponse(failureReply);
                     VectorHud.markSpeechFinished();
                 }));
     }
 
-    private static void recordTurnAsync(String request, String reply) {
+    private static void recordTurnAsync(String request, String reply, String conversationId,
+                                         boolean userAlreadyRecorded) {
         VectorSessionContext.recordTurn(request, reply);
+        if (!userAlreadyRecorded)
+            VectorConversationStore.appendMessageToConversation(conversationId, "user", request);
+        VectorConversationStore.appendMessageToConversation(conversationId, "assistant", reply);
     }
 
     private static boolean isSimpleInventoryOverviewRequest(String request) {
