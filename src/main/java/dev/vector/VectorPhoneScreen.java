@@ -233,28 +233,14 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
 
-        boolean localContext = "local".equalsIgnoreCase(VectorConfig.aiProvider);
-        String contextStatus = localContext ? "QWEN · ЧАТ УЧИТЫВАЕТСЯ" : "ЧАТ-СЕССИЯ УЧИТЫВАЕТСЯ";
-        drawReadableText(c, contextStatus, 27, 154,
-                localContext || VectorConfig.shareConversationContext ? 0xFF82DDBA : 0xFFFFC77A, false);
-        if (!localContext) {
-            boolean enabled = VectorConfig.shareConversationContext;
-            rounded(c, 266, 143, 72, 18, 8, enabled ? 0xFF254B43 : 0xFF17516A);
-            c.drawCenteredTextWithShadow(textRenderer, Text.literal(enabled ? "ОБЩАЯ ВЫКЛ." : "ОБЩАЯ ВКЛ."),
-                    302, 148, 0xFFF0FAFC);
-        }
-
-        String contextHint = localContext
-                ? "Телефон и голос учитывают реплики текущей игровой сессии."
-                : VectorConfig.shareConversationContext
-                    ? "Учитываются чат, голос и общая история VECTOR."
-                    : "Текущая сессия учитывается; прошлые сессии и факты не отправляются.";
-        List<OrderedText> contextHintLines = textRenderer.wrapLines(Text.literal(contextHint), 250);
-        int hintY = 173;
-        for (int i = 0; i < Math.min(2, contextHintLines.size()); i++) {
-            drawReadableText(c, contextHintLines.get(i), 27, hintY, 0xFF91AFC0, false);
-            hintY += 12;
-        }
+        VectorConversationStore.Conversation selected = VectorConversationStore.activeConversation();
+        String selectedTitle = selected == null ? "Новый диалог" : selected.title();
+        drawReadableText(c, "ТЕМА: " + textRenderer.trimToWidth(selectedTitle, 180), 27, 154,
+                0xFF82DDBA, false);
+        rounded(c, 268, 143, 70, 18, 8, 0xFF1D4658);
+        c.drawCenteredTextWithShadow(textRenderer,
+                Text.literal(VectorConversationStore.conversationCount() + "/20"), 303, 148, 0xFFBCEBFA);
+        drawReadableText(c, "ГОЛОС И ТЕЛЕФОН ДЕЛЯТ ЭТОТ ДИАЛОГ", 27, 175, 0xFF91AFC0, false);
 
         // Status text is wrapped at the unscaled width of the phone. The helper
         // applies a 1.2x text scale, so 250px keeps both lines safely inside the glass.
@@ -323,6 +309,79 @@ public final class VectorPhoneScreen extends Screen {
         drawReadableText(c, "ENTER  ·  ОТПРАВИТЬ", 28, 603, 0xFF698596, false);
         rounded(c, 151, 627, 58, 4, 2, 0xFFB7C7D1);
         drawCloseAffordance(c);
+    }
+
+    private static final int HISTORY_LIST_TOP = 198;
+    private static final int HISTORY_ROW_HEIGHT = 42;
+    private static final int HISTORY_VISIBLE_ROWS = 7;
+
+    private void renderHistoryPanel(DrawContext c, int mouseX, int mouseY) {
+        c.drawText(textRenderer, Text.literal("АРХИВ ДИАЛОГОВ"), 27, 126, 0xFFDCEAF2, true);
+        drawReadableText(c, "ПОСЛЕДНИЕ 20 · ВЫБЕРИ РАЗГОВОР", 27, 145, 0xFF91AFC0, false);
+
+        double localX = (mouseX - phoneX) / phoneScale;
+        double localY = (mouseY - phoneY) / phoneScale;
+        drawHistoryButton(c, 24, 163, 170, 27, "＋  НОВЫЙ ДИАЛОГ",
+                inside(localX, localY, 24, 163, 194, 190), true);
+        drawHistoryButton(c, 252, 163, 86, 27, "НАЗАД",
+                inside(localX, localY, 252, 163, 338, 190), false);
+
+        List<VectorConversationStore.Conversation> history = VectorConversationStore.recentConversations();
+        historyScrollOffset = MathHelper.clamp(historyScrollOffset, 0,
+                historyScrollMaximum(history.size()));
+        if (history.isEmpty()) {
+            c.drawCenteredTextWithShadow(textRenderer, Text.literal("Пока нет сохранённых диалогов"),
+                    180, 320, 0xFF9DB6C5);
+        }
+        for (int row = 0; row < HISTORY_VISIBLE_ROWS; row++) {
+            int index = historyScrollOffset + row;
+            if (index >= history.size()) break;
+            VectorConversationStore.Conversation conversation = history.get(index);
+            int y = HISTORY_LIST_TOP + row * HISTORY_ROW_HEIGHT;
+            boolean active = conversation.id().equals(VectorConversationStore.activeConversationId());
+            boolean hover = inside(localX, localY, 24, y, 336, y + 38);
+            int color = active ? 0xFF214E62 : hover ? 0xFF263D4D : 0xFF172936;
+            rounded(c, 24, y, 312, 38, 10, color);
+            if (active) c.fill(29, y + 8, 31, y + 30, 0xFF73D8F5);
+            String title = textRenderer.trimToWidth(conversation.title(), 218);
+            drawReadableText(c, title, 36, y + 5, 0xFFE8F3F8, true);
+            String preview = textRenderer.trimToWidth(conversation.preview(), 218);
+            drawReadableText(c, preview, 36, y + 21, 0xFF8EA8B7, false);
+            String count = conversation.messageCount() + " репл.";
+            c.drawText(textRenderer, Text.literal(count), 276, y + 14,
+                    active ? 0xFF9BE5F8 : 0xFF7796A7, false);
+        }
+        c.drawText(textRenderer, Text.literal("ПРОКРУТКА  ·  ВЫБЕРИ И ПРОДОЛЖИ"), 27, 505,
+                0xFF7395A8, false);
+        rounded(c, 13, 541, 334, 76, 22, 0xFF172735);
+        c.drawCenteredTextWithShadow(textRenderer,
+                Text.literal("ВОЗВРАТ К ДИАЛОГУ СОХРАНИТ ЕГО КОНТЕКСТ"),
+                180, 572, 0xFFA9C2D0);
+        drawReadableText(c, "20 последних разговоров хранятся локально", 27, 603,
+                0xFF6F8B9B, false);
+    }
+
+    private void drawHistoryButton(DrawContext c, int x, int y, int width, int height,
+                                   String label, boolean hover, boolean primary) {
+        rounded(c, x, y, width, height, 9,
+                primary ? (hover ? 0xFF258BA6 : 0xFF176078)
+                        : (hover ? 0xFF345466 : 0xFF223746));
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal(label),
+                x + width / 2, y + 9, primary ? 0xFFF1FBFF : 0xFFBFD2DC);
+    }
+
+    static int historyScrollMaximum(int conversationCount) {
+        return Math.max(0, conversationCount - HISTORY_VISIBLE_ROWS);
+    }
+
+    static int historyIndexAt(int mouseY, int scrollOffset, int conversationCount) {
+        int relative = mouseY - HISTORY_LIST_TOP;
+        if (relative < 0) return -1;
+        int row = relative / HISTORY_ROW_HEIGHT;
+        int withinRow = relative % HISTORY_ROW_HEIGHT;
+        if (row >= HISTORY_VISIBLE_ROWS || withinRow >= 38) return -1;
+        int index = Math.max(0, scrollOffset) + row;
+        return index < conversationCount ? index : -1;
     }
 
     private void drawReadableText(DrawContext context, String value, int x, int y,
@@ -539,13 +598,44 @@ public final class VectorPhoneScreen extends Screen {
         }
         if (inside(localX, localY, 282, 61, 309, 90)) {
             if (requestPending) return true;
-            if (VectorPhoneChatStore.clear()) {
+            historyMode = !historyMode;
+            historyScrollOffset = 0;
+            inputFocused = false;
+            return true;
+        }
+        if (historyMode) {
+            if (inside(localX, localY, 24, 163, 194, 190)) {
+                if (requestPending) return true;
+                VectorConversationStore.Conversation created = VectorConversationStore.createNewConversation();
+                if (created == null) {
+                    status = "Не удалось создать новый диалог.";
+                    return true;
+                }
+                historyMode = false;
                 refreshMessages();
                 scrollOffset = 0;
+                input = "";
+                cursorPosition = 0;
+                selectionAnchor = 0;
                 status = "Новый диалог";
-                VectorToastHud.show("VECTOR", "История телефонного чата очищена.");
-            } else {
-                status = "Не удалось очистить историю.";
+                return true;
+            }
+            if (inside(localX, localY, 252, 163, 338, 190)) {
+                historyMode = false;
+                return true;
+            }
+            List<VectorConversationStore.Conversation> history = VectorConversationStore.recentConversations();
+            int index = historyIndexAt((int)localY, historyScrollOffset, history.size());
+            if (index >= 0) {
+                VectorConversationStore.Conversation conversation = history.get(index);
+                if (VectorConversationStore.selectConversation(conversation.id())) {
+                    historyMode = false;
+                    refreshMessages();
+                    scrollOffset = 0;
+                    status = "Продолжаем: " + conversation.title();
+                } else {
+                    status = "Не удалось открыть выбранный диалог.";
+                }
             }
             return true;
         }
@@ -898,6 +988,13 @@ public final class VectorPhoneScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         double localX = (mouseX - phoneX) / phoneScale;
         double localY = (mouseY - phoneY) / phoneScale;
+        if (historyMode) {
+            if (!inside(localX, localY, 17, 193, BASE_WIDTH - 17, 510)) return false;
+            List<VectorConversationStore.Conversation> history = VectorConversationStore.recentConversations();
+            historyScrollOffset = MathHelper.clamp(historyScrollOffset - (int)Math.signum(verticalAmount),
+                    0, historyScrollMaximum(history.size()));
+            return true;
+        }
         if (!inside(localX, localY, 17, 199, BASE_WIDTH - 17, 521)) return false;
         scrollOffset = MathHelper.clamp(scrollOffset + (float)(verticalAmount * 38.0),
                 0f, cachedScrollMaximum);
