@@ -27,7 +27,6 @@ class VectorAutoEatManagerTest {
     }
 
     @Test
-    void onlyTriggersBelowConfiguredThreshold() {    @Test
     void onlyTriggersBelowConfiguredThreshold() {
         assertTrue(VectorAutoEatManager.shouldTrigger(3, 4));
         assertFalse(VectorAutoEatManager.shouldTrigger(4, 4));

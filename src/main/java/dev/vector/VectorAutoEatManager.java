@@ -118,7 +118,11 @@ public final class VectorAutoEatManager {
         return VectorExtensionStore.isRegistered(extensionId)
                 && "installed".equals(VectorExtensionStore.getStatus(extensionId))
                 && VectorPermissionStore.isExtensionEnabled(extensionId)
-                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_consume");
+                // hunger_below requires this read grant; do not let a running task
+                // outlive the module's permission to inspect the hunger bar.
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "player_status_read")
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_consume")
+                && VectorExtensionStore.verifyPackageIntegrity(extensionId);
     }
 
     public static void tick(MinecraftClient client) {

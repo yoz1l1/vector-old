@@ -93,7 +93,6 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void cachedTranscriptUpdatesAfterAppendAndClear() {    @Test
     void cachedTranscriptUpdatesAfterAppendAndClear() {
         assertTrue(VectorPhoneChatStore.append("user", "Cached question"));
         assertEquals("Cached question", VectorPhoneChatStore.recentMessages(1).get(0).text());
