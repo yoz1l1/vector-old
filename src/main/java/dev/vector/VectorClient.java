@@ -168,7 +168,8 @@ public final class VectorClient implements ClientModInitializer {
             // The phone owns text input; a held push-to-talk key must never start
             // microphone capture while the dedicated chat screen is active.
             boolean pressed = VectorConfig.voiceEnabled && client.currentScreen == null
-                    && !VectorPhoneScreen.isOpen() && pushToTalkKey.isPressed();
+                    && !VectorPhoneScreen.isOpen() && !VectorPhoneScreen.isRequestPending()
+                    && pushToTalkKey.isPressed();
             if (pressed && !pushToTalkWasPressed && !recording) {
                 VoiceOutput.stop();
                 VectorHud.clear();
