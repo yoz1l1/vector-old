@@ -44,7 +44,7 @@ public final class VectorPhoneScreen extends Screen {
     private List<VectorPhoneChatStore.Message> chatMessages = List.of();
     private List<Bubble> cachedBubbles = List.of();
     private boolean bubbleLayoutDirty = true;
-    private int bubbleBuildIndex;
+    private int bubbleBuildIndex = -1;
     private int bubbleBuildCursor;
     private int phoneX;
     private int phoneY;
@@ -260,23 +260,26 @@ public final class VectorPhoneScreen extends Screen {
         int viewportTop = Math.max(212, 198 + statusLineCount * 11 + 3);
         int viewportBottom = 518;
         List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
-        int contentHeight = bubbles.isEmpty() ? 0
-                : bubbles.get(bubbles.size() - 1).top() + bubbles.get(bubbles.size() - 1).height() - viewportTop;
-        cachedScrollMaximum = Math.max(0, contentHeight - (viewportBottom - viewportTop));
+        int oldestBubbleTop = bubbles.isEmpty()
+                ? viewportTop : bubbles.get(bubbles.size() - 1).top();
+        cachedScrollMaximum = scrollMaximum(viewportTop, oldestBubbleTop);
         scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
 
         // The phone is drawn under a translated/scaled matrix. DrawContext's
         // scissor coordinates are screen-space on some 1.20.4 render paths, so
         // a local-space scissor can clip every bubble while leaving the status
         // labels visible. Render only complete bubbles inside the viewport instead.
-        float scrollY = cachedScrollMaximum - scrollOffset;
+        // Layout is built newest-first and anchored to the viewport bottom.
+        // This keeps the latest exchange visible immediately while older history
+        // is progressively prepared for scrolling upward.
+        float scrollY = scrollOffset;
         c.getMatrices().push();
-        c.getMatrices().translate(0, -scrollY, 0);
+        c.getMatrices().translate(0, scrollY, 0);
         if (bubbles.isEmpty()) {
             renderWelcome(c, viewportTop, now);
         } else {
-            float visibleTop = viewportTop + scrollY;
-            float visibleBottom = viewportBottom + scrollY;
+            float visibleTop = viewportTop - scrollY;
+            float visibleBottom = viewportBottom - scrollY;
             for (Bubble bubble : bubbles) {
                 if (intersectsViewport(bubble.top(), bubble.height(),
                         Math.round(visibleTop), Math.round(visibleBottom))) {
@@ -329,30 +332,31 @@ public final class VectorPhoneScreen extends Screen {
     private List<Bubble> buildBubbles(int viewportTop, int viewportBottom) {
         if (bubbleLayoutDirty) {
             cachedBubbles = List.of();
-            bubbleBuildIndex = 0;
-            bubbleBuildCursor = viewportTop + 9;
+            bubbleBuildIndex = chatMessages.size() - 1;
+            bubbleBuildCursor = viewportBottom - 9;
             bubbleLayoutDirty = false;
         }
 
-        // Limit text wrapping work per frame. The first phone frame stays light,
-        // while the rest of the saved transcript is progressively prepared.
+        // Limit wrapping work per frame, but start with the newest messages.
+        // Older history is added above the current conversation and never delays
+        // displaying the most recent user request or VECTOR response.
         List<Bubble> bubbles = new ArrayList<>(cachedBubbles);
         int remainingTextBudget = 6_000;
         int maxTextWidth = 230;
-        while (bubbleBuildIndex < chatMessages.size() && remainingTextBudget > 0) {
+        while (bubbleBuildIndex >= 0 && remainingTextBudget > 0) {
             VectorPhoneChatStore.Message message = chatMessages.get(bubbleBuildIndex);
-            // Keep the complete persisted message. The transcript store already
-            // enforces a hard per-message size limit; truncating here silently hid
-            // the tail of long assistant answers from the phone UI.
-            String visibleText = message.text();
+            // The transcript store enforces the per-message size limit. Keep the
+            // complete retained text; never truncate a rendered reply at 1600 chars.
+            String visibleText = textForDisplay(message.text());
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
             int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.2f) + 28));
             int bubbleHeight = Math.max(43, lines.size() * 14 + 24);
-            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleBuildCursor));
-            bubbleBuildCursor += bubbleHeight + 10;
-            bubbleBuildIndex++;
+            int bubbleTop = bubbleBuildCursor - bubbleHeight;
+            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleTop));
+            bubbleBuildCursor = bubbleTop - 10;
+            bubbleBuildIndex--;
             remainingTextBudget -= Math.max(1, visibleText.length());
         }
         if (bubbles.size() != cachedBubbles.size()) cachedBubbles = List.copyOf(bubbles);
@@ -362,6 +366,16 @@ public final class VectorPhoneScreen extends Screen {
     private void refreshMessages() {
         chatMessages = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
         bubbleLayoutDirty = true;
+    }
+
+    /** Keep all retained transcript text; storage owns the hard message-size bound. */
+    static String textForDisplay(String message) {
+        return message == null ? "" : message;
+    }
+
+    /** Scroll range needed to expose the oldest already-laid-out bubble. */
+    static int scrollMaximum(int viewportTop, int oldestBubbleTop) {
+        return Math.max(0, viewportTop - oldestBubbleTop);
     }
 
     /** True when at least part of a bubble intersects the scrollable conversation viewport. */
