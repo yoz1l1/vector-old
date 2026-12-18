@@ -356,7 +356,7 @@ public final class VectorScreen extends Screen {
                 boolean caretVisible = promptFocused && i == lines.length - 1
                         && j == wrappedLines.size() - 1 && (System.currentTimeMillis() / 500L) % 2L == 0L;
                 if (caretVisible) {
-                    int caretX = x + 12 + effectiveUiTextWidth(wrapped);
+                    int caretX = x + 12 + (int)Math.ceil(textRenderer.getWidth(wrapped) * effectiveUiTextScale() * 1.025f);
                     c.fill(caretX, lineY - 1, caretX + 1, lineY + 8, 0xFF8BE0FF);
                     caretDrawn = true;
                 }
