@@ -423,32 +423,9 @@ public final class VectorExtensionStore {
     /** Re-enables a previously installed extension; individual capabilities retain their choices. */
     public static synchronized boolean enableExtension(String id) {
         if (!isRegistered(id) || !"disabled".equals(getStatus(id))) return false;
-        boolean foodModule = isApprovedFoodAutomation(id);
-        if (foodModule) {
-            // Approval is the user's explicit consent to this module's declared
-            // hunger-read and inventory-consume capabilities. Grant only these
-            // two capabilities, and only when the package actually contains the
-            // hunger_below -> player.eat_food workflow.
-            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", true)
-                    || !VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", true)) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-                return false;
-            }
-        }
-        if (!VectorPermissionStore.setExtensionEnabled(id, true)) {
-            if (foodModule) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-            }
-            return false;
-        }
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
-            if (foodModule) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-            }
             return false;
         }
         VectorAutomationRuntime.invalidate(id);
