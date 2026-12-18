@@ -139,16 +139,16 @@ public final class VectorModuleRequestService {
                 + "Не изменяй permissions и не добавляй новые права без явной необходимости. "
                 + "Права вычисляет VECTOR; новые права после обновления останутся выключенными. "
                 + "Запрещены произвольный код, скрипты, slash-команды, атаки, движение, камера и чтение данных других игроков. "
-                + "\\n<<<CURRENT_MODULE_JSON>>>\\n" + target.specification()
-                + "\\n<<<END_CURRENT_MODULE_JSON>>>\\n<<<USER_REQUEST>>>\\n" + request
-                + "\\n<<<END_USER_REQUEST>>>";
+                + "\n<<<CURRENT_MODULE_JSON>>>\\n" + target.specification()
+                + "\n<<<END_CURRENT_MODULE_JSON>>>\\n<<<USER_REQUEST>>>\\n" + request
+                + "\n<<<END_USER_REQUEST>>>";
     }
 
     private static void editAttempt(MinecraftClient client, String request, EditableModule target,
                                     Map<String, Boolean> before, Consumer<String> onUpdated,
                                     Consumer<String> onError, String basePrompt, int attempt, String previousError) {
         String prompt = attempt == 0 ? basePrompt : basePrompt
-                + "\\nПредыдущий ответ не прошёл локальную проверку: " + previousError
+                + "\nПредыдущий ответ не прошёл локальную проверку: " + previousError
                 + ". Исправь только JSON и верни полную спецификацию v3.";
         AIService.askIsolatedTask(prompt, 1800, true, answer -> {
             MinecraftClient current = MinecraftClient.getInstance();
@@ -173,7 +173,7 @@ public final class VectorModuleRequestService {
                     String reason = exception.getMessage() == null
                             ? "Ответ не прошёл проверку схемы." : exception.getMessage();
                     if (attempt < 2) editAttempt(current, request, target, before, onUpdated,
-                            onError, basePrompt + "\\nИсправь предыдущую ошибку: " + reason, attempt + 1, reason);
+                            onError, basePrompt + "\nИсправь предыдущую ошибку: " + reason, attempt + 1, reason);
                     else {
                         GENERATING.set(false);
                         reportError(current, onError, "Не удалось изменить модуль: " + reason);
