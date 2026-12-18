@@ -15,6 +15,7 @@ public final class VectorExtensionSdk {
     public static final int MAX_COOLDOWN_SECONDS = 3600;
     public static final int MAX_NOTIFICATION_LENGTH = 120;
     public static final int MAX_CHAT_MESSAGE_LENGTH = 256;
+    public static final int MAX_CHAT_MONITOR_MESSAGE_LENGTH = 1024;
 
     public record TriggerDescriptor(String id, String description, int minimumThreshold,
                                     int maximumThreshold, String thresholdUnit,
