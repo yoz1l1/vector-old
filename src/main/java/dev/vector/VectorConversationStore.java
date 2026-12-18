@@ -270,26 +270,31 @@ public final class VectorConversationStore {
                 if (!validRole(message.role()) || message.text().isBlank()) continue;
                 messages.add(new Message(message.timestamp(), message.role(), sanitize(message.text())));
             }
-            phone = withMessages(phone, "История телефона", messages, System.currentTimeMillis());
-            imported.add(phone);
-        } else {
-            List<com.google.gson.JsonObject> legacyTurns = VectorMemoryStore.recentHistory(80);
-            if (!legacyTurns.isEmpty()) {
-                Conversation voice = newConversation("Старая история голосовых диалогов");
-                List<Message> messages = new ArrayList<>();
-                for (com.google.gson.JsonObject turn : legacyTurns) {
-                    String user = turn.has("user") ? turn.get("user").getAsString() : "";
-                    String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
-                    long timestamp = turn.has("timestamp") ? turn.get("timestamp").getAsLong()
-                            : System.currentTimeMillis();
-                    if (!user.isBlank()) messages.add(new Message(timestamp, "user", sanitize(user)));
-                    if (!assistant.isBlank()) messages.add(new Message(timestamp, "assistant", sanitize(assistant)));
-                }
-                imported.add(withMessages(voice, voice.title(), messages, System.currentTimeMillis()));
-            }
+            imported.add(withMessages(phone, "История телефона", messages, System.currentTimeMillis()));
         }
+
+        // Preserve older voice/session turns as a separate selectable archive as well.
+        List<com.google.gson.JsonObject> legacyTurns = VectorMemoryStore.recentHistory(80);
+        if (!legacyTurns.isEmpty()) {
+            Conversation voice = newConversation("Архив прошлых разговоров");
+            List<Message> messages = new ArrayList<>();
+            for (com.google.gson.JsonObject turn : legacyTurns) {
+                String user = turn.has("user") ? turn.get("user").getAsString() : "";
+                String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
+                long timestamp = turn.has("timestamp") ? turn.get("timestamp").getAsLong()
+                        : System.currentTimeMillis();
+                if (!user.isBlank()) messages.add(new Message(timestamp, "user", sanitize(user)));
+                if (!assistant.isBlank()) messages.add(new Message(timestamp, "assistant", sanitize(assistant)));
+            }
+            imported.add(withMessages(voice, voice.title(), messages, System.currentTimeMillis()));
+        }
+
         conversations = List.copyOf(imported);
-        if (!imported.isEmpty()) activeConversationId = imported.get(0).id();
+        if (!imported.isEmpty()) {
+            Conversation latest = imported.stream()
+                    .max(Comparator.comparingLong(Conversation::updatedAt)).orElse(imported.get(0));
+            activeConversationId = latest.id();
+        }
     }
 
     private static Conversation withMessages(Conversation source, String title,
