@@ -42,6 +42,8 @@ public final class VectorScreen extends Screen {
     private String sliderTarget;
     private String colorTarget = "background";
     private float pickerHue, pickerSaturation = 0.65f, pickerBrightness = 0.75f;
+    private float cachedColorFieldHue = Float.NaN;
+    private int[] cachedColorFieldColors;
     private double pointerX, pointerY, lastClickX, lastClickY;
     private long lastClickAt;
 
@@ -788,13 +790,23 @@ public final class VectorScreen extends Screen {
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
         int cols = 30, rows = 18;
         int cellW = w / cols, cellH = h / rows;
+        if (cachedColorFieldColors == null || Float.compare(cachedColorFieldHue, pickerHue) != 0) {
+            cachedColorFieldColors = new int[cols * rows];
+            cachedColorFieldHue = pickerHue;
+            for (int row = 0; row < rows; row++) {
+                float brightness = 1f - row / (float)(rows - 1);
+                for (int col = 0; col < cols; col++) {
+                    float saturation = col / (float)(cols - 1);
+                    cachedColorFieldColors[row * cols + col] =
+                            0xFF000000 | java.awt.Color.HSBtoRGB(pickerHue, saturation, brightness);
+                }
+            }
+        }
         for (int row = 0; row < rows; row++) {
-            float brightness = 1f - row / (float)(rows - 1);
             for (int col = 0; col < cols; col++) {
-                float saturation = col / (float)(cols - 1);
-                int color = java.awt.Color.HSBtoRGB(pickerHue, saturation, brightness);
                 c.fill(x + col * cellW, y + row * cellH,
-                        x + (col + 1) * cellW, y + (row + 1) * cellH, 0xFF000000 | color);
+                        x + (col + 1) * cellW, y + (row + 1) * cellH,
+                        cachedColorFieldColors[row * cols + col]);
             }
         }
         int cx = x + Math.round(pickerSaturation * (w - 1));
