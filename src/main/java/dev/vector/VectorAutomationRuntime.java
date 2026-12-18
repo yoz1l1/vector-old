@@ -21,6 +21,8 @@ public final class VectorAutomationRuntime {
     private static final ArrayDeque<String> PENDING_CHAT_MESSAGES = new ArrayDeque<>();
     private static final int MAX_PENDING_CHAT_MESSAGES = 64;
     private static final int MAX_CHAT_MESSAGES_PER_TICK = 12;
+    private static final long PACKAGE_INTEGRITY_RECHECK_NANOS = 1_000_000_000L;
+    private static final Map<String, Long> LAST_INTEGRITY_CHECK = new HashMap<>();
 
     private VectorAutomationRuntime() {}
 
@@ -64,6 +66,7 @@ public final class VectorAutomationRuntime {
         LAST_NOTIFICATION.remove(extensionId);
         PREVIOUS_MATCH.remove(extensionId);
         FAILED.remove(extensionId);
+        LAST_INTEGRITY_CHECK.remove(extensionId);
     }
 
     /** Must be called on END_CLIENT_TICK. */
@@ -91,11 +94,12 @@ public final class VectorAutomationRuntime {
                 RULES.remove(id);
                 LAST_NOTIFICATION.remove(id);
                 PREVIOUS_MATCH.remove(id);
+                LAST_INTEGRITY_CHECK.remove(id);
                 continue;
             }
-            // Cached rules are not trusted indefinitely: verify the on-disk package
-            // before every execution so post-load tampering is detected as well.
-            if (!verifyPackageBeforeExecution(id, client)) continue;
+            // Re-hash packages at a bounded interval rather than performing file
+            // I/O for every installed module on every client tick.
+            if (!verifyPackageBeforeExecution(id, client, System.nanoTime())) continue;
 
             Path specFile = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
             if (!Files.isRegularFile(specFile)) {
@@ -132,6 +136,10 @@ public final class VectorAutomationRuntime {
                 if (rule.fireOnEnter) clearOnEnterState(PREVIOUS_MATCH, id);
                 continue;
             }
+            // Chat rules are event-driven and need only chat_read. Do not capture
+            // player, inventory or world snapshots for a chat-only watcher.
+            if (rule.isChatOnly()) continue;
+
             // Do not read live player state until an installed module has all
             // of the read permissions required by its conditions.
             if (!snapshotCaptured) {
@@ -252,7 +260,19 @@ public final class VectorAutomationRuntime {
      * Returns false and fail-closes the extension after any integrity failure.
      */
     static synchronized boolean verifyPackageBeforeExecution(String id, MinecraftClient client) {
+        return verifyPackageBeforeExecution(id, client, System.nanoTime());
+    }
+
+    /** Revalidates a package at most once per second; invalidation always forces an immediate check. */
+    static synchronized boolean verifyPackageBeforeExecution(String id, MinecraftClient client, long nowNanos) {
+        Long previousCheck = LAST_INTEGRITY_CHECK.get(id);
+        if (previousCheck != null && nowNanos >= previousCheck
+                && nowNanos - previousCheck < PACKAGE_INTEGRITY_RECHECK_NANOS) {
+            return true;
+        }
+        LAST_INTEGRITY_CHECK.put(id, nowNanos);
         if (VectorExtensionStore.verifyPackageIntegrity(id)) return true;
+        LAST_INTEGRITY_CHECK.remove(id);
         RULES.remove(id);
         LAST_NOTIFICATION.remove(id);
         PREVIOUS_MATCH.remove(id);
