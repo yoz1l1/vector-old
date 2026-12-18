@@ -200,25 +200,27 @@ public final class VectorClient implements ClientModInitializer {
             VectorPhoneHud.render(drawContext);
             if (recording && VectorConfig.showHud) {
                 long now = System.currentTimeMillis();
-                String label = "REC";
-                int width = 78, height = 24;
+                int pulse = 145 + (int)(65 * (0.5 + 0.5 * Math.sin(now / 240.0)));
+                int width = 136, height = 29;
                 int x = (drawContext.getScaledWindowWidth() - width) / 2, y = 18;
                 drawRounded(drawContext, x, y, width, height, 0xF5070C13);
-                drawRounded(drawContext, x + 1, y + 1, width - 2, height - 2, 0xF51B2A38);
-                // Compact microphone glyph: capsule, stem and base.
-                drawRounded(drawContext, x + 10, y + 5, 6, 9, 0xFFFF7185);
-                drawContext.fill(x + 8, y + 9, x + 9, y + 13, 0xFFFF7185);
-                drawContext.fill(x + 17, y + 9, x + 18, y + 13, 0xFFFF7185);
-                drawContext.fill(x + 8, y + 13, x + 18, y + 14, 0xFFFF7185);
-                drawContext.fill(x + 12, y + 14, x + 14, y + 17, 0xFFFF7185);
-                drawContext.fill(x + 10, y + 17, x + 16, y + 18, 0xFFFF7185);
+                drawRounded(drawContext, x + 1, y + 1, width - 2, height - 2, 0xF51A2A38);
+                drawRounded(drawContext, x + 6, y + 6, 17, 17, (pulse << 24) | 0x007A3446);
+                drawRounded(drawContext, x + 12, y + 9, 5, 8, 0xFFFF788D);
+                drawContext.fill(x + 10, y + 12, x + 11, y + 16, 0xFFFF788D);
+                drawContext.fill(x + 18, y + 12, x + 19, y + 16, 0xFFFF788D);
+                drawContext.fill(x + 10, y + 16, x + 19, y + 17, 0xFFFF788D);
+                drawContext.fill(x + 14, y + 17, x + 15, y + 20, 0xFFFF788D);
+                drawContext.fill(x + 12, y + 20, x + 17, y + 21, 0xFFFF788D);
                 drawContext.drawText(MinecraftClient.getInstance().textRenderer,
-                        Text.literal(label), x + 23, y + 8, 0xFFF1F6FA, false);
-                int barsX = x + 48;
-                for (int i = 0; i < 5; i++) {
-                    int barHeight = 4 + (int)(Math.abs(Math.sin(now / 115.0 + i * 0.9)) * 11);
-                    drawContext.fill(barsX + i * 5, y + 12 - barHeight / 2,
-                            barsX + i * 5 + 3, y + 12 + (barHeight + 1) / 2, 0xFF63D8F2);
+                        Text.literal("ЗАПИСЬ"), x + 28, y + 10, 0xFFF1F6FA, false);
+                drawRounded(drawContext, x + 75, y + 8, 54, 13, 6, 0x55213C4D);
+                int barsX = x + 80;
+                for (int i = 0; i < 8; i++) {
+                    int barHeight = 3 + (int)(Math.abs(Math.sin(now / 100.0 + i * 0.72)) * 10);
+                    drawContext.fill(barsX + i * 5, y + 14 - barHeight / 2,
+                            barsX + i * 5 + 2, y + 14 + (barHeight + 1) / 2,
+                            i < 3 ? 0xFFFF8496 : 0xFF63D8F2);
                 }
             }
         });
