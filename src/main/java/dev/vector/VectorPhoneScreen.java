@@ -686,6 +686,10 @@ public final class VectorPhoneScreen extends Screen {
 
     private void sendMessage() {
         if (requestPending || input.isBlank()) return;
+        if (GameAgent.isBusy()) {
+            status = "VECTOR обрабатывает другой запрос. Дождись его завершения.";
+            return;
+        }
         String outgoing = input.trim();
         String context = buildSharedConversationContext();
         input = "";
@@ -903,7 +907,6 @@ public final class VectorPhoneScreen extends Screen {
         }
         gameAgentRequestPending = false;
         gameAgentRequestId = 0L;
-        }
         if (requestSequence > 0L || finishedRequestId > 0L) {
             activeRequestId = ++requestSequence;
             completedRequestId.set(activeRequestId);
