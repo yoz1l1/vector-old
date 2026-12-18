@@ -14,7 +14,7 @@ class AIServicePhoneChatTest {
                 "Пользователь: Привет\nVECTOR: На связи.",
                 "Продолжим тему?");
 
-        assertTrue(prompt.contains("ПРЕДЫДУЩИЕ СООБЩЕНИЯ ТЕЛЕФОННОГО ЧАТА ТЕКУЩЕЙ СЕРВЕРНОЙ СЕССИИ"));
+        assertTrue(prompt.contains("ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА"));
         assertTrue(prompt.indexOf("Привет") < prompt.indexOf("Продолжим тему?"));
         assertTrue(prompt.contains("ПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ — ОТВЕТЬ ИМЕННО НА НЕГО"));
     }
