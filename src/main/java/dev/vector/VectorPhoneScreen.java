@@ -278,9 +278,9 @@ public final class VectorPhoneScreen extends Screen {
             float visibleTop = viewportTop + scrollY;
             float visibleBottom = viewportBottom + scrollY;
             for (Bubble bubble : bubbles) {
-                if (bubble.top() >= visibleTop
-                        && bubble.top() + bubble.height() <= visibleBottom) {
-                    renderBubble(c, bubble);
+                if (intersectsViewport(bubble.top(), bubble.height(),
+                        Math.round(visibleTop), Math.round(visibleBottom))) {
+                    renderBubble(c, bubble, Math.round(visibleTop), Math.round(visibleBottom));
                 }
             }
         }
@@ -341,8 +341,10 @@ public final class VectorPhoneScreen extends Screen {
         int maxTextWidth = 230;
         while (bubbleBuildIndex < chatMessages.size() && remainingTextBudget > 0) {
             VectorPhoneChatStore.Message message = chatMessages.get(bubbleBuildIndex);
-            String visibleText = message.text().length() > 1600
-                    ? message.text().substring(0, 1597) + "…" : message.text();
+            // Keep the complete persisted message. The transcript store already
+            // enforces a hard per-message size limit; truncating here silently hid
+            // the tail of long assistant answers from the phone UI.
+            String visibleText = message.text();
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
@@ -362,23 +364,52 @@ public final class VectorPhoneScreen extends Screen {
         bubbleLayoutDirty = true;
     }
 
-    private void renderBubble(DrawContext c, Bubble bubble) {
+    /** True when at least part of a bubble intersects the scrollable conversation viewport. */
+    static boolean intersectsViewport(int top, int height, int viewportTop, int viewportBottom) {
+        return height > 0 && viewportBottom > viewportTop
+                && top < viewportBottom && top + height > viewportTop;
+    }
+
+    /** True only when a scaled text line fits completely inside the viewport. */
+    static boolean isTextLineVisible(int lineTop, int lineHeight, int viewportTop, int viewportBottom) {
+        return lineHeight > 0 && lineTop >= viewportTop
+                && lineTop + lineHeight <= viewportBottom;
+    }
+
+    private void renderBubble(DrawContext c, Bubble bubble, int viewportTop, int viewportBottom) {
         boolean user = "user".equals(bubble.message().role());
         boolean error = "error".equals(bubble.message().role());
         int x = user ? BASE_WIDTH - 18 - bubble.width() : 18;
         int fill = user ? 0xFF15516D : error ? 0xFF49313B : 0xFF1B2C3A;
-        rounded(c, x, bubble.top(), bubble.width(), bubble.height(), 17, fill);
-        rounded(c, x + 7, bubble.top() + 5, bubble.width() - 14, 1, 1,
-                user ? 0x557CE5FF : 0x334F819A);
+        int bubbleBottom = bubble.top() + bubble.height();
+        int clippedTop = Math.max(bubble.top(), viewportTop);
+        int clippedBottom = Math.min(bubbleBottom, viewportBottom);
+        boolean clipped = clippedTop != bubble.top() || clippedBottom != bubbleBottom;
+
+        // Draw only the intersecting portion. A partially visible bubble gets
+        // square clipping edges at the viewport boundary, so it cannot cover
+        // the status area or input dock and does not depend on transformed scissors.
+        if (clipped) c.fill(x, clippedTop, x + bubble.width(), clippedBottom, fill);
+        else rounded(c, x, bubble.top(), bubble.width(), bubble.height(), 17, fill);
+
+        if (!clipped && isTextLineVisible(bubble.top() + 5, 1, viewportTop, viewportBottom)) {
+            rounded(c, x + 7, bubble.top() + 5, bubble.width() - 14, 1, 1,
+                    user ? 0x557CE5FF : 0x334F819A);
+        }
         int color = error ? 0xFFFFD1D4 : 0xFFE9F2F7;
         int lineY = bubble.top() + 10;
         for (OrderedText line : bubble.lines()) {
-            drawReadableText(c, line, x + 14, lineY, color, false);
+            if (isTextLineVisible(lineY, 12, viewportTop, viewportBottom)) {
+                drawReadableText(c, line, x + 14, lineY, color, false);
+            }
             lineY += 14;
         }
         String label = user ? "ТЫ" : error ? "СИСТЕМА" : "VECTOR";
-        drawReadableText(c, label, x + 14, bubble.top() + bubble.height() - 12,
-                user ? 0xFFA5DFF3 : 0xFF86B5C9, false);
+        int labelY = bubbleBottom - 12;
+        if (isTextLineVisible(labelY, 12, viewportTop, viewportBottom)) {
+            drawReadableText(c, label, x + 14, labelY,
+                    user ? 0xFFA5DFF3 : 0xFF86B5C9, false);
+        }
     }
 
     private void renderWelcome(DrawContext c, int viewportTop, long now) {
