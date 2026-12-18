@@ -639,15 +639,6 @@ public final class VectorPhoneScreen extends Screen {
             }
             return true;
         }
-        if (!"local".equalsIgnoreCase(VectorConfig.aiProvider)
-                && inside(localX, localY, 266, 143, 338, 161)) {
-            VectorConfig.shareConversationContext = !VectorConfig.shareConversationContext;
-            VectorConfig.save();
-            status = VectorConfig.shareConversationContext
-                    ? "Общая история VECTOR будет передаваться облачному ИИ."
-                    : "Облачный ИИ получает только текущий телефонный диалог.";
-            return true;
-        }
         if (inside(localX, localY, 19, 547, 291, 598)) {
             inputFocused = true;
             return true;
