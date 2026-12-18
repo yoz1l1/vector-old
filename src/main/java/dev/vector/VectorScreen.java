@@ -875,7 +875,7 @@ public final class VectorScreen extends Screen {
         if ("accent".equals(colorTarget)) VectorConfig.accentColor = rgb;
         else if ("outline".equals(colorTarget)) VectorConfig.outlineColor = rgb;
         else VectorConfig.backgroundColor = rgb;
-        VectorConfig.save();
+        // Persist once on mouseReleased; writing config on every drag event caused disk I/O stutter.
     }
 
     private void renderSounds(DrawContext c, int x, int y, int accent) {
