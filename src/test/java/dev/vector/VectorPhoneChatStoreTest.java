@@ -38,13 +38,31 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
-    void newServerSessionStartsWithAnEmptyPhoneTranscript() {
+    void newServerSessionKeepsTheExistingPhoneTranscript() {
         VectorPhoneChatStore.append("user", "Вопрос со старого сервера");
         VectorPhoneChatStore.append("assistant", "Ответ со старого сервера");
 
         VectorPhoneChatStore.beginSession();
 
-        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(10);
+        assertEquals(2, messages.size());
+        assertEquals("Вопрос со старого сервера", messages.get(0).text());
+        assertEquals("Ответ со старого сервера", messages.get(1).text());
+        assertTrue(VectorPhoneChatStore.append("user", "Новый вопрос"));
+        assertEquals(3, VectorPhoneChatStore.recentMessages(10).size());
+    }
+
+    @Test
+    void transcriptSurvivesStoreReinitialization() {
+        assertTrue(VectorPhoneChatStore.append("user", "Question saved to disk"));
+        assertTrue(VectorPhoneChatStore.append("assistant", "Answer saved to disk"));
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        List<VectorPhoneChatStore.Message> messages = VectorPhoneChatStore.recentMessages(10);
+        assertEquals(2, messages.size());
+        assertEquals("Question saved to disk", messages.get(0).text());
+        assertEquals("Answer saved to disk", messages.get(1).text());
     }
 
     @Test
@@ -89,8 +107,9 @@ class VectorPhoneChatStoreTest {
 
         VectorPhoneChatStore.initialize(gameDirectory);
 
-        assertFalse(Files.exists(legacyFile));
-        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        assertTrue(Files.isRegularFile(legacyFile));
+        assertEquals(2, VectorPhoneChatStore.recentMessages(10).size());
+        assertEquals("Старый вопрос", VectorPhoneChatStore.recentMessages(10).get(0).text());
         assertTrue(VectorMemoryStore.recentHistory(10).stream().anyMatch(turn ->
                 "Старый вопрос".equals(turn.get("user").getAsString())
                         && "Старый ответ".equals(turn.get("assistant").getAsString())));
@@ -107,10 +126,16 @@ class VectorPhoneChatStoreTest {
 
         VectorPhoneChatStore.archiveSession();
 
-        assertTrue(VectorPhoneChatStore.recentMessages(10).isEmpty());
+        assertEquals(2, VectorPhoneChatStore.recentMessages(10).size());
         assertTrue(VectorMemoryStore.recentHistory(10).stream().anyMatch(turn ->
                 "Вопрос текущего сервера".equals(turn.get("user").getAsString())
                         && "Ответ текущего сервера".equals(turn.get("assistant").getAsString())));
+        long archivedCount = VectorMemoryStore.recentHistory(100).stream()
+                .filter(turn -> "Вопрос текущего сервера".equals(turn.get("user").getAsString())).count();
+        VectorPhoneChatStore.archiveSession();
+        long archivedAgain = VectorMemoryStore.recentHistory(100).stream()
+                .filter(turn -> "Вопрос текущего сервера".equals(turn.get("user").getAsString())).count();
+        assertEquals(archivedCount, archivedAgain);
     }
 
     @Test

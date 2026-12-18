@@ -19,13 +19,13 @@ class VectorOperationRegistryTest {
         VectorExtensionStore.initialize(gameDirectory);
         VectorExtensionManager.initialize(gameDirectory);
         assertTrue(VectorExtensionStore.registerPendingExtension("ops_test", "Operations test", "1.0.0",
-                Map.of("hud_notify", "HUD", "voice_speak", "Voice only", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title", "hud_subtitle", "Subtitle", "hud_sound", "Sound", "inventory_hotbar_select", "Select hotbar")));
+                Map.of("hud_notify", "HUD", "voice_speak", "Voice only", "chat_send", "Chat", "hud_actionbar", "Actionbar", "hud_title", "Title", "hud_subtitle", "Subtitle", "hud_sound", "Sound", "inventory_hotbar_select", "Select hotbar", "inventory_consume", "Consume food")));
         assertTrue(VectorExtensionStore.approveExtension("ops_test"));
     }
 
     @Test
     void exposesClosedOperationCatalogAndPermissionMapping() {
-        assertEquals(java.util.Set.of("hud.notify", "hud.notify_voice", "voice.speak", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound", "inventory.select_hotbar_slot"),
+        assertEquals(java.util.Set.of("hud.notify", "hud.notify_voice", "voice.speak", "chat.send", "hud.actionbar", "hud.title", "hud.subtitle", "hud.sound", "inventory.select_hotbar_slot", "player.eat_food"),
                 VectorOperationRegistry.getCatalog().keySet());
         assertTrue(VectorOperationRegistry.getCatalog().get("hud.notify_voice").contains("произносит"));
         assertEquals("hud_notify", VectorOperationRegistry.getRequiredPermission("hud.notify_voice"));
@@ -43,6 +43,8 @@ class VectorOperationRegistryTest {
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("hud_sound").contains("звуковые сигналы"));
         assertEquals("inventory_hotbar_select",
                 VectorOperationRegistry.getRequiredPermission("inventory.select_hotbar_slot"));
+        assertEquals("inventory_consume", VectorOperationRegistry.getRequiredPermission("player.eat_food"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().get("inventory_consume").contains("пищу"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().get("inventory_hotbar_select").contains("слот хотбара"));
         assertFalse(VectorOperationRegistry.getCatalog().containsKey("player_movement"));
     }
@@ -81,6 +83,14 @@ class VectorOperationRegistryTest {
         var hotbar = VectorOperationRegistry.parseOperations(JsonParser.parseString(
                 "[{\"id\":\"inventory.select_hotbar_slot\",\"arguments\":{\"message\":\"9\"}}]")
                 .getAsJsonArray()).get(0);
+        var eatFood = VectorOperationRegistry.parseOperations(JsonParser.parseString(
+                "[{\"id\":\"player.eat_food\",\"arguments\":{\"message\":\"until_full\"}}]")
+                .getAsJsonArray()).get(0);
+        assertEquals("player.eat_food", eatFood.id());
+        assertEquals("until_full", eatFood.message());
+        assertThrows(java.io.IOException.class, () -> VectorOperationRegistry.parseOperations(
+                JsonParser.parseString("[{\"id\":\"player.eat_food\",\"arguments\":{\"message\":\"minecraft:bread\"}}]")
+                        .getAsJsonArray()));
         assertEquals("9", hotbar.message());
         assertTrue(VectorOperationRegistry.isValidHotbarSlotMessage("1"));
         assertTrue(VectorOperationRegistry.isValidHotbarSlotMessage("9"));
@@ -121,5 +131,16 @@ class VectorOperationRegistryTest {
         assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
                 "ops_test", "inventory_hotbar_select", false));
         assertFalse(VectorOperationRegistry.isAuthorized("ops_test", hotbarCall.id()));
+
+        var eatFood = VectorOperationRegistry.parseOperations(JsonParser.parseString(
+                "[{\"id\":\"player.eat_food\",\"arguments\":{\"message\":\"until_full\"}}]")
+                .getAsJsonArray()).get(0);
+        assertFalse(VectorOperationRegistry.isAuthorized("ops_test", eatFood.id()));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "ops_test", "inventory_consume", true));
+        assertTrue(VectorOperationRegistry.isAuthorized("ops_test", eatFood.id()));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(
+                "ops_test", "inventory_consume", false));
+        assertFalse(VectorOperationRegistry.isAuthorized("ops_test", eatFood.id()));
     }
 }

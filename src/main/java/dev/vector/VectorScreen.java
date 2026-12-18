@@ -1477,9 +1477,9 @@ public final class VectorScreen extends Screen {
                 VectorConfig.save(); playUiSound(); return true;
             }
             if (inside(mx, my, x, y + 231, x + 260, y + 257)) {
-                VectorConfig.voiceAddressStyle = "english".equalsIgnoreCase(VectorConfig.voiceAddressStyle)
-                        ? "russian" : "english";
-                VectorConfig.save(); playUiSound(); return true;
+                VectorConfig.setVoiceAddressStyle("english".equalsIgnoreCase(VectorConfig.voiceAddressStyle)
+                        ? "russian" : "english");
+                playUiSound(); return true;
             }
             if (inside(mx, my, rightX, y + 46, rightX + 255, y + 74)) {
                 VectorConfig.ttsVoice = "ru_RU-irina-medium".equals(VectorConfig.ttsVoice)

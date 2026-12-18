@@ -504,13 +504,14 @@ public final class VectorPhoneScreen extends Screen {
         return true;
     }
 
-    private void appendVisibleMessage(String role, String message) {
+    private boolean appendVisibleMessage(String role, String message) {
         String safe = message == null ? "" : message.substring(0, Math.min(6000, message.length()));
         if (!VectorPhoneChatStore.append(role, safe)) {
-            status = "Не удалось добавить сообщение в текущий диалог.";
-            return;
+            status = "Не удалось сохранить сообщение в телефонном журнале.";
+            return false;
         }
         refreshMessages();
+        return true;
     }
 
     /** Reconcile the visible screen with the one authoritative session transcript. */
@@ -563,7 +564,13 @@ public final class VectorPhoneScreen extends Screen {
         cursorPosition = 0;
         selectionAnchor = 0;
         inputFocused = true;
-        appendVisibleMessage("user", outgoing);
+        if (!appendVisibleMessage("user", outgoing)) {
+            input = outgoing;
+            cursorPosition = input.length();
+            selectionAnchor = cursorPosition;
+            inputFocused = true;
+            return;
+        }
         requestPending = true;
         long requestId = ++requestSequence;
         activeRequestId = requestId;
@@ -649,10 +656,12 @@ public final class VectorPhoneScreen extends Screen {
         // Serialize session writes with disconnect/archive. If disconnect wins the
         // lock, the stale callback is rejected; if this callback wins, the message
         // is in the transcript before the disconnect archives it.
+        final String[] completionStatus = {newStatus};
         synchronized (VectorPhoneScreen.class) {
             if (activeRequestId != requestId || !requestPending) return;
             if (!VectorPhoneChatStore.append(role, message)) {
-                System.err.println("[VECTOR] Не удалось добавить ответ телефона в буфер текущей сессии.");
+                System.err.println("[VECTOR] Не удалось сохранить ответ телефона в постоянном журнале.");
+                completionStatus[0] = "Ответ не удалось сохранить на диск.";
             }
             requestPending = false;
             activePhoneRequest = null;
@@ -664,7 +673,7 @@ public final class VectorPhoneScreen extends Screen {
             if (activeRequestId != requestId) return;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
                 screen.syncSessionMessages();
-                screen.status = newStatus;
+                screen.status = completionStatus[0];
                 screen.scrollOffset = 0;
             }
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);

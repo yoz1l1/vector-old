@@ -356,7 +356,7 @@ public final class VectorExtensionSdk {
                 .append("«выбран алмазный меч» => selected_hotbar_item_is; «факел во второй руке» => offhand_item_is; «на мне элитры» => armor_item_equipped; «алмазов в инвентаре меньше 5» => inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
                 .append("durability_below threshold 20 means lowest remaining durability; «когда идёт дождь» => weather_raining; «в лаве» => player_in_lava. \\n")
                 .append("«здоровье ниже 10 HP И я в Незере» => matchMode all; «когда здоровье падает ниже 10 HP» => fireMode on_enter; «пока ниже» => repeat with cooldownSeconds. \\n")
-                .append("Do not invent trigger IDs. Prefer the closest exact supported trigger; if no exact safe mapping exists, return unsupported instead of guessing. \n")
+                .append("Use only listed trigger IDs; if unsupported, return unsupported. \n")
                 .append("Supported triggers and allowed threshold ranges:\n");
         for (TriggerDescriptor trigger : TRIGGERS.values().stream()
                 .sorted(java.util.Comparator.comparing(TriggerDescriptor::id)).toList()) {
@@ -371,10 +371,9 @@ public final class VectorExtensionSdk {
             contract.append("- ").append(operation.getKey()).append(": ")
                     .append(operation.getValue()).append("\n");
         }
-        contract.append("Operation message limits and special rules: hud.notify <= ")
-                .append(MAX_NOTIFICATION_LENGTH).append(" chars; chat.send <= ")
-                .append(MAX_CHAT_MESSAGE_LENGTH).append(" chars and must not start with '/'; ")
-                .append("hud.sound message must be exactly success, alert, or reminder; inventory.select_hotbar_slot message must be one digit 1..9 and changes only the current player's selected hotbar slot without using items or interacting with the world. ")
+        contract.append("Args: hud.notify <= ").append(MAX_NOTIFICATION_LENGTH)
+                .append("; chat.send <= ").append(MAX_CHAT_MESSAGE_LENGTH).append(" (no slash); ")
+                .append("hud.sound=success|alert|reminder; inventory.select_hotbar_slot=1..9; player.eat_food=until_full. ")
                 .append("Each trigger automatically adds its required read permission; each operation adds its own permission. ")
                 .append("All permissions are off until the player explicitly enables them. ")
                 .append("No Java, scripts, commands, arbitrary game actions, camera/player movement, or reading other players. ")

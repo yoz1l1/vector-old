@@ -146,6 +146,14 @@ public final class VectorOperationRegistry {
                     VectorExtensionManager.log(id, "Выбран слот хотбара " + slot + ".");
                     return true;
                 });
+
+        register(operations, new OperationDescriptor("player.eat_food",
+                "Ест выбранную модулем безопасную еду из инвентаря до полного уровня.",
+                "inventory_consume",
+                "Разрешает модулю искать пищу и есть её из инвентаря.",
+                16),
+                (client, id, message) -> "until_full".equals(message)
+                        && VectorAutoEatManager.startModuleEating(client, id));
         OPERATIONS = Map.copyOf(operations);
     }
 
@@ -214,6 +222,9 @@ public final class VectorOperationRegistry {
                     && !Set.of("success", "alert", "reminder").contains(message)) {
                 throw new IOException("hud.sound поддерживает только сигналы success, alert и reminder.");
             }
+            if ("player.eat_food".equals(id) && !"until_full".equals(message)) {
+                throw new IOException("player.eat_food поддерживает только аргумент until_full.");
+            }
             if ("chat.send".equals(id) && message.startsWith("/")) {
                 throw new IOException("Операция chat.send не может отправлять slash-команды.");
             }
@@ -235,7 +246,8 @@ public final class VectorOperationRegistry {
                 || ("hud.sound".equals(call.id())
                 && !Set.of("success", "alert", "reminder").contains(call.message()))
                 || ("inventory.select_hotbar_slot".equals(call.id())
-                && !isValidHotbarSlotMessage(call.message()))) return false;
+                && !isValidHotbarSlotMessage(call.message()))
+                || ("player.eat_food".equals(call.id()) && !"until_full".equals(call.message()))) return false;
         try {
             return operation.handler().execute(client, extensionId, call.message());
         } catch (RuntimeException exception) {

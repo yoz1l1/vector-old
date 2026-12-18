@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -14,14 +15,17 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Ephemeral transcript for the currently connected Minecraft session.
- * Completed turns are copied into VectorMemoryStore when the session ends;
- * the phone transcript itself is never persisted across server connections.
+ * Durable phone transcript. Messages remain visible across server changes and
+ * game restarts; disconnect only archives newly completed turns to shared history.
  */
 public final class VectorPhoneChatStore {
     static final int MAX_MESSAGES = 500;
     private static final int MAX_MESSAGE_CHARS = 6000;
+    private static final long MAX_TRANSCRIPT_BYTES = 8L * 1024L * 1024L;
     private static volatile List<Message> cachedMessages = List.of();
+    private static Path transcriptFile;
+    /** Number of retained messages already considered part of an archived session. */
+    private static int archivedMessageCount;
 
     public record Message(long timestamp, String role, String text) {}
 
@@ -29,12 +33,18 @@ public final class VectorPhoneChatStore {
 
     public static synchronized void initialize(Path gameDirectory) {
         cachedMessages = List.of();
-        migrateLegacyTranscript(gameDirectory);
+        archivedMessageCount = 0;
+        transcriptFile = gameDirectory == null ? null
+                : gameDirectory.resolve("vector-data").resolve("phone").resolve("chat.jsonl");
+        loadTranscript();
+        // Existing transcript entries belong to earlier sessions and must not be
+        // copied into shared history again merely because the game was restarted.
+        archivedMessageCount = cachedMessages.size();
     }
 
-    /** Starts a clean chat for a new server or single-player connection. */
+    /** Starts a new server session without clearing the phone's visible transcript. */
     public static synchronized void beginSession() {
-        cachedMessages = List.of();
+        archivedMessageCount = cachedMessages.size();
     }
 
     public static synchronized boolean append(String role, String text) {
@@ -44,10 +54,18 @@ public final class VectorPhoneChatStore {
 
         List<Message> updated = new ArrayList<>(cachedMessages);
         updated.add(new Message(System.currentTimeMillis(), role, normalized));
-        if (updated.size() > MAX_MESSAGES) {
-            updated = new ArrayList<>(updated.subList(updated.size() - MAX_MESSAGES, updated.size()));
+        int removed = Math.max(0, updated.size() - MAX_MESSAGES);
+        if (removed > 0) updated = new ArrayList<>(updated.subList(removed, updated.size()));
+        List<Message> snapshot = List.copyOf(updated);
+        try {
+            persistMessages(snapshot);
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось сохранить сообщение телефонного чата: "
+                    + exception.getMessage());
+            return false;
         }
-        cachedMessages = List.copyOf(updated);
+        cachedMessages = snapshot;
+        archivedMessageCount = Math.max(0, archivedMessageCount - removed);
         return true;
     }
 
@@ -59,7 +77,7 @@ public final class VectorPhoneChatStore {
         return Collections.unmodifiableList(new ArrayList<>(snapshot.subList(start, snapshot.size())));
     }
 
-    /** Builds a bounded, chronological context from the active server-session chat only. */
+    /** Builds a bounded, chronological context from the retained phone transcript. */
     public static synchronized String buildRecentContext(int maxMessages, int maxChars) {
         if (maxChars <= 0) return "";
         List<String> lines = new ArrayList<>();
@@ -78,26 +96,31 @@ public final class VectorPhoneChatStore {
         return context.length() <= maxChars ? context : context.substring(context.length() - maxChars);
     }
 
-    /** Clears only the active phone transcript; archived history is left untouched. */
+    /** Clears the phone transcript on disk and in memory; shared history is untouched. */
     public static synchronized boolean clear() {
-        cachedMessages = List.of();
-        return true;
+        try {
+            persistMessages(List.of());
+            cachedMessages = List.of();
+            archivedMessageCount = 0;
+            return true;
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось очистить телефонный чат: " + exception.getMessage());
+            return false;
+        }
     }
 
     /**
-     * Archives this session's user/assistant pairs to the shared dialogue history,
-     * then drops the transient transcript. An interrupted final question is retained
-     * with an explicit marker instead of being silently lost.
+     * Archives only messages added since the last session boundary. The phone log
+     * itself is intentionally retained, so closing a world or restarting Minecraft
+     * never makes the conversation disappear from the handset.
      */
-    public static void archiveSession() {
-        List<Message> snapshot;
-        synchronized (VectorPhoneChatStore.class) {
-            snapshot = cachedMessages;
-            cachedMessages = List.of();
-        }
+    public static synchronized void archiveSession() {
+        int start = Math.min(archivedMessageCount, cachedMessages.size());
+        List<Message> newMessages = new ArrayList<>(cachedMessages.subList(start, cachedMessages.size()));
+        archivedMessageCount = cachedMessages.size();
 
         String pendingUser = null;
-        for (Message message : snapshot) {
+        for (Message message : newMessages) {
             if ("user".equals(message.role())) {
                 if (pendingUser != null) {
                     VectorMemoryStore.recordTurn(pendingUser,
@@ -130,59 +153,108 @@ public final class VectorPhoneChatStore {
                 ? normalized.substring(0, MAX_MESSAGE_CHARS) : normalized;
     }
 
-    /**
-     * One-time migration from the previous persistent phone log into the shared
-     * dialogue history. The original file is renamed as a backup, never discarded.
-     */
-    private static void migrateLegacyTranscript(Path gameDirectory) {
-        if (gameDirectory == null) return;
-        Path legacyFile = gameDirectory.resolve("vector-data").resolve("phone").resolve("chat.jsonl");
-        if (!Files.isRegularFile(legacyFile)) return;
-
+    private static void loadTranscript() {
+        Path file = transcriptFile;
+        if (file == null || !Files.isRegularFile(file)) return;
         try {
-            if (Files.size(legacyFile) > 8L * 1024L * 1024L) {
-                System.err.println("[VECTOR] Старая история телефона превышает лимит миграции; файл оставлен без изменений.");
+            if (Files.size(file) > MAX_TRANSCRIPT_BYTES) {
+                System.err.println("[VECTOR] История телефона превышает 8 МиБ; файл оставлен без изменений.");
                 return;
             }
-            List<Message> legacy = new ArrayList<>();
-            try (BufferedReader reader = Files.newBufferedReader(legacyFile, StandardCharsets.UTF_8)) {
+            List<Message> loaded = new ArrayList<>();
+            List<Message> legacyMessages = new ArrayList<>();
+            boolean containsLegacyRows = false;
+            try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    Message message = parseLegacyMessage(line);
-                    if (message != null) legacy.add(message);
-                    if (legacy.size() >= MAX_MESSAGES) break;
-                }
-            }
-
-            String pendingUser = null;
-            for (Message message : legacy) {
-                if ("user".equals(message.role())) {
-                    if (pendingUser != null) {
-                        VectorMemoryStore.recordTurn(pendingUser,
-                                "Диалог телефона был обновлён до новой версии до получения ответа.");
+                    Message message = parseMessage(line);
+                    if (message == null) continue;
+                    loaded.add(message);
+                    if (!hasCurrentSchema(line)) {
+                        containsLegacyRows = true;
+                        legacyMessages.add(message);
                     }
-                    pendingUser = message.text();
-                } else if (("assistant".equals(message.role()) || "error".equals(message.role()))
-                        && pendingUser != null) {
-                    VectorMemoryStore.recordTurn(pendingUser, message.text());
-                    pendingUser = null;
                 }
             }
-            if (pendingUser != null) {
-                VectorMemoryStore.recordTurn(pendingUser,
-                        "Диалог телефона был обновлён до новой версии до получения ответа.");
+            if (loaded.size() > MAX_MESSAGES) {
+                loaded = new ArrayList<>(loaded.subList(loaded.size() - MAX_MESSAGES, loaded.size()));
             }
-
-            Path backup = legacyFile.resolveSibling("chat.jsonl.legacy-" + System.currentTimeMillis());
-            Files.move(legacyFile, backup, StandardCopyOption.REPLACE_EXISTING);
-            System.out.println("[VECTOR] Старая история телефона перенесена в общую историю диалогов.");
-        } catch (IOException exception) {
-            System.err.println("[VECTOR] Не удалось перенести старую историю телефона: "
-                    + exception.getMessage());
+            cachedMessages = List.copyOf(loaded);
+            if (containsLegacyRows) {
+                // Preserve the old file as a backup, then normalize it in place so
+                // legacy entries remain visible in the phone instead of disappearing
+                // into the shared history during migration.
+                Path backup = file.resolveSibling("chat.jsonl.legacy-" + System.currentTimeMillis());
+                Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+                persistMessages(cachedMessages);
+                archiveLegacyMessages(legacyMessages);
+                System.out.println("[VECTOR] Старая история телефона перенесена и сохранена в телефоне.");
+            } else if (loaded.size() >= MAX_MESSAGES) {
+                // Compact oversized historical logs while retaining the most recent messages.
+                persistMessages(cachedMessages);
+            }
+        } catch (IOException | RuntimeException exception) {
+            cachedMessages = List.of();
+            System.err.println("[VECTOR] Не удалось загрузить историю телефона: " + exception.getMessage());
         }
     }
 
-    private static Message parseLegacyMessage(String line) {
+    private static boolean hasCurrentSchema(String line) {
+        try {
+            JsonObject entry = JsonParser.parseString(line).getAsJsonObject();
+            return entry.has("schemaVersion") && entry.get("schemaVersion").isJsonPrimitive()
+                    && entry.get("schemaVersion").getAsInt() == 1;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static void persistMessages(List<Message> messages) throws IOException {
+        Path file = transcriptFile;
+        if (file == null) throw new IOException("Каталог игры ещё не инициализирован.");
+        Files.createDirectories(file.getParent());
+        StringBuilder content = new StringBuilder();
+        for (Message message : messages) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("schemaVersion", 1);
+            entry.addProperty("timestamp", message.timestamp());
+            entry.addProperty("role", message.role());
+            entry.addProperty("text", message.text());
+            content.append(entry).append('\n');
+        }
+        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temporary, content, StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void archiveLegacyMessages(List<Message> legacyMessages) {
+        String pendingUser = null;
+        for (Message message : legacyMessages) {
+            if ("user".equals(message.role())) {
+                if (pendingUser != null) {
+                    VectorMemoryStore.recordTurn(pendingUser,
+                            "Диалог телефона был обновлён до новой версии до получения ответа.");
+                }
+                pendingUser = message.text();
+            } else if (("assistant".equals(message.role()) || "error".equals(message.role()))
+                    && pendingUser != null) {
+                VectorMemoryStore.recordTurn(pendingUser, message.text());
+                pendingUser = null;
+            }
+        }
+        if (pendingUser != null) {
+            VectorMemoryStore.recordTurn(pendingUser,
+                    "Диалог телефона был обновлён до новой версии до получения ответа.");
+        }
+    }
+
+    private static Message parseMessage(String line) {
         if (line == null || line.isBlank() || line.length() > MAX_MESSAGE_CHARS + 256) return null;
         try {
             JsonObject entry = JsonParser.parseString(line).getAsJsonObject();

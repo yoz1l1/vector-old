@@ -27,6 +27,8 @@ public final class VectorAutoEatManager {
     private static int swappedInventorySlot = -1;
     private static int rememberedSelectedSlot = -1;
     private static String expectedFoodId = "";
+    /** Owning module for a one-shot-to-full-hunger inventory eating task. */
+    private static String moduleEatingExtensionId;
     private static boolean sessionActive;
     private static int nextAttemptAge;
     private static int lastNoFoodNoticeAge = Integer.MIN_VALUE;
@@ -38,6 +40,7 @@ public final class VectorAutoEatManager {
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean enable = isEnableRequest(command);
         boolean disable = isDisableRequest(command);
         boolean thresholdUpdate = isThresholdUpdateRequest(command);
@@ -90,6 +93,34 @@ public final class VectorAutoEatManager {
         return true;
     }
 
+
+    /**
+     * Starts food consumption on behalf of an approved module. The module's own
+     * inventory_consume permission is checked here and again on every tick.
+     */
+    public static boolean startModuleEating(MinecraftClient client, String extensionId) {
+        if (client == null || client.player == null || client.interactionManager == null
+                || extensionId == null || !hasModuleEatingGrant(extensionId)) return false;
+        if (moduleEatingExtensionId != null && !moduleEatingExtensionId.equals(extensionId)) return false;
+        boolean alreadyRunning = extensionId.equals(moduleEatingExtensionId);
+        moduleEatingExtensionId = extensionId;
+        sessionActive = true;
+        nextAttemptAge = Math.min(nextAttemptAge, client.player.age);
+        if (!alreadyRunning) {
+            VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ",
+                    "Модуль ищет безопасную еду в инвентаре и будет есть до полного уровня еды.");
+            VectorExtensionManager.log(extensionId, "Запущен поиск безопасной еды в инвентаре до полного уровня еды.");
+        }
+        return true;
+    }
+
+    private static boolean hasModuleEatingGrant(String extensionId) {
+        return VectorExtensionStore.isRegistered(extensionId)
+                && "installed".equals(VectorExtensionStore.getStatus(extensionId))
+                && VectorPermissionStore.isExtensionEnabled(extensionId)
+                && VectorPermissionStore.isExtensionPermissionEnabled(extensionId, "inventory_consume");
+    }
+
     public static void tick(MinecraftClient client) {
         if (client == null || client.player == null || client.interactionManager == null) {
             clearTracking();
@@ -102,7 +133,16 @@ public final class VectorAutoEatManager {
                 || client.player.currentScreenHandler != client.player.playerScreenHandler
                 || client.player.isUsingItem()) return;
 
-        if (!VectorConfig.autoEatEnabled || !VectorConfig.permissionInventory) {
+        boolean moduleTask = moduleEatingExtensionId != null;
+        if (moduleTask && !hasModuleEatingGrant(moduleEatingExtensionId)) {
+            String revokedModule = moduleEatingExtensionId;
+            moduleEatingExtensionId = null;
+            restoreTemporarySwap(client);
+            VectorExtensionManager.log(revokedModule,
+                    "Автопоедание остановлено: разрешение inventory_consume отозвано.");
+            return;
+        }
+        if (!moduleTask && (!VectorConfig.autoEatEnabled || !VectorConfig.permissionInventory)) {
             restoreTemporarySwap(client);
             return;
         }
@@ -112,12 +152,17 @@ public final class VectorAutoEatManager {
         int foodLevel = client.player.getHungerManager().getFoodLevel();
         if (foodLevel >= 20) {
             restoreTemporarySwap(client);
+            if (moduleTask) {
+                VectorExtensionManager.log(moduleEatingExtensionId,
+                        "Автопоедание завершено: уровень еды заполнен.");
+                moduleEatingExtensionId = null;
+            }
             return;
         }
         // Once a sequence starts, keep eating to full hunger even if the first
         // item lifts the hunger bar back above the activation threshold.
         if (!sessionActive) {
-            if (!shouldTrigger(foodLevel, VectorConfig.autoEatThreshold)) return;
+            if (!moduleTask && !shouldTrigger(foodLevel, VectorConfig.autoEatThreshold)) return;
             sessionActive = true;
         }
 
@@ -206,9 +251,18 @@ public final class VectorAutoEatManager {
         return best;
     }
 
+    static boolean isModuleCreationRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        return containsAny(command, "создай модуль", "создать модуль", "сделай модуль",
+                "сделать модуль", "сгенерируй модуль", "создание модуля",
+                "новый модуль", "сконструируй модуль", "собери модуль");
+    }
+
     static boolean isEnableRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean hungerTopic = command.contains("голод") || command.contains("сытост");
         boolean automationIntent = containsAny(command,
                 "автопоед", "автоед", "следи", "следить", "контролируй", "отслеживай",
@@ -220,6 +274,7 @@ public final class VectorAutoEatManager {
     static boolean isThresholdUpdateRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         return (command.contains("голод") || command.contains("сытост"))
                 && containsAny(command, "порог", "лимит", "установи", "поставь");
     }
@@ -227,6 +282,7 @@ public final class VectorAutoEatManager {
     static boolean isDisableRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean hungerTopic = command.contains("голод") || command.contains("сытост");
         boolean disableIntent = containsAny(command, "выключи", "отключи", "перестань",
                 "не надо", "останови", "не следи", "не контролируй", "не отслеживай");
@@ -298,6 +354,7 @@ public final class VectorAutoEatManager {
     private static void clearTracking() {
         clearSlotTracking();
         sessionActive = false;
+        moduleEatingExtensionId = null;
     }
 
     static boolean shouldTrigger(int foodLevel, int threshold) {

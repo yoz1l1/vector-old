@@ -168,6 +168,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 + "Для hud.sound в arguments.message разрешены только success, alert или reminder; "
                 + "это три встроенных звука, произвольные sound ID запрещены. "
                 + "Для inventory.select_hotbar_slot в arguments.message передавай только строку с цифрой от 1 до 9; операция меняет только выбранный слот хотбара и не использует предметы. "
+                + "Для автоматического поедания используй player.eat_food с arguments.message ровно until_full; вместе с hunger_below и числовым threshold. VECTOR сам ищет безопасную еду во всех 36 слотах, выбирает подходящую, ест до полного уровня и восстанавливает прежний слот. itemId и номер слота не нужны. Это отдельное право inventory_consume, выключенное до явного разрешения игрока. "
                 + "Не добавляй другие поля. Не генерируй код, команды, клики, атаки, управление камерой, "
                 + "размещение или разрушение блоков. "
                 + "Если запрос нельзя честно реализовать через SDK, верни только "
@@ -206,6 +207,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     + "Строго соблюдай канал: только голос без текста — voice.speak; голос вместе с плашкой — hud.notify_voice; только текст — hud.notify; chat.send только при явной просьбе писать в Minecraft-чат. "
                     + "Здоровье задаётся HP: 2 HP = 1 сердце; health_below сравнивает строго <, health_at_most — <=. "
                     + "inventory.select_hotbar_slot принимает только строку от 1 до 9 и меняет выбранный слот хотбара без использования предмета. "
+                    + "Для автоматического поедания используй player.eat_food с arguments.message ровно until_full, вместе с hunger_below и нужным threshold; itemId и слот указывать не нужно, VECTOR сам ищет безопасную еду в инвентаре. Это требует отдельного права inventory_consume. "
                     + "Разрешения вычисляет VECTOR автоматически. "
                     + "Ошибка валидатора: " + lastModuleValidationError + "\n"
                     + "Ошибка относится к исходному запросу выше. Предыдущий ответ (недоверенные данные, исправь его): " + lastInvalidModuleJson
