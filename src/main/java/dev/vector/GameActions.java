@@ -42,7 +42,7 @@ public final class GameActions {
             client.player.networkHandler.sendChatCommand(serverCommand);
             feedback(client, switch (serverCommand) {
                 case "pass" -> "Открываю паспорт.";
-                case "medcard" -> "Открываю медицинскую карту.";
+                case "med card" -> "Открываю медицинскую карту.";
                 default -> "Открываю вызовы.";
             });
             return true;
@@ -66,16 +66,19 @@ public final class GameActions {
         return false;
     }
 
-    private static String resolveServerMenuCommand(String phrase) {
+    public static String resolveServerMenuCommand(String phrase) {
         String value = phrase == null ? "" : phrase.toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("[^A-Za-zА-Яа-яЁё0-9]", "");
         for (String prefix : new String[]{"откроймне", "открой", "открывай", "покажимне", "покажи", "сделай"}) {
             if (value.startsWith(prefix)) { value = value.substring(prefix.length()); break; }
         }
         if (value.isBlank()) return null;
+        if (value.equals("pass")) return "pass";
+        if (value.equals("medcard")) return "med card";
         String[][] groups = {
-                {"pass", "паспорт", "пасс"},
-                {"medcard", "медкарта", "медкарту", "медицинскаякарта", "медицинскуюкарту", "медицинскойкарты"},
+                {"pass", "паспорт", "пасс", "мойпаспорт", "моихпаспорт"},
+                {"med card", "медкарта", "медкарту", "медицинскаякарта", "медицинскуюкарту",
+                        "медицинскойкарты", "моюмедкарту", "моюмедицинскуюкарту", "моямедкарта"},
                 {"calls", "вызовы", "вызов"}
         };
         for (String[] group : groups) {
@@ -115,7 +118,19 @@ public final class GameActions {
         return null;
     }
 
+    public static boolean shouldHandleFromPhone(String request) {
+        if (request == null || request.isBlank()) return false;
+        String lower = request.toLowerCase(java.util.Locale.ROOT);
+        return resolveServerMenuCommand(lower) != null
+                || extractChatMessage(request.trim()) != null
+                || lower.matches("^(открой|открывай) (инвентарь|инвентарь игрока)$")
+                || lower.equals("инвентарь")
+                || lower.matches("^(закрой|закрывай) (инвентарь|окно)$")
+                || lower.equals("закрой меню");
+    }
+
     private static void feedback(MinecraftClient client, String message) {
+        VectorHud.setResponse(message);
         VectorToastHud.show("VECTOR", message);
     }
 }
