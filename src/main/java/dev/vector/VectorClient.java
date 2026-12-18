@@ -3,6 +3,7 @@ package dev.vector;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -61,6 +62,17 @@ public final class VectorClient implements ClientModInitializer {
         VectorExtensionManager.initialize(gameDirectory);
         VectorExtensionWorkerRuntime.initialize(gameDirectory);
         VectorAutomationRuntime.initialize();
+        // The declarative chat watcher receives only messages already delivered
+        // to this client. Matching is local; raw text is never sent to an AI provider.
+        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
+            MinecraftClient current = MinecraftClient.getInstance();
+            if (current.player == null) return;
+            if (sender != null && sender.getId().equals(current.player.getUuid())) return;
+            VectorAutomationRuntime.enqueueChatMessage(message.getString());
+        });
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) VectorAutomationRuntime.enqueueChatMessage(message.getString());
+        });
         VectorMemoryStore.initialize(gameDirectory);
         VectorPhoneChatStore.initialize(gameDirectory);
         VectorStorageMemory.initialize(gameDirectory);
