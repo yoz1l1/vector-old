@@ -148,9 +148,9 @@ public final class VectorOperationRegistry {
                 });
 
         register(operations, new OperationDescriptor("player.eat_food",
-                "Автоматически ест безопасную еду из инвентаря до полного уровня; слот и ID не нужны.",
+                "Ест выбранную модулем безопасную еду из инвентаря до полного уровня.",
                 "inventory_consume",
-                "Разрешает модулю искать и использовать пищу из инвентаря до полного уровня еды.",
+                "Разрешает модулю использовать еду из инвентаря.",
                 16),
                 (client, id, message) -> "until_full".equals(message)
                         && VectorAutoEatManager.startModuleEating(client, id));

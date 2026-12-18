@@ -39,7 +39,7 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("health_below is strict (<)"));
         assertTrue(contract.contains("health_at_most"));
         assertTrue(contract.contains("player.eat_food"));
-        assertTrue(contract.contains("inventory_consume"));
+        assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("inventory_consume"));
         assertTrue(contract.contains("2 HP = 1 full heart"));
         assertTrue(contract.contains("4 или меньше иконок еды"));
         assertTrue(contract.contains("durability_below threshold 20"));
