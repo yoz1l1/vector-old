@@ -119,16 +119,19 @@ public final class VectorConversationStore {
         return find(activeConversationId);
     }
 
-    /** Appends a user, assistant, or error message to the currently selected conversation. */
+    /** Appends a message to whichever conversation is currently selected. */
     public static synchronized boolean appendMessage(String role, String text) {
+        return appendMessageToConversation(activeConversationId, role, text);
+    }
+
+    /** Appends to the conversation that owned a request, even if the user selected another thread meanwhile. */
+    public static synchronized boolean appendMessageToConversation(String conversationId, String role, String text) {
         if (!validRole(role) || text == null || text.isBlank() || file == null) return false;
         String normalized = sanitize(text);
         if (normalized.isBlank()) return false;
 
-        Conversation current = find(activeConversationId);
-        if (current == null) {
-            current = newConversation("Новый диалог");
-        }
+        Conversation current = find(conversationId);
+        if (current == null) return false;
         List<Message> messages = new ArrayList<>(current.messages());
         long now = System.currentTimeMillis();
         if (!messages.isEmpty()) {
@@ -151,9 +154,8 @@ public final class VectorConversationStore {
         if (index >= 0) updated.set(index, replacement);
         else updated.add(replacement);
         updated = trimConversationList(updated);
-        if (!persist(updated, current.id())) return false;
+        if (!persist(updated, activeConversationId)) return false;
         conversations = List.copyOf(updated);
-        activeConversationId = current.id();
         return true;
     }
 
