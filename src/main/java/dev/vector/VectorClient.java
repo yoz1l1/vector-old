@@ -214,7 +214,7 @@ public final class VectorClient implements ClientModInitializer {
                 drawContext.fill(x + 12, y + 20, x + 17, y + 21, 0xFFFF788D);
                 drawContext.drawText(MinecraftClient.getInstance().textRenderer,
                         Text.literal("ЗАПИСЬ"), x + 28, y + 10, 0xFFF1F6FA, false);
-                drawRounded(drawContext, x + 75, y + 8, 54, 13, 6, 0x55213C4D);
+                drawRounded(drawContext, x + 75, y + 8, 54, 13, 0x55213C4D);
                 int barsX = x + 80;
                 for (int i = 0; i < 8; i++) {
                     int barHeight = 3 + (int)(Math.abs(Math.sin(now / 100.0 + i * 0.72)) * 10);
