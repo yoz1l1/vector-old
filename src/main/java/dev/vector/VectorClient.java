@@ -130,6 +130,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorSessionContext.beginSession();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            VectorAutomationRuntime.onSessionEnded();
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();
             VectorPhoneChatStore.archiveSession();
@@ -179,6 +180,7 @@ public final class VectorClient implements ClientModInitializer {
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            VectorAutomationRuntime.onSessionEnded();
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();
             VectorPhoneChatStore.archiveSession();
