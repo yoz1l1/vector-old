@@ -28,6 +28,9 @@ public final class VectorScreen extends Screen {
     private boolean extensionAccessView;
     private String pendingDeleteExtensionId;
     private long pendingDeleteUntil;
+    private String cachedPermissionDescriptionId;
+    private long cachedPermissionDescriptionsAt;
+    private java.util.Map<String, String> cachedPermissionDescriptions = java.util.Map.of();
     private final float[] tabHover = new float[9];
     private int memoryPage;
     private int historyPage;
@@ -42,6 +45,8 @@ public final class VectorScreen extends Screen {
     private String sliderTarget;
     private String colorTarget = "background";
     private float pickerHue, pickerSaturation = 0.65f, pickerBrightness = 0.75f;
+    private float cachedColorFieldHue = Float.NaN;
+    private int[] cachedColorFieldColors;
     private double pointerX, pointerY, lastClickX, lastClickY;
     private long lastClickAt;
 
@@ -297,7 +302,14 @@ public final class VectorScreen extends Screen {
         }
 
         java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
-        java.util.Map<String, String> descriptions = VectorExtensionStore.getPermissionDescriptions(selectedId);
+        long descriptionNow = System.currentTimeMillis();
+        if (!selectedId.equals(cachedPermissionDescriptionId)
+                || descriptionNow - cachedPermissionDescriptionsAt >= 1000L) {
+            cachedPermissionDescriptions = VectorExtensionStore.getPermissionDescriptions(selectedId);
+            cachedPermissionDescriptionId = selectedId;
+            cachedPermissionDescriptionsAt = descriptionNow;
+        }
+        java.util.Map<String, String> descriptions = cachedPermissionDescriptions;
         java.util.List<java.util.Map.Entry<String, Boolean>> entries = new java.util.ArrayList<>(permissions.entrySet());
         int pageCount = Math.max(1, (entries.size() + 1) / 2);
         extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
@@ -349,8 +361,9 @@ public final class VectorScreen extends Screen {
      */
     private void drawOrb(DrawContext c, int cx, int cy, int accent) {
         long now = System.currentTimeMillis();
-        int rings = 6;
-        int sectors = 18;
+        // A compact 5×14 mesh keeps the overview animation smooth on slower PCs.
+        int rings = 5;
+        int sectors = 14;
         int radius = 72;
         double yaw = now / 4300.0;
         double pitch = Math.sin(now / 5100.0) * 0.23;
@@ -471,8 +484,8 @@ public final class VectorScreen extends Screen {
     private void drawOrbEllipse(DrawContext c, int cx, int cy, int rx, int ry, double rotation, int color) {
         // Dotted ellipse sampling gives the orbital trails a fine glow at a fixed,
         // low primitive count instead of rasterizing every pixel of every segment.
-        for (int i = 0; i < 40; i++) {
-            double angle = Math.PI * 2.0 * i / 40.0;
+        for (int i = 0; i < 32; i++) {
+            double angle = Math.PI * 2.0 * i / 32.0;
             double ex = Math.cos(angle) * rx;
             double ey = Math.sin(angle) * ry;
             int x = cx + (int) Math.round(ex * Math.cos(rotation) - ey * Math.sin(rotation));
@@ -788,13 +801,23 @@ public final class VectorScreen extends Screen {
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
         int cols = 30, rows = 18;
         int cellW = w / cols, cellH = h / rows;
+        if (cachedColorFieldColors == null || Float.compare(cachedColorFieldHue, pickerHue) != 0) {
+            cachedColorFieldColors = new int[cols * rows];
+            cachedColorFieldHue = pickerHue;
+            for (int row = 0; row < rows; row++) {
+                float brightness = 1f - row / (float)(rows - 1);
+                for (int col = 0; col < cols; col++) {
+                    float saturation = col / (float)(cols - 1);
+                    cachedColorFieldColors[row * cols + col] =
+                            0xFF000000 | java.awt.Color.HSBtoRGB(pickerHue, saturation, brightness);
+                }
+            }
+        }
         for (int row = 0; row < rows; row++) {
-            float brightness = 1f - row / (float)(rows - 1);
             for (int col = 0; col < cols; col++) {
-                float saturation = col / (float)(cols - 1);
-                int color = java.awt.Color.HSBtoRGB(pickerHue, saturation, brightness);
                 c.fill(x + col * cellW, y + row * cellH,
-                        x + (col + 1) * cellW, y + (row + 1) * cellH, 0xFF000000 | color);
+                        x + (col + 1) * cellW, y + (row + 1) * cellH,
+                        cachedColorFieldColors[row * cols + col]);
             }
         }
         int cx = x + Math.round(pickerSaturation * (w - 1));
@@ -852,21 +875,44 @@ public final class VectorScreen extends Screen {
         if ("accent".equals(colorTarget)) VectorConfig.accentColor = rgb;
         else if ("outline".equals(colorTarget)) VectorConfig.outlineColor = rgb;
         else VectorConfig.backgroundColor = rgb;
-        VectorConfig.save();
+        // Persist once on mouseReleased; writing config on every drag event caused disk I/O stutter.
     }
 
     private void renderSounds(DrawContext c, int x, int y, int accent) {
         drawButton(c, x, y + 12, 145, 30, "ЗВУКИ UI: " + (VectorConfig.uiSounds ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x + 155, y + 12, 145, 30, "ГОЛОСОВЫЕ: " + (VectorConfig.voiceSounds ? "ВКЛ" : "ВЫКЛ"), accent);
         c.drawText(textRenderer, Text.literal("ИНТЕРФЕЙСНЫЕ ЗВУКИ"), x, y + 57, 0xFFD0DFE9, false);
-        drawButton(c, x, y + 73, 240, 30, "КЛИК  ·  " + VectorConfig.clickSound.toUpperCase(), accent);
+        drawButton(c, x, y + 73, 240, 30, "КЛИК  ·  " + soundLabel(VectorConfig.clickSound), accent);
         drawSpeakerButton(c, x + 250, y + 73, accent);
-        drawButton(c, x, y + 114, 240, 30, "ЗАПИСЬ  ·  " + VectorConfig.voiceStartSound.toUpperCase(), accent);
+        drawButton(c, x, y + 114, 240, 30, "ЗАПИСЬ  ·  " + soundLabel(VectorConfig.voiceStartSound), accent);
         drawSpeakerButton(c, x + 250, y + 114, accent);
-        drawButton(c, x, y + 155, 240, 30, "ОТВЕТ  ·  " + VectorConfig.responseSound.toUpperCase(), accent);
+        drawButton(c, x, y + 155, 240, 30, "ОТВЕТ  ·  " + soundLabel(VectorConfig.responseSound), accent);
         drawSpeakerButton(c, x + 250, y + 155, accent);
         drawSlider(c, x, y + 205, 300, "ГРОМКОСТЬ ИНТЕРФЕЙСА", VectorConfig.soundVolume);
     }
+    private String soundLabel(String id) {
+        return switch (id) {
+            case "soft" -> "МЯГКИЙ";
+            case "ping" -> "ЗВОНОК";
+            case "glass" -> "СТЕКЛО";
+            case "pulse" -> "ИМПУЛЬС";
+            case "sonar" -> "ПЛИНГ";
+            case "bloom" -> "РАССВЕТ";
+            case "ripple" -> "ВОЛНА";
+            case "bell" -> "КОЛОКОЛЬЧИК";
+            case "chime" -> "ПЕРЕЛИВ";
+            case "harp" -> "АРФА";
+            case "xylophone" -> "КСИЛОФОН";
+            case "flute" -> "ФЛЕЙТА";
+            case "bit" -> "БИТ";
+            case "cowbell" -> "БУБЕНЧИК";
+            case "guitar" -> "ГИТАРА";
+            case "iron_xylophone" -> "ЖЕЛЕЗНЫЙ КСИЛОФОН";
+            case "banjo" -> "БАНДЖО";
+            default -> "МЯГКИЙ";
+        };
+    }
+
     private void drawSpeakerButton(DrawContext c, int x, int y, int accent) {
         drawButton(c, x, y, 32, 26, "", accent);
         int color = 0xFFFFFFFF;
@@ -1014,9 +1060,18 @@ public final class VectorScreen extends Screen {
             case "ping" -> "entity.experience_orb.pickup";
             case "glass" -> "block.amethyst_block.hit";
             case "pulse" -> "block.beacon.activate";
-            case "sonar" -> "block.note_block.pling";
+            case "sonar", "bit" -> "block.note_block.pling";
             case "bloom" -> "block.conduit.activate";
             case "ripple" -> "block.respawn_anchor.charge";
+            case "bell" -> "block.note_block.bell";
+            case "chime" -> "block.note_block.chime";
+            case "harp" -> "block.note_block.harp";
+            case "xylophone" -> "block.note_block.xylophone";
+            case "flute" -> "block.note_block.flute";
+            case "cowbell" -> "block.note_block.cow_bell";
+            case "guitar" -> "block.note_block.guitar";
+            case "iron_xylophone" -> "block.note_block.iron_xylophone";
+            case "banjo" -> "block.note_block.banjo";
             default -> "block.note_block.hat";
         });
     }
@@ -1025,9 +1080,18 @@ public final class VectorScreen extends Screen {
         return switch (name) {
             case "glass" -> 1.12f;
             case "pulse" -> 0.82f;
-            case "sonar" -> 1.28f;
+            case "sonar", "flute" -> 1.28f;
             case "bloom" -> 0.94f;
             case "ripple" -> 0.72f;
+            case "bell" -> 1.08f;
+            case "chime" -> 1.22f;
+            case "harp" -> 0.96f;
+            case "xylophone" -> 1.10f;
+            case "bit" -> 1.34f;
+            case "cowbell" -> 0.88f;
+            case "guitar" -> 0.92f;
+            case "iron_xylophone" -> 1.14f;
+            case "banjo" -> 0.98f;
             default -> 1.0f;
         };
     }
@@ -1268,9 +1332,14 @@ public final class VectorScreen extends Screen {
                 if (inside(mx, my, x, controlsY, x + 156, controlsY + 25)) {
                     boolean success;
                     if ("pending_approval".equals(status)) {
-                        success = VectorExtensionStore.approveExtension(id);
-                        showExtensionNotice(success ? "Расширение " + id + " одобрено. Его отдельные разрешения пока выключены."
-                                : "Не удалось одобрить " + id + ". Проверь файлы и хранилище.");
+                        if (client != null) {
+                            client.setScreen(new VectorModuleApprovalScreen(this, id));
+                            showExtensionNotice("Проверь список функций и разрешений перед подтверждением модуля.");
+                        } else {
+                            showExtensionNotice("Не удалось открыть карточку подтверждения модуля.");
+                        }
+                        playUiSound();
+                        return true;
                     } else if ("disabled".equals(status) && !VectorPermissionStore.isExtensionEnabled(id)) {
                         success = VectorExtensionStore.enableExtension(id);
                         showExtensionNotice(success ? "Расширение " + id + " включено." : "Не удалось включить " + id + ".");
@@ -1587,7 +1656,9 @@ public final class VectorScreen extends Screen {
     private String nextSound(String current) { return nextSoundOption(current); }
     private String nextResponseSound(String current) { return nextSoundOption(current); }
     private String nextSoundOption(String current) {
-        String[] sounds = {"soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple"};
+        String[] sounds = {"soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple",
+                "bell", "chime", "harp", "xylophone", "flute", "bit", "cowbell",
+                "guitar", "iron_xylophone", "banjo"};
         for (int i = 0; i < sounds.length; i++) if (sounds[i].equals(current)) return sounds[(i + 1) % sounds.length];
         return sounds[0];
     }

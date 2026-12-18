@@ -15,6 +15,7 @@ public final class VectorExtensionSdk {
     public static final int MAX_COOLDOWN_SECONDS = 3600;
     public static final int MAX_NOTIFICATION_LENGTH = 120;
     public static final int MAX_CHAT_MESSAGE_LENGTH = 256;
+    public static final int MAX_CHAT_MONITOR_MESSAGE_LENGTH = 1024;
 
     public record TriggerDescriptor(String id, String description, int minimumThreshold,
                                     int maximumThreshold, String thresholdUnit,
@@ -42,10 +43,15 @@ public final class VectorExtensionSdk {
             "world_info_read", "Разрешает читать время, измерение, погоду, биом и тип уже обнаруженной структуры.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
             "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока X/Y/Z, включая высоту Y. Данные других игроков недоступны.",
-            "status_effects_read", "Разрешает проверять ID активных эффектов, оставшееся время и уровень эффектов зелий текущего игрока. Данные других игроков не читаются."
+            "status_effects_read", "Разрешает проверять ID активных эффектов, оставшееся время и уровень эффектов зелий текущего игрока. Данные других игроков не читаются.",
+            "chat_read", "Разрешает локально проверять текст сообщений, полученных клиентом в игровом чате, по заданным словам и фразам. Текст остаётся на клиенте и не отправляется ИИ-провайдеру."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.ofEntries(
+            Map.entry("chat_message_contains", new TriggerDescriptor("chat_message_contains",
+                    "Срабатывает, когда сообщение, полученное в игровом чате, содержит указанную буквальную фразу без учёта регистра и пунктуации.",
+                    1, 1, "совпадение с фразой", "chat_read",
+                    "Разрешает локально проверять полученные сообщения игрового чата по указанным словам и фразам; текст не передаётся ИИ-провайдеру.")),
             Map.entry("hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
@@ -248,6 +254,28 @@ public final class VectorExtensionSdk {
         return Map.copyOf(catalog);
     }
 
+    public static final int MAX_CHAT_PHRASE_LENGTH = 100;
+
+    /** Whether a trigger needs a literal phrase from the declarative chat matcher. */
+    public static boolean requiresChatPhrase(String triggerId) {
+        return "chat_message_contains".equals(triggerId);
+    }
+
+    /** Normalizes chat text for bounded, literal, locale-independent phrase matching. */
+    public static String normalizeChatMatchText(String value) {
+        if (value == null || value.isBlank()) return "";
+        String withoutFormatting = value.replaceAll("(?i)§[0-9A-FK-OR]", " ");
+        return withoutFormatting.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim().replaceAll("\\s+", " ");
+    }
+
+    public static boolean isValidChatPhrase(String phrase) {
+        if (phrase == null || phrase.length() > MAX_CHAT_PHRASE_LENGTH) return false;
+        String normalized = normalizeChatMatchText(phrase);
+        return normalized.length() >= 2 && normalized.length() <= MAX_CHAT_PHRASE_LENGTH;
+    }
+
     private static final Set<String> ITEM_ID_TRIGGERS = Set.of(
             "inventory_item_count_below", "inventory_item_count_at_least", "selected_hotbar_item_is",
             "offhand_item_is", "armor_item_equipped"
@@ -343,19 +371,20 @@ public final class VectorExtensionSdk {
         contract.append("VECTOR module schema v3. Root keys: displayName (string), cooldownSeconds (integer ")
                 .append(MIN_COOLDOWN_SECONDS).append("..").append(MAX_COOLDOWN_SECONDS)
                 .append("), triggers (array 1..8), operations (array 1..8), optional matchMode=any|all, optional fireMode=repeat|on_enter. ")
-                .append("No other root keys. Each trigger has type (string) and threshold (integer); inventory item count, selected hotbar, offhand and armor triggers also require itemId, block_below_is requires blockId, and status_effect_active/status_effect_absent require statusEffectId. ")
+                .append("No other root keys. Each trigger has type (string) and threshold (integer); chat_message_contains also requires phrase (literal text, 2..100 characters); inventory item count, selected hotbar, offhand and armor triggers also require itemId, block_below_is requires blockId, and status-effect triggers require statusEffectId. ")
                 .append("Each operation has exactly id and arguments; arguments has exactly message (string). ")
-                .append("Extra fields: itemId only for item checks, blockId only for block_below_is, statusEffectId only for status-effect checks; all IDs are exact namespaced registry IDs. ")
+                .append("Extra fields: phrase only for chat_message_contains; itemId only for item checks, blockId only for block_below_is, statusEffectId only for status-effect checks; all IDs are exact namespaced registry IDs. ")
                 .append("Do not output permissions: VECTOR infers permissions from triggers/operations and leaves all disabled by default. ")
                 .append("Conditions use strict comparison: *_below means current value < threshold; *_above means current value > threshold. matchMode defaults to any. ")
-                .append("Russian mapping: health values are HP points on a 0..20 scale, where 2 HP = 1 full heart. «ниже 4 HP» => health_below threshold 4; «ниже 4 сердец» => health_below threshold 8; «4 HP или меньше» => health_at_most threshold 4; «4 сердца или меньше» => health_at_most threshold 8. health_below is strict (<); health_at_most is inclusive (<=). \\n")
-                .append("Notification choice: follow the user's requested output exactly. For voice only with no text announcement or toast, use voice.speak. For voice plus a visible private toast, use hud.notify_voice. For text only, use hud.notify. Never add text when the user asked for voice only; never add speech when the user asked for text only. Do not use chat.send unless the user specifically asks for a Minecraft chat message. \\n")
-                .append("«еда ниже 5» => hunger_below threshold 5; «4 или меньше иконок еды» => hunger_below threshold 9; saturation_below is separate 0..20. \\n")
-                .append("«скорость активна/отсутствует» => status_effect_active/status_effect_absent with statusEffectId=minecraft:speed; «скорость меньше 5 секунд» => status_effect_duration_below threshold 100; «сила II или выше» => status_effect_level_at_least threshold 2. \\n")
-                .append("«блок под ногами — камень» => block_below_is blockId=minecraft:stone; block_light_below/sky_light_below inspect that block. \\n")
-                .append("«выбран алмазный меч» => selected_hotbar_item_is; «факел во второй руке» => offhand_item_is; «на мне элитры» => armor_item_equipped; «алмазов в инвентаре меньше 5» => inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
-                .append("durability_below threshold 20 means lowest remaining durability; «когда идёт дождь» => weather_raining; «в лаве» => player_in_lava. \\n")
-                .append("«здоровье ниже 10 HP И я в Незере» => matchMode all; «когда здоровье падает ниже 10 HP» => fireMode on_enter; «пока ниже» => repeat with cooldownSeconds. \\n")
+                .append("HP: 2 HP = 1 full heart; «ниже 4 HP» => health_below 4; «ниже 4 сердец» => health_below 8. health_below is strict (<); health_at_most is inclusive (<=). \\n")
+                .append("Notification: voice only => voice.speak; voice + visible private toast => hud.notify_voice; For text only, use hud.notify. chat.send only on explicit request. \\n")
+                .append("Chat watch: chat_message_contains + phrase (2..100 chars), matchMode=any, repeat cooldown. Requires chat_read. Local matching; no chat.send. \\n")
+                .append("«еда ниже 5» => hunger_below 5; «4 или меньше иконок еды» => hunger_below 9; saturation_below: 0..20. \\n")
+                .append("status_effect_active/status_effect_absent require statusEffectId; duration_below uses ticks; level_at_least uses amplifier+1. \\n")
+                .append("block_below_is + blockId=minecraft:stone checks the block below; block_light_below and sky_light_below check its light. \\n")
+                .append("selected_hotbar_item_is; offhand_item_is; armor_item_equipped; inventory_item_count_below itemId=minecraft:diamond threshold=5. \\n")
+                .append("durability_below threshold 20 means 20% remaining; weather_raining; player_in_lava. \\n")
+                .append("«здоровье падает ниже 10 HP» => fireMode on_enter; «здоровье ниже 10 HP И я в Незере» => matchMode all; otherwise repeat with cooldownSeconds. \\n")
                 .append("Use only listed trigger IDs; if unsupported, return unsupported. \n")
                 .append("Supported triggers and allowed threshold ranges:\n");
         for (TriggerDescriptor trigger : TRIGGERS.values().stream()
@@ -384,6 +413,7 @@ public final class VectorExtensionSdk {
     /** Contract text embedded into isolated model requests; generated output is still validated separately. */
     public static String getModelContract() {
         return "SDK API version: " + API_VERSION + ". Поддерживаемые события:\n"
+                + "chat_message_contains: threshold=1 and a literal phrase of 2..100 characters; requires chat_read. Matching is case-insensitive and ignores punctuation; multiple phrases can be combined with matchMode=any/all. Messages are matched locally and are never sent to the AI provider.\n"
                 + "hunger_below: порог 1..19 единиц еды;\n"
                 + "saturation_below: порог 1..20 единиц насыщения еды; требуется player_status_read;\n"
                 + "status_effect_active/status_effect_absent: threshold=1; status_effect_duration_below: threshold 1..72000 ticks; status_effect_level_at_least: threshold 1..256 (amplifier + 1). All require an exact namespaced statusEffectId and status_effects_read; current player only.\n"

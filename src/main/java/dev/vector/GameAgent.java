@@ -42,7 +42,60 @@ public final class GameAgent {
 
     private GameAgent() {}
 
+    public static boolean isBusy() {
+        return waiting || pendingBag != null;
+    }
+
+    public static boolean shouldRouteFromPhone(String request) {
+        return request != null && (GameActions.shouldHandleFromPhone(request)
+                || isSimpleInventoryOverviewRequest(request)
+                || isInventoryRelatedRequest(request)
+                || isSettingsRelatedRequest(request));
+    }
+
     public static void start(MinecraftClient client, String request) {
+        if (VectorModuleRequestService.isModuleEditIntent(request)) {
+            if (waiting) {
+                VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
+                return;
+            }
+            waiting = true;
+            VectorHud.setRequest(request);
+            VectorHud.setResponse("Обновляю существующий модуль. Новые разрешения не включатся автоматически.");
+            boolean started = VectorModuleRequestService.edit(client, request,
+                    message -> {
+                        waiting = false;
+                        VectorHud.setResponse(message);
+                    },
+                    error -> {
+                        waiting = false;
+                        VectorHud.setResponse(error);
+                    });
+            if (!started) waiting = false;
+            return;
+        }
+        if (VectorModuleRequestService.isModuleIntent(request)) {
+            if (waiting) {
+                VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
+                return;
+            }
+            waiting = true;
+            VectorHud.setRequest(request);
+            VectorHud.setResponse("Подготавливаю модуль. Он не включится без твоего подтверждения.");
+            boolean started = VectorModuleRequestService.create(client, request,
+                    client == null ? null : client.currentScreen,
+                    id -> {
+                        waiting = false;
+                        VectorHud.setResponse("Модуль «" + VectorExtensionStore.getDisplayName(id)
+                                + "» подготовлен. Проверь список разрешений и нажми «ПРИНЯТЬ».");
+                    },
+                    error -> {
+                        waiting = false;
+                        VectorHud.setResponse(error);
+                    });
+            if (!started) waiting = false;
+            return;
+        }
         if (GameActions.tryHandle(client, request)) return;
         if (waiting) {
             VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");

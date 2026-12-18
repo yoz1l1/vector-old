@@ -673,6 +673,21 @@ public final class VectorExtensionStore {
 
     /** Approves a pending extension. Its individual capabilities remain OFF until granted separately. */
     public static synchronized boolean approveExtension(String id) {
+        return approveExtensionInternal(id, java.util.Set.of());
+    }
+
+    /**
+     * Approves a pending module and grants exactly the permissions displayed in
+     * its consent card. No permission outside the module manifest is accepted.
+     */
+    public static synchronized boolean approveExtensionWithConsent(String id) {
+        Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+        if (declared.isEmpty() && (!isRegistered(id)
+                || !"pending_approval".equals(getStatus(id)))) return false;
+        return approveExtensionInternal(id, new java.util.LinkedHashSet<>(declared.keySet()));
+    }
+
+    private static boolean approveExtensionInternal(String id, Set<String> consentedPermissions) {
         if (!isRegistered(id) || !"pending_approval".equals(getStatus(id))) return false;
         try {
             if (!validatePendingPackage(id)) {
@@ -683,9 +698,34 @@ public final class VectorExtensionStore {
             VectorExtensionManager.log(id, "Одобрение отклонено: " + exception.getMessage());
             return false;
         }
-        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
+        boolean foodModule = isApprovedFoodAutomation(id);
+        boolean chatModule = isApprovedChatAutomation(id);
+        java.util.Set<String> approvalGrants = new java.util.LinkedHashSet<>();
+        if (foodModule) {
+            approvalGrants.add("player_status_read");
+            approvalGrants.add("inventory_consume");
+        }
+        if (chatModule) {
+            // Explicit approval of this chat watcher is consent to local phrase
+            // matching and its private HUD alert. No message is sent to a provider.
+            approvalGrants.add("chat_read");
+            approvalGrants.add("hud_notify");
+        }
+        Map<String, Boolean> declaredPermissions = VectorPermissionStore.getExtensionPermissions(id);
+        if (!declaredPermissions.keySet().containsAll(consentedPermissions)) return false;
+        approvalGrants.addAll(consentedPermissions);
+        if (!declaredPermissions.keySet().containsAll(approvalGrants)) return false;
+        if (!setApprovalGrants(id, approvalGrants, true)) {
+            setApprovalGrants(id, approvalGrants, false);
+            return false;
+        }
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) {
+            setApprovalGrants(id, approvalGrants, false);
+            return false;
+        }
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
+            setApprovalGrants(id, approvalGrants, false);
             return false;
         }
         // Clear any stale parsed state; the automation runtime loads this approved
@@ -693,6 +733,47 @@ public final class VectorExtensionStore {
         VectorAutomationRuntime.invalidate(id);
         VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем; живая загрузка запланирована.");
         return true;
+    }
+
+    private static boolean setApprovalGrants(String id, Set<String> permissions, boolean enabled) {
+        for (String permission : permissions) {
+            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, permission, enabled)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isApprovedChatAutomation(String id) {
+        try {
+            VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
+            Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+            return rule.isChatOnly()
+                    && !rule.operations.isEmpty()
+                    && rule.operations.stream().allMatch(operation -> "hud.notify".equals(operation.id()))
+                    && declared.containsKey("chat_read")
+                    && declared.containsKey("hud_notify");
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isApprovedFoodAutomation(String id) {
+        try {
+            VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
+            // Do not auto-grant inventory consumption for a mixed "any" rule:
+            // a health/world condition could otherwise start eating without low hunger.
+            // Restrict the implicit grant to modules whose every trigger is hunger-based.
+            boolean hungerOnlyTriggers = !rule.triggers.isEmpty()
+                    && rule.triggers.stream().allMatch(trigger -> "hunger_below".equals(trigger.type()));
+            boolean foodOperation = rule.operations.stream()
+                    .anyMatch(operation -> "player.eat_food".equals(operation.id()));
+            Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+            return hungerOnlyTriggers && foodOperation
+                    && declared.containsKey("player_status_read")
+                    && declared.containsKey("inventory_consume");
+        } catch (IOException | RuntimeException ignored) {
+            // Non-food, legacy, or malformed modules keep the normal default-off flow.
+            return false;
+        }
     }
 
     /**

@@ -22,6 +22,156 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void approvingFoodAutomationGrantsOnlyTheTwoRequiredPermissions() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Hunger helper",
+                  "cooldownSeconds": 30,
+                  "triggers": [
+                    {"type": "hunger_below", "threshold": 6}
+                  ],
+                  "operations": [
+                    {"id": "player.eat_food", "arguments": {"message": "until_full"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+
+        assertTrue(VectorExtensionStore.approveExtensionWithConsent(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+    }
+
+    @Test
+    void mixedAnyTriggerDoesNotReceiveAutomaticFoodPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Mixed condition food action",
+                  "cooldownSeconds": 30,
+                  "matchMode": "any",
+                  "triggers": [
+                    {"type": "hunger_below", "threshold": 6},
+                    {"type": "health_below", "threshold": 10}
+                  ],
+                  "operations": [
+                    {"id": "player.eat_food", "arguments": {"message": "until_full"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+    }
+
+    @Test
+    void chatMonitorModuleMatchesLiteralPhrasesLocallyAndGetsNarrowApprovalGrants() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Recruitment monitor",
+                  "cooldownSeconds": 60,
+                  "matchMode": "any",
+                  "triggers": [
+                    {"type": "chat_message_contains", "threshold": 1, "phrase": "набор в полицию"},
+                    {"type": "chat_message_contains", "threshold": 1, "phrase": "требуются сотрудники"}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Обнаружено объявление о наборе. Проверь игровой чат."}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        var declared = VectorPermissionStore.getExtensionPermissions(id);
+        assertEquals(java.util.Set.of("chat_read", "hud_notify"), declared.keySet());
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+
+        var rule = VectorAutomationModuleStore.loadRule(id);
+        assertTrue(rule.isChatOnly());
+        assertTrue(rule.matchesChatMessage("ВНИМАНИЕ! НАБОР В ПОЛИЦИЮ открыт."));
+        assertTrue(rule.matchesChatMessage("[Работа] Требуются, сотрудники!"));
+        assertFalse(rule.matchesChatMessage("Объявлен наборчик в полицию."));
+        assertFalse(rule.matchesChatMessage("Ищем друзей для выживания."));
+        assertFalse(rule.matchesChatMessage(""));
+
+        assertTrue(VectorExtensionStore.approveExtensionWithConsent(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_read"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_send"));
+    }
+
+    @Test
+    void chatWatchCannotBeMixedWithPlayerTriggersOrOnEnterMode() throws Exception {
+        String mixed = """
+                {
+                  "displayName": "Mixed chat and hunger",
+                  "cooldownSeconds": 60,
+                  "matchMode": "any",
+                  "triggers": [
+                    {"type": "chat_message_contains", "threshold": 1, "phrase": "набор"},
+                    {"type": "hunger_below", "threshold": 6}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Matched"}}
+                  ]
+                }
+                """;
+        String onEnter = """
+                {
+                  "displayName": "Chat on enter",
+                  "cooldownSeconds": 60,
+                  "fireMode": "on_enter",
+                  "triggers": [
+                    {"type": "chat_message_contains", "threshold": 1, "phrase": "набор"}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Matched"}}
+                  ]
+                }
+                """;
+        String invalidPhrase = """
+                {
+                  "displayName": "Invalid chat phrase",
+                  "cooldownSeconds": 60,
+                  "triggers": [
+                    {"type": "chat_message_contains", "threshold": 1, "phrase": "!!!"}
+                  ],
+                  "operations": [
+                    {"id": "hud.notify", "arguments": {"message": "Matched"}}
+                  ]
+                }
+                """;
+
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(mixed));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(onEnter));
+        assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidPhrase));
+        assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
+    void naturalLanguagePersistentMonitoringRequestsAreRoutedToModuleCreation() {
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Вектор, следи за моим голодом и сообщай, когда он ниже шести."));
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Найди мне в чате объявления о наборе в полицию."));
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Создай модуль, который отслеживает приглашения на работу."));
+        assertFalse(VectorModuleRequestService.isModuleIntent(
+                "Расскажи, как работает шкала голода в Minecraft."));
+        assertFalse(VectorModuleRequestService.isModuleIntent(
+                "Сколько еды восстанавливает хлеб?"));
+    }
+
+    @Test
     void moduleGenerationContractIsCompactAndDescribesExactV3Schema() {
         String contract = VectorExtensionSdk.getModuleGenerationContract();
         assertTrue(contract.length() < 8000, "Generation contract must fit comfortably inside provider prompt limits");
@@ -39,6 +189,8 @@ class VectorAutomationModuleStoreTest {
         assertTrue(contract.contains("health_below is strict (<)"));
         assertTrue(contract.contains("health_at_most"));
         assertTrue(contract.contains("player.eat_food"));
+        assertTrue(contract.contains("chat_message_contains"));
+        assertTrue(contract.contains("Requires chat_read"));
         assertTrue(VectorExtensionSdk.getPermissionCatalog().containsKey("inventory_consume"));
         assertTrue(contract.contains("2 HP = 1 full heart"));
         assertTrue(contract.contains("4 или меньше иконок еды"));

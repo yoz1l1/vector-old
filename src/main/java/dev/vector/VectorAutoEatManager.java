@@ -135,7 +135,10 @@ public final class VectorAutoEatManager {
 
         // Never send a slot action into an open container. A temporary hotbar swap
         // is restored only after returning to the normal player inventory handler.
-        if (client.currentScreen != null
+        // The dedicated VECTOR phone is an overlay screen, not an inventory
+        // container. Keep module food tasks running while the user chats with VECTOR.
+        // Real container screens remain blocked by the handler identity check below.
+        if ((client.currentScreen != null && !(client.currentScreen instanceof VectorPhoneScreen))
                 || client.player.currentScreenHandler != client.player.playerScreenHandler
                 || client.player.isUsingItem()) return;
 

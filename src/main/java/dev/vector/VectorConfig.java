@@ -490,7 +490,9 @@ public final class VectorConfig {
 
     private static String normalizeSound(String value, String fallback) {
         return switch (value == null ? "" : value.toLowerCase(java.util.Locale.ROOT)) {
-            case "soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple" -> value.toLowerCase(java.util.Locale.ROOT);
+            case "soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple",
+                    "bell", "chime", "harp", "xylophone", "flute", "bit", "cowbell",
+                    "guitar", "iron_xylophone", "banjo" -> value.toLowerCase(java.util.Locale.ROOT);
             default -> fallback;
         };
     }

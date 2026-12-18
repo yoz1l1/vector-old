@@ -44,13 +44,15 @@ public final class VectorPhoneScreen extends Screen {
     private List<VectorPhoneChatStore.Message> chatMessages = List.of();
     private List<Bubble> cachedBubbles = List.of();
     private boolean bubbleLayoutDirty = true;
-    private int bubbleBuildIndex;
+    private int bubbleBuildIndex = -1;
     private int bubbleBuildCursor;
     private int phoneX;
     private int phoneY;
     private float phoneScale;
     private float openProgress;
     private int cachedScrollMaximum;
+    private boolean gameAgentRequestPending;
+    private long gameAgentRequestId;
 
     private record Bubble(VectorPhoneChatStore.Message message, List<OrderedText> lines,
                           int width, int height, int top) {}
@@ -133,11 +135,17 @@ public final class VectorPhoneScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Intentionally transparent: do not dim or blur the live world and HUD.
+        // No dimming or fullscreen overlay behind the phone.
+    }
+
+    @Override
+    public void renderInGameBackground(DrawContext context) {
+        // Suppress Screen's default in-game gradient too.
     }
 
     @Override
     public void tick() {
+        if (gameAgentRequestPending && !GameAgent.isBusy()) finishGameAgentPhoneRequest();
         if (closing && System.currentTimeMillis() - closingAt >= CLOSE_DURATION_MS) {
             if (client != null && client.currentScreen == this) client.setScreen(null);
         }
@@ -260,19 +268,33 @@ public final class VectorPhoneScreen extends Screen {
         int viewportTop = Math.max(212, 198 + statusLineCount * 11 + 3);
         int viewportBottom = 518;
         List<Bubble> bubbles = buildBubbles(viewportTop, viewportBottom);
-        int contentHeight = bubbles.isEmpty() ? 0
-                : bubbles.get(bubbles.size() - 1).top() + bubbles.get(bubbles.size() - 1).height() - viewportTop;
-        cachedScrollMaximum = Math.max(0, contentHeight - (viewportBottom - viewportTop));
+        int oldestBubbleTop = bubbles.isEmpty()
+                ? viewportTop : bubbles.get(bubbles.size() - 1).top();
+        cachedScrollMaximum = scrollMaximum(viewportTop, oldestBubbleTop);
         scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
 
-        c.enableScissor(17, viewportTop, BASE_WIDTH - 17, viewportBottom);
+        // The phone is drawn under a translated/scaled matrix. Avoid transformed
+        // scissor coordinates; clip each bubble and each text line against the
+        // viewport in the same local coordinate space used for drawing.
+        // Layout is newest-first and anchored to the viewport bottom.
+        // This keeps the latest exchange visible immediately while older history
+        // is progressively prepared for scrolling upward.
+        float scrollY = scrollOffset;
         c.getMatrices().push();
-        float scrollY = cachedScrollMaximum - scrollOffset;
-        c.getMatrices().translate(0, -scrollY, 0);
-        if (bubbles.isEmpty()) renderWelcome(c, viewportTop, now);
-        else for (Bubble bubble : bubbles) renderBubble(c, bubble);
+        c.getMatrices().translate(0, scrollY, 0);
+        if (bubbles.isEmpty()) {
+            renderWelcome(c, viewportTop, now);
+        } else {
+            float visibleTop = viewportTop - scrollY;
+            float visibleBottom = viewportBottom - scrollY;
+            for (Bubble bubble : bubbles) {
+                if (intersectsViewport(bubble.top(), bubble.height(),
+                        Math.round(visibleTop), Math.round(visibleBottom))) {
+                    renderBubble(c, bubble, Math.round(visibleTop), Math.round(visibleBottom));
+                }
+            }
+        }
         c.getMatrices().pop();
-        c.disableScissor();
 
         if (requestPending) {
             int pulse = 105 + (int)(80 * (0.5 + 0.5 * Math.sin(now / 190.0)));
@@ -317,28 +339,31 @@ public final class VectorPhoneScreen extends Screen {
     private List<Bubble> buildBubbles(int viewportTop, int viewportBottom) {
         if (bubbleLayoutDirty) {
             cachedBubbles = List.of();
-            bubbleBuildIndex = 0;
-            bubbleBuildCursor = viewportTop + 9;
+            bubbleBuildIndex = chatMessages.size() - 1;
+            bubbleBuildCursor = viewportBottom - 9;
             bubbleLayoutDirty = false;
         }
 
-        // Limit text wrapping work per frame. The first phone frame stays light,
-        // while the rest of the saved transcript is progressively prepared.
+        // Limit wrapping work per frame, but start with the newest messages.
+        // Older history is added above the current conversation and never delays
+        // displaying the most recent user request or VECTOR response.
         List<Bubble> bubbles = new ArrayList<>(cachedBubbles);
         int remainingTextBudget = 6_000;
         int maxTextWidth = 230;
-        while (bubbleBuildIndex < chatMessages.size() && remainingTextBudget > 0) {
+        while (bubbleBuildIndex >= 0 && remainingTextBudget > 0) {
             VectorPhoneChatStore.Message message = chatMessages.get(bubbleBuildIndex);
-            String visibleText = message.text().length() > 1600
-                    ? message.text().substring(0, 1597) + "…" : message.text();
+            // The transcript store enforces the per-message size limit. Keep the
+            // complete retained text; never truncate a rendered reply at 1600 chars.
+            String visibleText = textForDisplay(message.text());
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
             int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.2f) + 28));
             int bubbleHeight = Math.max(43, lines.size() * 14 + 24);
-            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleBuildCursor));
-            bubbleBuildCursor += bubbleHeight + 10;
-            bubbleBuildIndex++;
+            int bubbleTop = bubbleBuildCursor - bubbleHeight;
+            bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleTop));
+            bubbleBuildCursor = bubbleTop - 10;
+            bubbleBuildIndex--;
             remainingTextBudget -= Math.max(1, visibleText.length());
         }
         if (bubbles.size() != cachedBubbles.size()) cachedBubbles = List.copyOf(bubbles);
@@ -350,23 +375,62 @@ public final class VectorPhoneScreen extends Screen {
         bubbleLayoutDirty = true;
     }
 
-    private void renderBubble(DrawContext c, Bubble bubble) {
+    /** Keep all retained transcript text; storage owns the hard message-size bound. */
+    static String textForDisplay(String message) {
+        return message == null ? "" : message;
+    }
+
+    /** Scroll range needed to expose the oldest already-laid-out bubble. */
+    static int scrollMaximum(int viewportTop, int oldestBubbleTop) {
+        return Math.max(0, viewportTop - oldestBubbleTop);
+    }
+
+    /** True when at least part of a bubble intersects the scrollable conversation viewport. */
+    static boolean intersectsViewport(int top, int height, int viewportTop, int viewportBottom) {
+        return height > 0 && viewportBottom > viewportTop
+                && top < viewportBottom && top + height > viewportTop;
+    }
+
+    /** True only when a scaled text line fits completely inside the viewport. */
+    static boolean isTextLineVisible(int lineTop, int lineHeight, int viewportTop, int viewportBottom) {
+        return lineHeight > 0 && lineTop >= viewportTop
+                && lineTop + lineHeight <= viewportBottom;
+    }
+
+    private void renderBubble(DrawContext c, Bubble bubble, int viewportTop, int viewportBottom) {
         boolean user = "user".equals(bubble.message().role());
         boolean error = "error".equals(bubble.message().role());
         int x = user ? BASE_WIDTH - 18 - bubble.width() : 18;
         int fill = user ? 0xFF15516D : error ? 0xFF49313B : 0xFF1B2C3A;
-        rounded(c, x, bubble.top(), bubble.width(), bubble.height(), 17, fill);
-        rounded(c, x + 7, bubble.top() + 5, bubble.width() - 14, 1, 1,
-                user ? 0x557CE5FF : 0x334F819A);
+        int bubbleBottom = bubble.top() + bubble.height();
+        int clippedTop = Math.max(bubble.top(), viewportTop);
+        int clippedBottom = Math.min(bubbleBottom, viewportBottom);
+        boolean clipped = clippedTop != bubble.top() || clippedBottom != bubbleBottom;
+
+        // Draw only the intersecting portion. A partially visible bubble gets
+        // square clipping edges at the viewport boundary, so it cannot cover
+        // the status area or input dock and does not depend on transformed scissors.
+        if (clipped) c.fill(x, clippedTop, x + bubble.width(), clippedBottom, fill);
+        else rounded(c, x, bubble.top(), bubble.width(), bubble.height(), 17, fill);
+
+        if (!clipped && isTextLineVisible(bubble.top() + 5, 1, viewportTop, viewportBottom)) {
+            rounded(c, x + 7, bubble.top() + 5, bubble.width() - 14, 1, 1,
+                    user ? 0x557CE5FF : 0x334F819A);
+        }
         int color = error ? 0xFFFFD1D4 : 0xFFE9F2F7;
         int lineY = bubble.top() + 10;
         for (OrderedText line : bubble.lines()) {
-            drawReadableText(c, line, x + 14, lineY, color, false);
+            if (isTextLineVisible(lineY, 12, viewportTop, viewportBottom)) {
+                drawReadableText(c, line, x + 14, lineY, color, false);
+            }
             lineY += 14;
         }
         String label = user ? "ТЫ" : error ? "СИСТЕМА" : "VECTOR";
-        drawReadableText(c, label, x + 14, bubble.top() + bubble.height() - 12,
-                user ? 0xFFA5DFF3 : 0xFF86B5C9, false);
+        int labelY = bubbleBottom - 12;
+        if (isTextLineVisible(labelY, 12, viewportTop, viewportBottom)) {
+            drawReadableText(c, label, x + 14, labelY,
+                    user ? 0xFFA5DFF3 : 0xFF86B5C9, false);
+        }
     }
 
     private void renderWelcome(DrawContext c, int viewportTop, long now) {
@@ -559,7 +623,6 @@ public final class VectorPhoneScreen extends Screen {
     private void sendMessage() {
         if (requestPending || input.isBlank()) return;
         String outgoing = input.trim();
-        String context = buildSharedConversationContext();
         input = "";
         cursorPosition = 0;
         selectionAnchor = 0;
@@ -577,6 +640,45 @@ public final class VectorPhoneScreen extends Screen {
         status = "";
         scrollOffset = 0;
 
+        if (VectorModuleRequestService.isModuleEditIntent(outgoing)) {
+            status = "VECTOR обновляет существующий модуль…";
+            boolean started = VectorModuleRequestService.edit(client, outgoing,
+                    message -> completePhoneRequest(requestId, "assistant", message, "Модуль обновлён"),
+                    error -> completePhoneRequest(requestId, "error", error, "Ошибка редактирования"));
+            if (!started && requestPending && activeRequestId == requestId) {
+                completePhoneRequest(requestId, "error", "Не удалось запустить редактор модулей.", "Ошибка редактирования");
+            }
+            return;
+        }
+
+        if (VectorModuleRequestService.isModuleIntent(outgoing)) {
+            status = "VECTOR готовит модуль. Ожидается твоё подтверждение.";
+            VectorModuleRequestService.create(client, outgoing, this,
+                    id -> completePhoneRequest(requestId, "assistant",
+                            "Подготовил модуль «" + VectorExtensionStore.getDisplayName(id)
+                                    + "». Проверь разрешения и подтверди установку.",
+                            "Ожидается подтверждение"),
+                    error -> completePhoneRequest(requestId, "error", error, "Ошибка создания модуля"));
+            return;
+        }
+
+        if (GameAgent.shouldRouteFromPhone(outgoing)) {
+            if (GameAgent.isBusy()) {
+                completePhoneRequest(requestId, "error",
+                        "Сейчас уже выполняется другая игровая команда. Дождись её завершения.",
+                        "VECTOR занят");
+                return;
+            }
+            status = "Выполняю команду в Minecraft…";
+            gameAgentRequestPending = true;
+            gameAgentRequestId = requestId;
+            VectorHud.setRequest(outgoing);
+            GameAgent.start(client, outgoing);
+            if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
+            return;
+        }
+
+        String context = buildSharedConversationContext();
         boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
         AIService.PhoneChatRequest phoneRequest = AIService.askPhoneChat(outgoing, context,
                 answer -> completePhoneRequest(requestId, "assistant",
@@ -596,6 +698,16 @@ public final class VectorPhoneScreen extends Screen {
         } else if (phoneRequest != null && phoneRequest.isCancelled()) {
             phoneRequest.cancel();
         }
+    }
+
+    private void finishGameAgentPhoneRequest() {
+        if (!gameAgentRequestPending) return;
+        long requestId = gameAgentRequestId;
+        gameAgentRequestPending = false;
+        gameAgentRequestId = 0L;
+        String reply = VectorHud.getCurrentMessage();
+        if (reply == null || reply.isBlank()) reply = "Команда обработана.";
+        completePhoneRequest(requestId, "assistant", reply, "Команда выполнена");
     }
 
     private static void schedulePhoneRequestTimeout(long requestId, boolean local,

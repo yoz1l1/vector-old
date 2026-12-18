@@ -282,10 +282,12 @@ public final class VectorAutomationModuleStore {
             boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
             boolean needsBlockId = VectorExtensionSdk.requiresBlockId(type);
             boolean needsStatusEffectId = VectorExtensionSdk.requiresStatusEffectId(type);
+            boolean needsChatPhrase = VectorExtensionSdk.requiresChatPhrase(type);
             java.util.Set<String> triggerKeys = new java.util.HashSet<>(Set.of("type", "threshold"));
             if (needsItemId) triggerKeys.add("itemId");
             if (needsBlockId) triggerKeys.add("blockId");
             if (needsStatusEffectId) triggerKeys.add("statusEffectId");
+            if (needsChatPhrase) triggerKeys.add("phrase");
             requireKeys(trigger, triggerKeys, "условия");
             String itemId = needsItemId
                     ? requiredString(trigger, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
@@ -301,13 +303,27 @@ public final class VectorAutomationModuleStore {
             if (needsStatusEffectId && !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)) {
                 throw new IOException("Для статус-эффекта требуется корректный namespaced statusEffectId, например minecraft:speed.");
             }
+            String phrase = needsChatPhrase
+                    ? requiredString(trigger, "phrase", VectorExtensionSdk.MAX_CHAT_PHRASE_LENGTH) : null;
+            if (needsChatPhrase && !VectorExtensionSdk.isValidChatPhrase(phrase)) {
+                throw new IOException("Для chat_message_contains требуется буквальная фраза длиной от 2 до 100 символов.");
+            }
             int threshold = requiredInt(trigger, "threshold");
             if (threshold < descriptor.minimumThreshold() || threshold > descriptor.maximumThreshold()) {
                 throw new IOException("Порог события " + type + " должен быть от "
                         + descriptor.minimumThreshold() + " до " + descriptor.maximumThreshold()
                         + " " + descriptor.thresholdUnit() + ".");
             }
-            triggers.add(new TriggerCondition(type, threshold, itemId, blockId, statusEffectId));
+            triggers.add(new TriggerCondition(type, threshold, itemId, blockId, statusEffectId, phrase));
+        }
+        boolean containsChatTrigger = triggers.stream()
+                .anyMatch(condition -> VectorExtensionSdk.requiresChatPhrase(condition.type()));
+        if (containsChatTrigger && triggers.stream()
+                .anyMatch(condition -> !VectorExtensionSdk.requiresChatPhrase(condition.type()))) {
+            throw new IOException("Мониторинг чата должен быть отдельным модулем: нельзя смешивать chat_message_contains с условиями игрока или мира.");
+        }
+        if (containsChatTrigger && "on_enter".equals(fireMode)) {
+            throw new IOException("Для мониторинга чата используй fireMode=repeat и cooldownSeconds.");
         }
         if (!model.has("operations") || !model.get("operations").isJsonArray()) {
             throw new IOException("Поле operations должно быть массивом операций.");
@@ -352,6 +368,7 @@ public final class VectorAutomationModuleStore {
             if (condition.itemId() != null) stored.addProperty("itemId", condition.itemId());
             if (condition.blockId() != null) stored.addProperty("blockId", condition.blockId());
             if (condition.statusEffectId() != null) stored.addProperty("statusEffectId", condition.statusEffectId());
+            if (condition.phrase() != null) stored.addProperty("phrase", condition.phrase());
             storedTriggers.add(stored);
         }
         spec.add("triggers", storedTriggers);
@@ -502,10 +519,12 @@ public final class VectorAutomationModuleStore {
                 boolean needsItemId = VectorExtensionSdk.requiresItemId(type);
                 boolean needsBlockId = VectorExtensionSdk.requiresBlockId(type);
                 boolean needsStatusEffectId = VectorExtensionSdk.requiresStatusEffectId(type);
+                boolean needsChatPhrase = VectorExtensionSdk.requiresChatPhrase(type);
                 java.util.Set<String> conditionKeys = new java.util.HashSet<>(Set.of("type", "threshold"));
                 if (needsItemId) conditionKeys.add("itemId");
                 if (needsBlockId) conditionKeys.add("blockId");
                 if (needsStatusEffectId) conditionKeys.add("statusEffectId");
+                if (needsChatPhrase) conditionKeys.add("phrase");
                 requireKeys(condition, conditionKeys, "условия автоматизации");
                 String itemId = needsItemId
                         ? requiredString(condition, "itemId", VectorInventorySnapshot.MAX_ITEM_ID_LENGTH) : null;
@@ -521,12 +540,23 @@ public final class VectorAutomationModuleStore {
                 if (needsStatusEffectId && !VectorExtensionSdk.isValidStatusEffectId(statusEffectId)) {
                     throw new IOException("Недопустимый statusEffectId в условии автоматизации.");
                 }
+                String phrase = needsChatPhrase
+                        ? requiredString(condition, "phrase", VectorExtensionSdk.MAX_CHAT_PHRASE_LENGTH) : null;
+                if (needsChatPhrase && !VectorExtensionSdk.isValidChatPhrase(phrase)) {
+                    throw new IOException("Недопустимая фраза в условии мониторинга чата.");
+                }
                 int value = requiredInt(condition, "threshold");
                 if (descriptor == null || value < descriptor.minimumThreshold()
                         || value > descriptor.maximumThreshold()) {
                     throw new IOException("Недопустимое условие автоматизации: " + type + ".");
                 }
-                triggers.add(new TriggerCondition(type, value, itemId, blockId, statusEffectId));
+                triggers.add(new TriggerCondition(type, value, itemId, blockId, statusEffectId, phrase));
+            }
+            boolean containsChatTrigger = triggers.stream()
+                    .anyMatch(condition -> VectorExtensionSdk.requiresChatPhrase(condition.type()));
+            if (containsChatTrigger && triggers.stream()
+                    .anyMatch(condition -> !VectorExtensionSdk.requiresChatPhrase(condition.type()))) {
+                throw new IOException("Нельзя смешивать условия мониторинга чата с условиями игрока или мира.");
             }
             String matchMode = spec.has("matchMode") ? requiredString(spec, "matchMode", 8) : "any";
             if (!"any".equals(matchMode) && !"all".equals(matchMode)) {
@@ -535,6 +565,9 @@ public final class VectorAutomationModuleStore {
             String fireMode = spec.has("fireMode") ? requiredString(spec, "fireMode", 16) : "repeat";
             if (!"repeat".equals(fireMode) && !"on_enter".equals(fireMode)) {
                 throw new IOException("Режим срабатывания автоматизации недопустим.");
+            }
+            if (containsChatTrigger && "on_enter".equals(fireMode)) {
+                throw new IOException("Мониторинг чата должен использовать fireMode=repeat.");
             }
             java.util.Set<String> requiredReadPermissions = new java.util.LinkedHashSet<>();
             for (TriggerCondition condition : triggers) {
@@ -672,17 +705,31 @@ public final class VectorAutomationModuleStore {
     }
 
     public record TriggerCondition(String type, int threshold, String itemId, String blockId,
-                                   String statusEffectId) {
+                                   String statusEffectId, String phrase) {
         public TriggerCondition(String type, int threshold) {
-            this(type, threshold, null, null, null);
+            this(type, threshold, null, null, null, null);
         }
 
         public TriggerCondition(String type, int threshold, String itemId) {
-            this(type, threshold, itemId, null, null);
+            this(type, threshold, itemId, null, null, null);
         }
 
         public TriggerCondition(String type, int threshold, String itemId, String blockId) {
-            this(type, threshold, itemId, blockId, null);
+            this(type, threshold, itemId, blockId, null, null);
+        }
+
+        public TriggerCondition(String type, int threshold, String itemId, String blockId,
+                                String statusEffectId) {
+            this(type, threshold, itemId, blockId, statusEffectId, null);
+        }
+
+        public boolean matchesChatMessage(String message) {
+            if (!VectorExtensionSdk.requiresChatPhrase(type)
+                    || !VectorExtensionSdk.isValidChatPhrase(phrase)) return false;
+            String normalizedMessage = VectorExtensionSdk.normalizeChatMatchText(message);
+            String normalizedPhrase = VectorExtensionSdk.normalizeChatMatchText(phrase);
+            return !normalizedMessage.isBlank()
+                    && (" " + normalizedMessage + " ").contains(" " + normalizedPhrase + " ");
         }
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
@@ -750,6 +797,17 @@ public final class VectorAutomationModuleStore {
         public final java.util.Set<String> requiredReadPermissions;
         public final boolean matchAllTriggers;
         public final boolean fireOnEnter;
+
+        public boolean matchesChatMessage(String message) {
+            return !triggers.isEmpty() && matchAllTriggers
+                    ? triggers.stream().allMatch(condition -> condition.matchesChatMessage(message))
+                    : !triggers.isEmpty() && triggers.stream().anyMatch(condition -> condition.matchesChatMessage(message));
+        }
+
+        public boolean isChatOnly() {
+            return !triggers.isEmpty()
+                    && triggers.stream().allMatch(condition -> VectorExtensionSdk.requiresChatPhrase(condition.type()));
+        }
 
         public boolean matches(VectorExtensionSnapshot snapshot) {
             return matches(snapshot, null, null);

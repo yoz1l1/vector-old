@@ -146,7 +146,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                 + VectorExtensionSdk.getModuleGenerationContract() + " "
                 + "КРИТИЧЕСКИ ВАЖНО: НЕ добавляй поле permissions вообще. VECTOR сам вычисляет разрешения. "
                 + "Они появятся отдельными переключателями во вкладке ДОСТУП и будут выключены по умолчанию. "
-                + "В корне разрешены ТОЛЬКО displayName, cooldownSeconds, triggers, operations и необязательные matchMode/fireMode. " + "Не добавляй description, permissions, id, schemaVersion или любые другие поля. " + "В trigger разрешены type и threshold; только для inventory_item_count_below, inventory_item_count_at_least, selected_hotbar_item_is, offhand_item_is и armor_item_equipped дополнительно обязателен строковый itemId (например minecraft:diamond). Для остальных условий itemId запрещён. Для block_below_is дополнительно обязателен строковый blockId (например minecraft:stone); для остальных условий blockId запрещён. Для status_effect_active, status_effect_absent, status_effect_duration_below и status_effect_level_at_least дополнительно обязателен строковый statusEffectId (например minecraft:speed); для остальных условий statusEffectId запрещён. В operation только id и arguments; внутри arguments только message. " + "Формат строго такой: "
+                + "В корне разрешены ТОЛЬКО displayName, cooldownSeconds, triggers, operations и необязательные matchMode/fireMode. " + "Не добавляй description, permissions, id, schemaVersion или любые другие поля. " + "В trigger разрешены type и threshold; для chat_message_contains дополнительно обязателен phrase длиной 2..100 символов; только для inventory_item_count_below, inventory_item_count_at_least, selected_hotbar_item_is, offhand_item_is и armor_item_equipped дополнительно обязателен строковый itemId (например minecraft:diamond). Для остальных условий itemId запрещён. Для block_below_is дополнительно обязателен строковый blockId (например minecraft:stone); для остальных условий blockId запрещён. Для status_effect_active, status_effect_absent, status_effect_duration_below и status_effect_level_at_least дополнительно обязателен строковый statusEffectId (например minecraft:speed); для остальных условий statusEffectId запрещён. В operation только id и arguments; внутри arguments только message. " + "Формат строго такой: "
                 + "{\"displayName\":\"Название\",\"cooldownSeconds\":120,"
                 + "\"triggers\":[{\"type\":\"hunger_below\",\"threshold\":9},"
                 + "{\"type\":\"health_below\",\"threshold\":10}],"
@@ -202,7 +202,7 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     + "schemaVersion, action, trigger или другие поля верхнего уровня. "
                     + "Корневые поля: displayName, cooldownSeconds, triggers, operations; "
                     + "необязательные matchMode и fireMode. "
-                    + "Каждый trigger содержит type и threshold; inventory_item_count_below, inventory_item_count_at_least, selected_hotbar_item_is, offhand_item_is и armor_item_equipped дополнительно содержат itemId; block_below_is дополнительно содержит blockId; status_effect_active/status_effect_absent/status_effect_duration_below/status_effect_level_at_least дополнительно содержат statusEffectId. "
+                    + "Каждый trigger содержит type и threshold; chat_message_contains дополнительно содержит phrase (2..100 символов); inventory_item_count_below, inventory_item_count_at_least, selected_hotbar_item_is, offhand_item_is и armor_item_equipped дополнительно содержат itemId; block_below_is дополнительно содержит blockId; status-effect triggers дополнительно содержат statusEffectId. "
                     + "Каждая operation содержит ровно id и arguments, а arguments — ровно message. "
                     + "Строго соблюдай канал: только голос без текста — voice.speak; голос вместе с плашкой — hud.notify_voice; только текст — hud.notify; chat.send только при явной просьбе писать в Minecraft-чат. "
                     + "Здоровье задаётся HP: 2 HP = 1 сердце; health_below сравнивает строго <, health_at_most — <=. "
@@ -224,14 +224,13 @@ public final class VectorExtensionBuilderScreen extends Screen {
                     resetBuilderButtons();
                     if (parent instanceof VectorScreen vectorScreen) {
                         vectorScreen.focusExtension(id);
-                        current.setScreen(parent);
                     }
                     if (editingId == null) {
-                        showNotice("Модуль " + id + " создан и выбран. Одобри его в МОДУЛИ, затем выдай запрошенные права. "
-                                + "После этого он загрузится на ближайшем клиентском тике — перезапуск не нужен.");
+                        current.setScreen(new VectorModuleApprovalScreen(parent, id));
+                        showNotice("Модуль " + id + " подготовлен. Проверь условия и разрешения в карточке подтверждения.");
                     } else {
-                        showNotice("Модуль " + id + " обновлён; его ID сохранён. Прежние разрешения сохранены, "
-                                + "новые необходимые разрешения выключены — включи их отдельно во вкладке ДОСТУП.");
+                        if (parent != null) current.setScreen(parent);
+                        showNotice("Модуль " + id + " обновлён; новые необходимые разрешения выключены — проверь их во вкладке ДОСТУП.");
                     }
                 } catch (IOException | RuntimeException exception) {
                     String reason = exception.getMessage() == null ? "Некорректная структура JSON." : exception.getMessage();

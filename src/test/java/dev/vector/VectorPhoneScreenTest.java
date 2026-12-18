@@ -6,6 +6,55 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VectorPhoneScreenTest {
     @Test
+    void latestMessagesAreLaidOutAtBottomBeforeOlderHistoryLoads() {
+        int viewportBottom = 518;
+        int latestHeight = 84;
+        int latestTop = viewportBottom - 9 - latestHeight;
+
+        assertEquals(425, latestTop);
+        assertEquals(0, VectorPhoneScreen.scrollMaximum(212, latestTop));
+        assertEquals(712, VectorPhoneScreen.scrollMaximum(212, -500));
+    }
+
+    @Test
+    void displayTextDoesNotTruncateLongRetainedMessages() {
+        String longReply = "VECTOR ответ. ".repeat(300);
+        assertTrue(longReply.length() > 1600);
+        assertEquals(longReply, VectorPhoneScreen.textForDisplay(longReply));
+        assertEquals("", VectorPhoneScreen.textForDisplay(null));
+    }
+
+    @Test
+    void bubblesTallerThanViewportRemainVisibleThroughTheirIntersectingPortions() {
+        int viewportTop = 212;
+        int viewportBottom = 518;
+        int bubbleTop = 100;
+        int bubbleHeight = 900;
+
+        assertTrue(VectorPhoneScreen.intersectsViewport(
+                bubbleTop, bubbleHeight, viewportTop, viewportBottom));
+        assertTrue(VectorPhoneScreen.intersectsViewport(
+                viewportTop - 1, 40, viewportTop, viewportBottom));
+        assertTrue(VectorPhoneScreen.intersectsViewport(
+                viewportBottom - 1, 40, viewportTop, viewportBottom));
+        assertFalse(VectorPhoneScreen.intersectsViewport(
+                viewportTop - 50, 49, viewportTop, viewportBottom));
+        assertFalse(VectorPhoneScreen.intersectsViewport(
+                viewportBottom, 20, viewportTop, viewportBottom));
+    }
+
+    @Test
+    void textLinesAreDrawnOnlyWhenFullyInsideTheConversationViewport() {
+        int viewportTop = 212;
+        int viewportBottom = 518;
+
+        assertFalse(VectorPhoneScreen.isTextLineVisible(205, 12, viewportTop, viewportBottom));
+        assertTrue(VectorPhoneScreen.isTextLineVisible(212, 12, viewportTop, viewportBottom));
+        assertTrue(VectorPhoneScreen.isTextLineVisible(500, 12, viewportTop, viewportBottom));
+        assertFalse(VectorPhoneScreen.isTextLineVisible(510, 12, viewportTop, viewportBottom));
+    }
+
+    @Test
     void phoneScaleFitsBothScreenAxes() {
         float landscape = VectorPhoneScreen.fitScale(1.15f, 854, 480);
         assertTrue(360f * landscape <= 854f - 16f);
