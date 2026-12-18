@@ -297,7 +297,7 @@ public final class VectorScreen extends Screen {
         c.getMatrices().pop();
         c.disableScissor();
         drawUiText(c, Text.literal(VectorPhoneHud.compactKey(VectorClient.getMenuKeyLabel()) + "  /  ЗАКРЫТЬ"),
-                panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
+                panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false, 84);
         c.getMatrices().pop();
         super.render(c, mouseX, mouseY, delta);
     }
@@ -308,7 +308,7 @@ public final class VectorScreen extends Screen {
         boolean hover = inside(mx, my, x, y, x + w, y + h);
         drawRounded(c, x, y, w, h, 14, 0xFF070C12);
         drawUiText(c, Text.literal("●  VECTOR  /  " + (VectorConfig.aiEnabled ? "ONLINE" : "STANDBY")),
-                x + 12, y + 9, hover ? 0xFFFFFFFF : 0xFFBBD3E2, false);
+                x + 12, y + 9, hover ? 0xFFFFFFFF : 0xFFBBD3E2, false, w - 58);
         long t = System.currentTimeMillis();
         for (int i = 0; i < 4; i++) {
             int bar = 3 + (int)(Math.abs(Math.sin(t / 180.0 + i * 1.1)) * 8);
@@ -636,13 +636,15 @@ public final class VectorScreen extends Screen {
         int statusColor = status.contains("ГОТОВ") ? 0xFF8BF0BD : 0xFFFFC58B;
         var statusLines = wrapUiLines(Text.literal(status), 255);
         int statusY = y + 226;
-        int maxStatusLines = Math.max(1, Math.min(5, (panelY + panelHeight - 12 - statusY) / 10));
+        int statusLineStep = uiTextLineStep(10);
+        int maxStatusLines = Math.max(1, Math.min(5,
+                (panelY + panelHeight - 12 - statusY) / statusLineStep));
         for (int i = 0; i < Math.min(statusLines.size(), maxStatusLines); i++) {
             drawUiText(c, statusLines.get(i), rightX, statusY + i * uiTextLineStep(10), statusColor, false);
         }
         if (statusLines.size() > maxStatusLines) {
-            drawUiText(c, Text.literal("…"), rightX + 245, statusY + (maxStatusLines - 1) * 10,
-                    statusColor, false);
+            drawUiText(c, Text.literal("…"), rightX + 245,
+                    statusY + (maxStatusLines - 1) * statusLineStep, statusColor, false, 10);
         }
     }
 
@@ -710,30 +712,31 @@ public final class VectorScreen extends Screen {
                 java.util.Collections.reverse(cachedHistoryEntries);
             }
             java.util.List<com.google.gson.JsonObject> entries = cachedHistoryEntries;
-            int pageCount = Math.max(1, (entries.size() + 4) / 5);
+            int pageCount = Math.max(1, (entries.size() + 3) / 4);
             historyPage = Math.max(0, Math.min(historyPage, pageCount - 1));
             if (entries.isEmpty()) {
                 drawUiText(c, Text.literal("История пока пуста. Поговори с VECTOR голосом или в телефоне."),
                         x, y + 72, 0xFFB8CCD9, false);
             } else {
-                int start = historyPage * 5;
-                for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+                int start = historyPage * 4;
+                for (int i = start; i < Math.min(start + 4, entries.size()); i++) {
                     com.google.gson.JsonObject entry = entries.get(i);
-                    int rowY = y + 63 + (i - start) * 40;
-                    drawRounded(c, x, rowY, 520, 37, 7, 0xAA142532);
+                    int rowY = y + 63 + (i - start) * 46;
+                    drawRounded(c, x, rowY, 520, 44, 7, 0xAA142532);
                     long timestamp = entry.has("timestamp") ? entry.get("timestamp").getAsLong() : 0L;
                     String stamp = timestamp > 0
                             ? java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm")
                                 .withZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.Instant.ofEpochMilli(timestamp))
                             : "ДИАЛОГ";
-                    drawUiText(c, Text.literal(stamp), x + 8, rowY + 4, 0xFF8BE0FF, false);
+                    int rowLineStep = uiTextLineStep(10);
+                    drawUiText(c, Text.literal(stamp), x + 8, rowY + 2, 0xFF8BE0FF, false, 480);
                     String user = entry.has("user") ? entry.get("user").getAsString() : "";
                     String assistant = entry.has("assistant") ? entry.get("assistant").getAsString() : "";
                     drawUiText(c, Text.literal("ТЫ: " + trimUiString(user, 486)),
-                            x + 8, rowY + 15, 0xFFE1EAF0, false);
+                            x + 8, rowY + 2 + rowLineStep, 0xFFE1EAF0, false, 486);
                     drawUiText(c, Text.literal("VECTOR: " + trimUiString(assistant, 462)),
-                            x + 8, rowY + 26, 0xFFB8D8E7, false);
+                            x + 8, rowY + 2 + rowLineStep * 2, 0xFFB8D8E7, false, 462);
                 }
             }
             if (pageCount > 1) {
@@ -753,28 +756,28 @@ public final class VectorScreen extends Screen {
                 x, y + 45, 0xFFB5C9D8, false);
         if (cachedMemoryEntries == null) cachedMemoryEntries = VectorMemoryStore.recentMemories(100);
         java.util.List<com.google.gson.JsonObject> entries = cachedMemoryEntries;
-        int pageCount = Math.max(1, (entries.size() + 4) / 5);
+        int pageCount = Math.max(1, (entries.size() + 3) / 4);
         memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
         if (entries.isEmpty()) {
             drawUiText(c, Text.literal("Пока нет сохранённых фактов."), x, y + 72, 0xFFB8CCD9, false);
         } else {
-            int start = memoryPage * 5;
-            for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+            int start = memoryPage * 4;
+            for (int i = start; i < Math.min(start + 4, entries.size()); i++) {
                 com.google.gson.JsonObject entry = entries.get(i);
-                int rowY = y + 63 + (i - start) * 40;
-                drawRounded(c, x, rowY, 520, 37, 7, 0xAA142532);
+                int rowY = y + 63 + (i - start) * 46;
+                drawRounded(c, x, rowY, 520, 44, 7, 0xAA142532);
                 String category = entry.has("category") ? entry.get("category").getAsString() : "general";
                 boolean pinned = entry.has("pinned") && entry.get("pinned").getAsBoolean();
                 int importance = entry.has("importance") ? entry.get("importance").getAsInt() : 1;
                 drawUiText(c, Text.literal(category.toUpperCase(java.util.Locale.ROOT)
                                 + " · ВАЖНОСТЬ " + importance + (pinned ? " · ЗАКРЕПЛЕНО" : "")),
-                        x + 8, rowY + 4, 0xFF8BE0FF, false);
+                        x + 8, rowY + 4, 0xFF8BE0FF, false, 405);
                 String content = entry.get("content").getAsString();
                 drawUiText(c, Text.literal(trimUiString(content, 405)),
-                        x + 8, rowY + 19, 0xFFE1EAF0, false);
+                        x + 8, rowY + 22, 0xFFE1EAF0, false, 405);
                 String deleteLabel = content.equals(pendingDeleteMemory)
                         && System.currentTimeMillis() < pendingDeleteMemoryUntil ? "ТОЧНО?" : "УДАЛИТЬ";
-                drawButton(c, x + 428, rowY + 6, 84, 25, deleteLabel, 0xFFE07A7A);
+                drawButton(c, x + 428, rowY + 10, 84, 25, deleteLabel, 0xFFE07A7A);
             }
         }
         if (pageCount > 1) {
@@ -1043,9 +1046,16 @@ public final class VectorScreen extends Screen {
         c.fill(panelX + 185, moduleY, panelX + panelWidth - 20, moduleY + 30, 0x553D5668);
         c.fill(panelX + 185, moduleY, panelX + 187, moduleY + 30, accent);
         drawUiText(c, Text.literal(name), panelX + 197, moduleY + 10, 0xFFFFFFFF, false);
-        int w = textRenderer.getWidth(state);
-        drawUiText(c, Text.literal(state), panelX + panelWidth - 30 - w, moduleY + 10,
-                ready ? 0xFF8BF0BD : 0xFFE2C58A, false);
+        int rightEdge = panelX + panelWidth - 30;
+        int valueWidth = Math.min(220, effectiveUiTextWidth(state));
+        String fittedState = trimUiString(state,
+                Math.max(1, textWidthBudget(220, effectiveUiTextScale(), VectorConfig.uiTextBold)));
+        valueWidth = effectiveUiTextWidth(fittedState);
+        int nameBudget = Math.max(30, rightEdge - (panelX + 197) - valueWidth - 12);
+        drawUiText(c, Text.literal(trimUiString(name, nameBudget)),
+                panelX + 197, moduleY + 10, 0xFFFFFFFF, false, nameBudget);
+        drawUiText(c, Text.literal(fittedState), rightEdge - valueWidth, moduleY + 10,
+                ready ? 0xFF8BF0BD : 0xFFE2C58A, false, valueWidth + 2);
         moduleY += 38;
     }
 
@@ -1314,7 +1324,7 @@ public final class VectorScreen extends Screen {
                     cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
                     java.util.Collections.reverse(cachedHistoryEntries);
                 }
-                int pages = Math.max(1, (cachedHistoryEntries.size() + 4) / 5);
+                int pages = Math.max(1, (cachedHistoryEntries.size() + 3) / 4);
                 historyPage = Math.max(0, Math.min(historyPage, pages - 1));
                 if (pages > 1 && inside(mx, my, x + 150, y + 262, x + 188, y + 287)) {
                     historyPage = Math.max(0, historyPage - 1);
@@ -1327,7 +1337,7 @@ public final class VectorScreen extends Screen {
             }
             if (cachedMemoryEntries == null) cachedMemoryEntries = VectorMemoryStore.recentMemories(100);
             java.util.List<com.google.gson.JsonObject> entries = cachedMemoryEntries;
-            int pages = Math.max(1, (entries.size() + 4) / 5);
+            int pages = Math.max(1, (entries.size() + 3) / 4);
             memoryPage = Math.max(0, Math.min(memoryPage, pages - 1));
             if (pages > 1 && inside(mx, my, x + 150, y + 262, x + 188, y + 287)) {
                 memoryPage = Math.max(0, memoryPage - 1);
@@ -1339,10 +1349,10 @@ public final class VectorScreen extends Screen {
                 playUiSound();
                 return true;
             }
-            int start = memoryPage * 5;
-            for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
+            int start = memoryPage * 4;
+            for (int i = start; i < Math.min(start + 4, entries.size()); i++) {
                 com.google.gson.JsonObject entry = entries.get(i);
-                int rowY = y + 63 + (i - start) * 40;
+                int rowY = y + 63 + (i - start) * 46;
                 if (inside(mx, my, x + 428, rowY + 6, x + 512, rowY + 31)) {
                     String content = entry.get("content").getAsString();
                     if (!content.equals(pendingDeleteMemory)
