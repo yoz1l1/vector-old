@@ -41,7 +41,7 @@ public final class VectorAutomationRuntime {
      */
     public static synchronized void enqueueChatMessage(String message) {
         if (message == null || message.isBlank() || !hasActiveChatWatchers()) return;
-        String bounded = message.length() > VectorExtensionSdk.MAX_CHAT_MESSAGE_LENGTH
+        String bounded = message.length() > VectorExtensionSdk.MAX_CHAT_MONITOR_MESSAGE_LENGTH
                 ? message.substring(0, VectorExtensionSdk.MAX_CHAT_MESSAGE_LENGTH) : message;
         if (PENDING_CHAT_MESSAGES.size() >= MAX_PENDING_CHAT_MESSAGES) {
             PENDING_CHAT_MESSAGES.removeFirst();
