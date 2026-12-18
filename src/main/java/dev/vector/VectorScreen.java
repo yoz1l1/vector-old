@@ -1070,11 +1070,11 @@ public final class VectorScreen extends Screen {
         c.fill(panelX + 185, moduleY, panelX + 187, moduleY + 30, accent);
         drawUiText(c, Text.literal(name), panelX + 197, moduleY + 10, 0xFFFFFFFF, false);
         int rightEdge = panelX + panelWidth - 30;
-        int valueWidth = Math.min(220, effectiveUiTextWidth(state));
-        String fittedState = trimUiString(state,
-                Math.max(1, textWidthBudget(220, effectiveUiTextScale(), VectorConfig.uiTextBold)));
-        valueWidth = effectiveUiTextWidth(fittedState);
-        int nameBudget = Math.max(30, rightEdge - (panelX + 197) - valueWidth - 12);
+        int columnWidth = Math.max(1, rightEdge - (panelX + 197));
+        int valueBudget = Math.max(1, Math.min(210, columnWidth / 2));
+        String fittedState = trimUiString(state, valueBudget);
+        int valueWidth = effectiveUiTextWidth(fittedState);
+        int nameBudget = Math.max(1, columnWidth - valueWidth - 8);
         drawUiText(c, Text.literal(trimUiString(name, nameBudget)),
                 panelX + 197, moduleY + 10, 0xFFFFFFFF, false, nameBudget);
         drawUiText(c, Text.literal(fittedState), rightEdge - valueWidth, moduleY + 10,
@@ -1377,7 +1377,7 @@ public final class VectorScreen extends Screen {
             for (int i = start; i < Math.min(start + 4, entries.size()); i++) {
                 com.google.gson.JsonObject entry = entries.get(i);
                 int rowY = y + 63 + (i - start) * 46;
-                if (inside(mx, my, x + 428, rowY + 6, x + 512, rowY + 31)) {
+                if (inside(mx, my, x + 428, rowY + 10, x + 512, rowY + 35)) {
                     String content = entry.get("content").getAsString();
                     if (!content.equals(pendingDeleteMemory)
                             || System.currentTimeMillis() >= pendingDeleteMemoryUntil) {
