@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -23,7 +25,7 @@ import java.util.UUID;
 public final class VectorConversationStore {
     public static final int MAX_CONVERSATIONS = 20;
     public static final int MAX_MESSAGES_PER_CONVERSATION = 100;
-    private static final int MAX_MESSAGE_CHARS = 3_500;
+    private static final int MAX_MESSAGE_CHARS = 6_000;
     private static final int MAX_TITLE_CHARS = 48;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
 
@@ -37,7 +39,7 @@ public final class VectorConversationStore {
                                List<Message> messages) {
         public Conversation {
             messages = messages == null ? List.of() : List.copyOf(messages);
-            title = title == null || title.isBlank() ? "Новый диалог" : title;
+            title = sanitizeTitle(title);
         }
 
         public int messageCount() { return messages.size(); }
@@ -96,16 +98,9 @@ public final class VectorConversationStore {
         if (selected == null) return false;
         if (id.equals(activeConversationId)) return true;
         String previous = activeConversationId;
-        Conversation resumed = new Conversation(selected.id(), selected.createdAt(),
-                System.currentTimeMillis(), selected.title(), selected.messages());
-        List<Conversation> updated = new ArrayList<>(conversations);
-        int index = indexOf(updated, id);
-        updated.set(index, resumed);
+        // Selecting a thread is not new activity: do not reorder the archive.
         activeConversationId = id;
-        if (persist(updated, id)) {
-            conversations = List.copyOf(updated);
-            return true;
-        }
+        if (persistCurrent()) return true;
         activeConversationId = previous;
         return false;
     }
@@ -143,10 +138,8 @@ public final class VectorConversationStore {
         if (current == null) return false;
         List<Message> messages = new ArrayList<>(current.messages());
         long now = System.currentTimeMillis();
-        if (!messages.isEmpty()) {
-            Message last = messages.get(messages.size() - 1);
-            if (last.role().equals(role) && last.text().equals(normalized)) return true;
-        }
+        // Identical consecutive messages are still distinct user turns. Completion
+        // callbacks are guarded by request IDs, so the store must not silently dedupe them.
         messages.add(new Message(now, role, normalized));
         if (messages.size() > MAX_MESSAGES_PER_CONVERSATION) {
             messages = new ArrayList<>(messages.subList(
@@ -184,27 +177,47 @@ public final class VectorConversationStore {
     private static String buildActiveContext(int maxChars, boolean omitPendingUserMessage) {
         if (maxChars <= 0) return "";
         Conversation current = find(activeConversationId);
-        if (current == null || current.messages().isEmpty()) return "";
+        if (current == null) return "";
+
+        String titleLine = "ТЕМА ДИАЛОГА: " + current.title() + "\n";
+        if (titleLine.length() >= maxChars) return titleLine.substring(0, maxChars);
+
         List<Message> messages = current.messages();
         int end = messages.size();
-        if (omitPendingUserMessage && "user".equals(messages.get(end - 1).role())) end--;
-        List<String> lines = new ArrayList<>();
-        String titleLine = "ТЕМА ДИАЛОГА: " + current.title() + "\n";
-        lines.add(titleLine);
-        int total = titleLine.length();
-        for (int i = 0; i < end; i++) {
+        if (omitPendingUserMessage && end > 0 && "user".equals(messages.get(end - 1).role())) end--;
+
+        // Keep a contiguous suffix of complete turns, newest first while budgeting,
+        // then reverse it. Never chop the title or start the prompt mid-sentence.
+        int remaining = maxChars - titleLine.length();
+        List<String> recentLines = new ArrayList<>();
+        for (int i = end - 1; i >= 0 && remaining > 0; i--) {
             Message message = messages.get(i);
             String speaker = "user".equals(message.role()) ? "Пользователь"
                     : "assistant".equals(message.role()) ? "VECTOR" : "Ошибка";
-            String line = speaker + ": " + message.text() + "\n";
-            lines.add(line);
-            total += line.length();
+            String prefix = speaker + ": ";
+            String line = prefix + message.text() + "\n";
+            if (line.length() <= remaining) {
+                recentLines.add(line);
+                remaining -= line.length();
+                continue;
+            }
+
+            // If the newest retained message alone exceeds the budget, keep its tail
+            // with an explicit ellipsis rather than returning a broken speaker label.
+            if (recentLines.isEmpty() && remaining > prefix.length() + 1) {
+                int availableText = remaining - prefix.length() - 1;
+                String value = message.text();
+                if (value.length() > availableText) {
+                    value = "…" + value.substring(value.length() - availableText + 1);
+                }
+                recentLines.add(prefix + value + "\n");
+            }
+            break;
         }
-        while (lines.size() > 1 && total > maxChars) {
-            total -= lines.remove(0).length();
-        }
-        String context = String.join("", lines);
-        return context.length() <= maxChars ? context : context.substring(context.length() - maxChars);
+        java.util.Collections.reverse(recentLines);
+        StringBuilder context = new StringBuilder(titleLine);
+        for (String line : recentLines) context.append(line);
+        return context.toString();
     }
 
     /** Number of retained threads, for the compact phone history control. */
@@ -228,10 +241,11 @@ public final class VectorConversationStore {
             JsonArray rows = root.has("conversations") && root.get("conversations").isJsonArray()
                     ? root.getAsJsonArray("conversations") : new JsonArray();
             List<Conversation> loaded = new ArrayList<>();
+            Set<String> seenIds = new HashSet<>();
             for (JsonElement element : rows) {
                 if (!element.isJsonObject()) continue;
                 Conversation conversation = parseConversation(element.getAsJsonObject());
-                if (conversation != null) loaded.add(conversation);
+                if (conversation != null && seenIds.add(conversation.id())) loaded.add(conversation);
             }
             conversations = List.copyOf(trimConversationList(loaded));
             return true;
@@ -245,11 +259,11 @@ public final class VectorConversationStore {
     }
 
     private static Conversation parseConversation(JsonObject row) {
-        String id = string(row, "id", "");
+        String id = string(row, "id", "").trim();
         if (id.isBlank()) return null;
         long created = number(row, "createdAt", System.currentTimeMillis());
         long updated = number(row, "updatedAt", created);
-        String title = string(row, "title", "Новый диалог");
+        String title = sanitizeTitle(string(row, "title", "Новый диалог"));
         JsonArray messageRows = row.has("messages") && row.get("messages").isJsonArray()
                 ? row.getAsJsonArray("messages") : new JsonArray();
         List<Message> messages = new ArrayList<>();
@@ -257,9 +271,9 @@ public final class VectorConversationStore {
             if (!element.isJsonObject()) continue;
             JsonObject message = element.getAsJsonObject();
             String role = string(message, "role", "");
-            String text = string(message, "text", "");
+            String text = sanitize(string(message, "text", ""));
             if (!validRole(role) || text.isBlank()) continue;
-            messages.add(new Message(number(message, "timestamp", updated), role, sanitize(text)));
+            messages.add(new Message(number(message, "timestamp", updated), role, text));
         }
         if (messages.size() > MAX_MESSAGES_PER_CONVERSATION) {
             messages = new ArrayList<>(messages.subList(messages.size() - MAX_MESSAGES_PER_CONVERSATION,
@@ -288,10 +302,9 @@ public final class VectorConversationStore {
             Conversation voice = newConversation("Архив прошлых разговоров");
             List<Message> messages = new ArrayList<>();
             for (com.google.gson.JsonObject turn : legacyTurns) {
-                String user = turn.has("user") ? turn.get("user").getAsString() : "";
-                String assistant = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
-                long timestamp = turn.has("timestamp") ? turn.get("timestamp").getAsLong()
-                        : System.currentTimeMillis();
+                String user = string(turn, "user", "");
+                String assistant = string(turn, "assistant", "");
+                long timestamp = number(turn, "timestamp", System.currentTimeMillis());
                 if (!user.isBlank()) messages.add(new Message(timestamp, "user", sanitize(user)));
                 if (!assistant.isBlank()) messages.add(new Message(timestamp, "assistant", sanitize(assistant)));
             }
@@ -401,7 +414,12 @@ public final class VectorConversationStore {
     }
 
     private static String titleFrom(String message) {
-        String normalized = message.replaceAll("\\s+", " ").trim();
+        return sanitizeTitle(message);
+    }
+
+    private static String sanitizeTitle(String value) {
+        String normalized = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        if (normalized.isBlank()) return "Новый диалог";
         return normalized.length() <= MAX_TITLE_CHARS
                 ? normalized : normalized.substring(0, MAX_TITLE_CHARS - 1) + "…";
     }
