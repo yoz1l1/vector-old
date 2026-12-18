@@ -34,6 +34,12 @@ public final class VectorToolsScreen extends Screen {
     private String cachedSearchQuery;
     private int ticksSinceCacheRefresh;
     private boolean inventoryCachesInitialized;
+    private VectorLiveTools.PlayerOverview cachedPlayerOverview;
+    private List<VectorLiveTools.NearbyThreat> cachedThreats = List.of();
+    private List<VectorLiveTools.EquipmentStatus> cachedEquipment = List.of();
+    private List<VectorLiveTools.ActiveEffect> cachedEffects = List.of();
+    private int ticksSinceLiveRefresh;
+    private boolean liveCachesInitialized;
 
     public VectorToolsScreen() {
         super(Text.literal("VECTOR Tools"));
@@ -52,6 +58,16 @@ public final class VectorToolsScreen extends Screen {
             ticksSinceCacheRefresh = 0;
             if (page == Page.RESOURCES || page == Page.MODEL) refreshInventoryCaches();
         }
+        if (isLiveSnapshotPage()) {
+            ticksSinceLiveRefresh++;
+            if (!liveCachesInitialized || ticksSinceLiveRefresh >= 10) {
+                ticksSinceLiveRefresh = 0;
+                refreshLiveCache();
+            }
+        } else {
+            liveCachesInitialized = false;
+            ticksSinceLiveRefresh = 0;
+        }
         if (page == Page.SEARCH && !Objects.equals(cachedSearchQuery, searchQuery)) refreshSearchCache();
     }
 
@@ -62,6 +78,26 @@ public final class VectorToolsScreen extends Screen {
         cachedEnchantments = cachedModelStacks.isEmpty() ? List.of()
                 : VectorInventoryInsights.enchantments(cachedModelStacks.get(selectedModelIndex));
         inventoryCachesInitialized = true;
+    }
+
+    private boolean isLiveSnapshotPage() {
+        return page == Page.PLAYER || page == Page.THREATS
+                || page == Page.EQUIPMENT || page == Page.EFFECTS;
+    }
+
+    private void refreshLiveCache() {
+        switch (page) {
+            case PLAYER -> cachedPlayerOverview = VectorLiveTools.overview(client);
+            case THREATS -> cachedThreats = VectorLiveTools.nearbyThreats(client, 24.0, 8);
+            case EQUIPMENT -> cachedEquipment = VectorLiveTools.equipment(client, 8);
+            case EFFECTS -> cachedEffects = VectorLiveTools.activeEffects(client, 10);
+            default -> { }
+        }
+        liveCachesInitialized = true;
+    }
+
+    private void ensureLiveCache() {
+        if (!liveCachesInitialized) refreshLiveCache();
     }
 
     private void refreshSearchCache() {
@@ -142,7 +178,8 @@ public final class VectorToolsScreen extends Screen {
     private void renderPlayer(DrawContext context) {
         int x = panelX + 220;
         int y = panelY + 86;
-        VectorLiveTools.PlayerOverview player = VectorLiveTools.overview(client);
+        ensureLiveCache();
+        VectorLiveTools.PlayerOverview player = cachedPlayerOverview;
         context.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ИГРОКА"), x, y, 0xFF8BE0FF, false);
         if (player == null) {
             context.drawText(textRenderer, Text.literal("Зайди в мир, чтобы получить локальную сводку."), x, y + 40, 0xFFD3E0E8, false);
@@ -173,7 +210,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer, Text.literal("БЛИЖАЙШИЕ ВРАЖДЕБНЫЕ МОБЫ"), x, y, 0xFFFFB58A, false);
         context.drawText(textRenderer, Text.literal("Радиус 24 блока · только уже загруженные сущности"),
                 x, y + 16, 0xFF91A9B8, false);
-        List<VectorLiveTools.NearbyThreat> threats = VectorLiveTools.nearbyThreats(client, 24.0, 8);
+        ensureLiveCache();
+        List<VectorLiveTools.NearbyThreat> threats = cachedThreats;
         if (threats.isEmpty()) {
             context.drawText(textRenderer, Text.literal("В радиусе сканирования угроз не обнаружено."),
                     x, y + 58, 0xFFB9E7C5, false);
@@ -197,7 +235,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ЭКИПИРОВКИ"), x, y, 0xFF8BE0FF, false);
         context.drawText(textRenderer, Text.literal("Предметы с ограниченной прочностью · сначала самые изношенные"),
                 x, y + 16, 0xFF91A9B8, false);
-        List<VectorLiveTools.EquipmentStatus> equipment = VectorLiveTools.equipment(client, 8);
+        ensureLiveCache();
+        List<VectorLiveTools.EquipmentStatus> equipment = cachedEquipment;
         if (equipment.isEmpty()) {
             context.drawText(textRenderer, Text.literal("В инвентаре нет изнашиваемых предметов."),
                     x, y + 58, 0xFFB9E7C5, false);
@@ -222,7 +261,8 @@ public final class VectorToolsScreen extends Screen {
         context.drawText(textRenderer, Text.literal("АКТИВНЫЕ ЭФФЕКТЫ"), x, y, 0xFF8BE0FF, false);
         context.drawText(textRenderer, Text.literal("Оставшееся время и уровень эффекта"),
                 x, y + 16, 0xFF91A9B8, false);
-        List<VectorLiveTools.ActiveEffect> effects = VectorLiveTools.activeEffects(client, 10);
+        ensureLiveCache();
+        List<VectorLiveTools.ActiveEffect> effects = cachedEffects;
         if (effects.isEmpty()) {
             context.drawText(textRenderer, Text.literal("Сейчас активных эффектов нет."),
                     x, y + 58, 0xFFB9E7C5, false);
@@ -589,6 +629,10 @@ public final class VectorToolsScreen extends Screen {
             int rowY = navY + i * 20;
             if (mouseX >= navX && mouseX <= navX + 168 && mouseY >= rowY && mouseY <= rowY + 18) {
                 page = Page.values()[i];
+                if (isLiveSnapshotPage()) {
+                    liveCachesInitialized = false;
+                    ticksSinceLiveRefresh = 10;
+                }
                 if (page == Page.RESOURCES || page == Page.MODEL) {
                     inventoryCachesInitialized = false;
                     ticksSinceCacheRefresh = 10;
