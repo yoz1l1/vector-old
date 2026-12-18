@@ -68,6 +68,31 @@ class VectorAutomationModuleEditingTest {
     }
 
     @Test
+    void foodModuleGetsSeparateDefaultOffPermissionAndNeedsNoSlotOrItemId() throws Exception {
+        String spec = """
+                {
+                  "displayName": "Eat when hungry",
+                  "cooldownSeconds": 30,
+                  "triggers": [{"type": "hunger_below", "threshold": 9}],
+                  "operations": [{"id": "player.eat_food", "arguments": {"message": "until_full"}}]
+                }
+                """;
+        String id = VectorAutomationModuleStore.createPendingModule(spec);
+
+        assertEquals("pending_approval", VectorExtensionStore.getStatus(id));
+        Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(id);
+        assertFalse(permissions.get("player_status_read"));
+        assertFalse(permissions.get("inventory_consume"));
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", true));
+        assertTrue(VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", true));
+        assertTrue(VectorOperationRegistry.isAuthorized(id, "player.eat_food"));
+        assertTrue(VectorAutomationModuleStore.loadRule(id).operations.stream()
+                .anyMatch(operation -> operation.id().equals("player.eat_food")
+                        && operation.message().equals("until_full")));
+    }
+
+    @Test
     void pendingModuleCannotBeEditedBeforeApproval() throws Exception {
         String original = """
                 {

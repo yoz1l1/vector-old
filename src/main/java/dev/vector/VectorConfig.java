@@ -22,6 +22,8 @@ public final class VectorConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Path file;
     private static Path secretsFile;
+    /** Independent durable override so the salutation survives a damaged general config. */
+    private static Path addressStyleFile;
     /** Prevents later UI saves from replacing a config file that failed to load. */
     private static boolean configLoadFailed;
     /** Blocks secret writes if a corrupt secrets file could not be preserved safely. */
@@ -95,6 +97,38 @@ public final class VectorConfig {
                 : (female ? "госпожа" : "господин");
     }
 
+
+    /** Changes and immediately persists the honorific independently of other settings. */
+    public static void setVoiceAddressStyle(String style) {
+        voiceAddressStyle = normalizeChoice(style, "russian", "russian", "english");
+        save();
+    }
+
+    private static void loadAddressStyleOverride() {
+        if (addressStyleFile == null || !Files.isRegularFile(addressStyleFile)) return;
+        try {
+            if (Files.size(addressStyleFile) > 4096L) throw new IOException("voice-address.json is too large");
+            JsonObject json = GSON.fromJson(Files.readString(addressStyleFile, StandardCharsets.UTF_8), JsonObject.class);
+            if (json != null) {
+                voiceAddressStyle = normalizeChoice(getString(json, "style", voiceAddressStyle, 16),
+                        voiceAddressStyle, "russian", "english");
+            }
+        } catch (Exception exception) {
+            System.err.println("[VECTOR] Не удалось прочитать отдельную настройку обращения: " + exception.getMessage());
+        }
+    }
+
+    private static void saveAddressStyleOverride() {
+        if (addressStyleFile == null) return;
+        JsonObject json = new JsonObject();
+        json.addProperty("style", normalizeChoice(voiceAddressStyle, "russian", "russian", "english"));
+        try {
+            writeAtomicFile(addressStyleFile, GSON.toJson(json));
+        } catch (IOException exception) {
+            System.err.println("[VECTOR] Не удалось сохранить обращение сэр/мисс: " + exception.getMessage());
+        }
+    }
+
     private VectorConfig() {}
 
     private static void resetDefaults() {
@@ -155,9 +189,11 @@ public final class VectorConfig {
     public static void load(Path configDir) {
         file = configDir.resolve("vector").resolve("config.json");
         secretsFile = file.getParent().resolve("secrets.json");
+        addressStyleFile = file.getParent().resolve("voice-address.json");
         configLoadFailed = false;
         secretsWriteBlocked = false;
         resetDefaults();
+        loadAddressStyleOverride();
         if (!Files.exists(file)) {
             loadSecrets();
             aiApiKey = "";
@@ -235,6 +271,8 @@ public final class VectorConfig {
             // The dedicated secrets file takes precedence over legacy config keys.
             loadSecrets();
             aiApiKey = "";
+            // The sidecar is authoritative when present, even if the main config has an old value.
+            loadAddressStyleOverride();
             // A successful parse makes subsequent settings writes safe.
             configLoadFailed = false;
             // Migrate legacy API keys out of config.json on the first successful load.
@@ -249,6 +287,7 @@ public final class VectorConfig {
 
     public static void save() {
         if (file == null) return;
+        saveAddressStyleOverride();
         if (configLoadFailed) {
             System.err.println("[VECTOR] Сохранение настроек пропущено: config.json не удалось безопасно загрузить.");
             return;

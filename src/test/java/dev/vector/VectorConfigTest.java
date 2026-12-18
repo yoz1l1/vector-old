@@ -307,6 +307,25 @@ class VectorConfigTest {
     }
 
     @Test
+    void salutationStylePersistsIndependentlyWhenMainConfigIsMalformed() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Path config = configDir.resolve("config.json");
+        Files.writeString(config, "{broken-json", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        VectorConfig.setVoiceAddressStyle("english");
+        assertTrue(Files.isRegularFile(configDir.resolve("voice-address.json")));
+
+        VectorConfig.voiceAddressStyle = "russian";
+        VectorConfig.load(tempDir);
+
+        assertEquals("english", VectorConfig.voiceAddressStyle);
+        assertEquals("сэр", VectorConfig.addressTitle());
+        assertEquals("{broken-json", Files.readString(config, StandardCharsets.UTF_8));
+    }
+
+    @Test
     void malformedSecretsArePreservedBeforeFreshSecretFileIsCreated() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);
