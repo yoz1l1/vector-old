@@ -6,6 +6,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VectorPhoneScreenTest {
     @Test
+    void latestMessagesAreLaidOutAtBottomBeforeOlderHistoryLoads() {
+        int viewportBottom = 518;
+        int latestHeight = 84;
+        int latestTop = viewportBottom - 9 - latestHeight;
+
+        assertEquals(425, latestTop);
+        assertEquals(0, VectorPhoneScreen.scrollMaximum(212, latestTop));
+        assertEquals(712, VectorPhoneScreen.scrollMaximum(212, -500));
+    }
+
+    @Test
+    void displayTextDoesNotTruncateLongRetainedMessages() {
+        String longReply = "VECTOR ответ. ".repeat(300);
+        assertTrue(longReply.length() > 1600);
+        assertEquals(longReply, VectorPhoneScreen.textForDisplay(longReply));
+        assertEquals("", VectorPhoneScreen.textForDisplay(null));
+    }
+
+    @Test
     void bubblesTallerThanViewportRemainVisibleThroughTheirIntersectingPortions() {
         int viewportTop = 212;
         int viewportBottom = 518;
