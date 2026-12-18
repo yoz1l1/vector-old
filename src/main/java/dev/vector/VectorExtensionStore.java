@@ -706,9 +706,30 @@ public final class VectorExtensionStore {
             VectorExtensionManager.log(id, "Одобрение отклонено: " + exception.getMessage());
             return false;
         }
-        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
+        boolean foodModule = isApprovedFoodAutomation(id);
+        if (foodModule) {
+            // The approval action is explicit consent to this validated module's
+            // narrowly scoped hunger-read and inventory-consume capabilities.
+            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", true)
+                    || !VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", true)) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+                return false;
+            }
+        }
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) {
+            if (foodModule) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+            }
+            return false;
+        }
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
+            if (foodModule) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+            }
             return false;
         }
         // Clear any stale parsed state; the automation runtime loads this approved
