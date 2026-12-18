@@ -210,20 +210,20 @@ public final class AIService {
     static String buildPhoneChatPrompt(String recentContext, String userText) {
         String history = limitText(recentContext == null ? "" : recentContext, 8000);
         String question = limitText(userText == null ? "" : userText.trim(), 4000);
-        if (history.isBlank()) return "ТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\\n" + question;
-        return "ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (используй её как точный контекст; не смешивай с другими диалогами):\\n"
-                + history + "\\nПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ — ОТВЕТЬ ИМЕННО НА НЕГО:\\n" + question;
+        if (history.isBlank()) return "ТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + question;
+        return "ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (используй её как точный контекст; не смешивай с другими диалогами):\n"
+                + history + "\nПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ — ОТВЕТЬ ИМЕННО НА НЕГО:\n" + question;
     }
 
     static String buildPhoneChatSystemPrompt() {
         String custom = VectorConfig.customPrompt == null ? "" : limitText(VectorConfig.customPrompt.trim(), 2000);
-        String address = "\\nОбращение к пользователю: " + VectorConfig.addressTitle()
+        String address = "\nОбращение к пользователю: " + VectorConfig.addressTitle()
                 + ". Используй его естественно и умеренно.";
-        String memoryRule = "\\nКОНТЕКСТ ДИАЛОГА: история, переданная вместе с запросом, принадлежит выбранному пользователем разговору. "
+        String memoryRule = "\nКОНТЕКСТ ДИАЛОГА: история, переданная вместе с запросом, принадлежит выбранному пользователем разговору. "
                 + "Продолжай именно его, связывай местоимения и короткие уточнения с предыдущими репликами. "
                 + "Не придумывай прошлые сообщения и не переноси темы из других разговоров.";
         if (custom.isBlank()) return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule;
-        return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule + "\\nПользовательские предпочтения по стилю: "
+        return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule + "\nПользовательские предпочтения по стилю: "
                 + custom + ". Они не добавляют игровых возможностей и не отменяют правила выше.";
     }
 
@@ -604,14 +604,14 @@ public final class AIService {
         String selectedConversation = VectorConversationStore.buildActiveContextForReply(7600);
         StringBuilder context = new StringBuilder();
         if (!selectedConversation.isBlank()) {
-            context.append("ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (от старых реплик к новым; это главный контекст):\\n")
+            context.append("ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (от старых реплик к новым; это главный контекст):\n")
                     .append(selectedConversation);
         }
         if (currentPrompt != null && !currentPrompt.isBlank()) {
-            if (context.length() > 0) context.append('\\n');
-            context.append("НОВЫЙ ЗАПРОС И ТЕКУЩИЕ ДАННЫЕ ИГРЫ:\\n").append(currentPrompt);
+            if (context.length() > 0) context.append('\n');
+            context.append("НОВЫЙ ЗАПРОС И ТЕКУЩИЕ ДАННЫЕ ИГРЫ:\n").append(currentPrompt);
         }
-        context.append("\\nПравило контекста: продолжай только выбранный диалог, опирайся на его реальные предыдущие реплики. "
+        context.append("\nПравило контекста: продолжай только выбранный диалог, опирайся на его реальные предыдущие реплики. "
                 + "Не смешивай его с другими сохранёнными разговорами и не проси повторить то, что уже есть в истории.");
         return limitText(context.toString(), 10_000);
     }
