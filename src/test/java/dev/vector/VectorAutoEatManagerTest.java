@@ -40,9 +40,12 @@ class VectorAutoEatManagerTest {
 
     @Test
     void recognizesNaturalLanguageAutoEatRulesButNotAdviceQuestions() {
-        assertTrue(VectorAutoEatManager.isEnableRequest(
-                "создай модуль: следи за моим голодом ниже 10 единиц голода, "
-                        + "возьми любую еду из инвентаря и съешь до полного"));
+        String moduleRequest = "создай модуль: следи за моим голодом ниже 10 единиц голода, "
+                + "возьми любую еду из инвентаря и съешь до полного";
+        assertTrue(VectorAutoEatManager.isModuleCreationRequest(moduleRequest));
+        assertFalse(VectorAutoEatManager.isEnableRequest(moduleRequest));
+        assertFalse(VectorAutoEatManager.isThresholdUpdateRequest(moduleRequest));
+        assertFalse(VectorAutoEatManager.isDisableRequest(moduleRequest));
         assertTrue(VectorAutoEatManager.isEnableRequest(
                 "не давай голоду опускаться ниже 10, автоматически съедай еду до полного"));
         assertTrue(VectorAutoEatManager.isEnableRequest(

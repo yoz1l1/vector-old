@@ -123,6 +123,7 @@ public final class VectorConfig {
         JsonObject json = new JsonObject();
         json.addProperty("style", normalizeChoice(voiceAddressStyle, "russian", "russian", "english"));
         try {
+            Files.createDirectories(addressStyleFile.getParent());
             writeAtomicFile(addressStyleFile, GSON.toJson(json));
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось сохранить обращение сэр/мисс: " + exception.getMessage());

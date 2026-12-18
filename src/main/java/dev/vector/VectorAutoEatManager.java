@@ -40,6 +40,7 @@ public final class VectorAutoEatManager {
     public static boolean tryHandle(MinecraftClient client, String spokenText) {
         if (client == null || client.player == null || spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean enable = isEnableRequest(command);
         boolean disable = isDisableRequest(command);
         boolean thresholdUpdate = isThresholdUpdateRequest(command);
@@ -250,9 +251,18 @@ public final class VectorAutoEatManager {
         return best;
     }
 
+    static boolean isModuleCreationRequest(String spokenText) {
+        if (spokenText == null) return false;
+        String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        return containsAny(command, "создай модуль", "создать модуль", "сделай модуль",
+                "сделать модуль", "сгенерируй модуль", "создание модуля",
+                "новый модуль", "сконструируй модуль", "собери модуль");
+    }
+
     static boolean isEnableRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean hungerTopic = command.contains("голод") || command.contains("сытост");
         boolean automationIntent = containsAny(command,
                 "автопоед", "автоед", "следи", "следить", "контролируй", "отслеживай",
@@ -264,6 +274,7 @@ public final class VectorAutoEatManager {
     static boolean isThresholdUpdateRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         return (command.contains("голод") || command.contains("сытост"))
                 && containsAny(command, "порог", "лимит", "установи", "поставь");
     }
@@ -271,6 +282,7 @@ public final class VectorAutoEatManager {
     static boolean isDisableRequest(String spokenText) {
         if (spokenText == null) return false;
         String command = spokenText.toLowerCase(Locale.ROOT).trim();
+        if (isModuleCreationRequest(command)) return false;
         boolean hungerTopic = command.contains("голод") || command.contains("сытост");
         boolean disableIntent = containsAny(command, "выключи", "отключи", "перестань",
                 "не надо", "останови", "не следи", "не контролируй", "не отслеживай");
