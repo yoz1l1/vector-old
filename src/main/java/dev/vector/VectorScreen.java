@@ -28,6 +28,9 @@ public final class VectorScreen extends Screen {
     private boolean extensionAccessView;
     private String pendingDeleteExtensionId;
     private long pendingDeleteUntil;
+    private String cachedPermissionDescriptionId;
+    private long cachedPermissionDescriptionsAt;
+    private java.util.Map<String, String> cachedPermissionDescriptions = java.util.Map.of();
     private final float[] tabHover = new float[9];
     private int memoryPage;
     private int historyPage;
@@ -299,7 +302,14 @@ public final class VectorScreen extends Screen {
         }
 
         java.util.Map<String, Boolean> permissions = VectorPermissionStore.getExtensionPermissions(selectedId);
-        java.util.Map<String, String> descriptions = VectorExtensionStore.getPermissionDescriptions(selectedId);
+        long descriptionNow = System.currentTimeMillis();
+        if (!selectedId.equals(cachedPermissionDescriptionId)
+                || descriptionNow - cachedPermissionDescriptionsAt >= 1000L) {
+            cachedPermissionDescriptions = VectorExtensionStore.getPermissionDescriptions(selectedId);
+            cachedPermissionDescriptionId = selectedId;
+            cachedPermissionDescriptionsAt = descriptionNow;
+        }
+        java.util.Map<String, String> descriptions = cachedPermissionDescriptions;
         java.util.List<java.util.Map.Entry<String, Boolean>> entries = new java.util.ArrayList<>(permissions.entrySet());
         int pageCount = Math.max(1, (entries.size() + 1) / 2);
         extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
