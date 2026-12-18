@@ -46,10 +46,18 @@ class VectorScreenLayoutTest {
         int available = 190;
         int budget = VectorScreen.textWidthBudget(available, 1.35f, true);
 
-        assertEquals(1.35f * 1.08f, multiplier, 0.0001f);
+        assertEquals(1.35f * 1.08f * 1.12f, multiplier, 0.0001f);
         assertTrue(budget > 0);
         assertTrue(budget * multiplier <= available);
         assertTrue((budget + 1) * multiplier > available);
+    }
+
+    @Test
+    void compactButtonsReduceTextScaleToFitTheirAvailableHeight() {
+        float scale = VectorScreen.uiTextScaleForHeight(1.35f, 7);
+        assertTrue(scale <= 7f / (9f * 1.12f));
+        assertTrue(9f * scale * 1.12f <= 7f + 0.001f);
+        assertEquals(1.35f, VectorScreen.uiTextScaleForHeight(1.35f, 24), 0.0001f);
     }
 
     @Test
