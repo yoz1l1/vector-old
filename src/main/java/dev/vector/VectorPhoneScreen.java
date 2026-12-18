@@ -41,7 +41,9 @@ public final class VectorPhoneScreen extends Screen {
     private boolean inputFocused = true;
     private String status = "Локальная история чата";
     private float scrollOffset;
-    private List<VectorPhoneChatStore.Message> chatMessages = List.of();
+    private List<VectorConversationStore.Message> chatMessages = List.of();
+    private boolean historyMode;
+    private int historyScrollOffset;
     private List<Bubble> cachedBubbles = List.of();
     private boolean bubbleLayoutDirty = true;
     private int bubbleBuildIndex = -1;
@@ -54,7 +56,7 @@ public final class VectorPhoneScreen extends Screen {
     private boolean gameAgentRequestPending;
     private long gameAgentRequestId;
 
-    private record Bubble(VectorPhoneChatStore.Message message, List<OrderedText> lines,
+    private record Bubble(VectorConversationStore.Message message, List<OrderedText> lines,
                           int width, int height, int top) {}
 
     static float fitScale(float requested, int screenWidth, int screenHeight) {
@@ -121,7 +123,7 @@ public final class VectorPhoneScreen extends Screen {
 
     public VectorPhoneScreen() {
         super(Text.literal("VECTOR Phone"));
-        chatMessages = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
+        chatMessages = VectorConversationStore.activeMessages();
     }
 
     public static boolean isOpen() {
@@ -217,7 +219,7 @@ public final class VectorPhoneScreen extends Screen {
         drawVectorGlyph(c, 40, 76);
         c.drawText(textRenderer, Text.literal("VECTOR"), 66, 59, 0xFFF4FAFE, true);
         c.drawText(textRenderer, Text.literal("PERSONAL AI  ·  CHAT"), 66, 74, 0xFF8DAFC0, false);
-        drawSmallButton(c, 282, 61, 27, 29, "↻", mouseX, mouseY);
+        drawSmallButton(c, 282, 61, 27, 29, "◷", mouseX, mouseY);
         drawSmallButton(c, 314, 61, 27, 29, "×", mouseX, mouseY);
 
         // Conversation surface and provider / privacy state.
@@ -225,6 +227,11 @@ public final class VectorPhoneScreen extends Screen {
         rounded(c, 20, 119, 320, 1, 1, 0x333C8FA9);
         c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 126, 0xFFDCEAF2, true);
         c.drawText(textRenderer, Text.literal("ИСТОРИЯ СОХРАНЯЕТСЯ НА ЭТОМ ПК"), 27, 141, 0xFF7395A8, false);
+        if (historyMode) {
+            renderHistoryPanel(c, mouseX, mouseY);
+            drawCloseAffordance(c);
+            return;
+        }
 
         boolean localContext = "local".equalsIgnoreCase(VectorConfig.aiProvider);
         String contextStatus = localContext ? "QWEN · ЧАТ УЧИТЫВАЕТСЯ" : "ЧАТ-СЕССИЯ УЧИТЫВАЕТСЯ";
@@ -371,7 +378,7 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private void refreshMessages() {
-        chatMessages = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
+        chatMessages = VectorConversationStore.activeMessages();
         bubbleLayoutDirty = true;
     }
 
@@ -570,7 +577,7 @@ public final class VectorPhoneScreen extends Screen {
 
     private boolean appendVisibleMessage(String role, String message) {
         String safe = message == null ? "" : message.substring(0, Math.min(6000, message.length()));
-        if (!VectorPhoneChatStore.append(role, safe)) {
+        if (!VectorConversationStore.appendMessage(role, safe)) {
             status = "Не удалось сохранить сообщение в телефонном журнале.";
             return false;
         }
@@ -580,7 +587,7 @@ public final class VectorPhoneScreen extends Screen {
 
     /** Reconcile the visible screen with the one authoritative session transcript. */
     private void syncSessionMessages() {
-        List<VectorPhoneChatStore.Message> latest = VectorPhoneChatStore.recentMessages(VectorPhoneChatStore.MAX_MESSAGES);
+        List<VectorConversationStore.Message> latest = VectorConversationStore.activeMessages();
         if (!latest.equals(chatMessages)) {
             chatMessages = List.copyOf(latest);
             bubbleLayoutDirty = true;
@@ -589,40 +596,13 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private String buildSharedConversationContext() {
-        StringBuilder context = new StringBuilder();
-        boolean includeSharedHistory = "local".equalsIgnoreCase(VectorConfig.aiProvider)
-                || VectorConfig.shareConversationContext;
-        if (includeSharedHistory) {
-            for (com.google.gson.JsonObject turn : VectorMemoryStore.recentHistory(8)) {
-                String userText = turn.has("user") ? turn.get("user").getAsString() : "";
-                String assistantText = turn.has("assistant") ? turn.get("assistant").getAsString() : "";
-                if (userText.isBlank()) continue;
-                context.append("Пользователь: ").append(userText).append('\n');
-                if (!assistantText.isBlank()) context.append("VECTOR: ").append(assistantText).append('\n');
-            }
-        }
-
-        // The live phone conversation is always part of this chat's context.
-        // The privacy toggle above controls only older, shared voice/chat history.
-        String activeSessionContext = VectorSessionContext.buildRecentContext(8, 4200);
-        if (!activeSessionContext.isBlank()) {
-            if (context.length() > 0) context.append('\n');
-            context.append("ДИАЛОГ ЭТОЙ ИГРОВОЙ СЕССИИ:\n").append(activeSessionContext);
-        }
-
-        String phoneContext = VectorPhoneChatStore.buildRecentContext(60, 5000);
-        if (!phoneContext.isBlank()) {
-            if (context.length() > 0) context.append('\n');
-            context.append("ТЕКУЩИЙ ДИАЛОГ ТЕЛЕФОНА:\n").append(phoneContext);
-        }
-
-        String value = context.toString();
-        return value.length() <= 8000 ? value : value.substring(value.length() - 8000);
+        return VectorConversationStore.buildActiveContext(7600);
     }
 
     private void sendMessage() {
         if (requestPending || input.isBlank()) return;
         String outgoing = input.trim();
+        String context = buildSharedConversationContext();
         input = "";
         cursorPosition = 0;
         selectionAnchor = 0;
@@ -678,7 +658,6 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
 
-        String context = buildSharedConversationContext();
         boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
         AIService.PhoneChatRequest phoneRequest = AIService.askPhoneChat(outgoing, context,
                 answer -> completePhoneRequest(requestId, "assistant",
@@ -771,7 +750,7 @@ public final class VectorPhoneScreen extends Screen {
         final String[] completionStatus = {newStatus};
         synchronized (VectorPhoneScreen.class) {
             if (activeRequestId != requestId || !requestPending) return;
-            if (!VectorPhoneChatStore.append(role, message)) {
+            if (!VectorConversationStore.appendMessage(role, message)) {
                 System.err.println("[VECTOR] Не удалось сохранить ответ телефона в постоянном журнале.");
                 completionStatus[0] = "Ответ не удалось сохранить на диск.";
             }
@@ -810,7 +789,7 @@ public final class VectorPhoneScreen extends Screen {
             AIService.PhoneChatRequest request = activePhoneRequest;
             clearPhoneRequestWatchdog(finishedRequestId);
             if (request != null) request.cancel();
-            VectorPhoneChatStore.append("error",
+            VectorConversationStore.appendMessage("error",
                     "Соединение с сервером завершилось до получения ответа.");
             requestPending = false;
             activePhoneRequest = null;
