@@ -1141,12 +1141,14 @@ public final class VectorScreen extends Screen {
         if (System.currentTimeMillis() - lastClickAt < 150 && inside(lastClickX, lastClickY, x, y, x + w, y + h)) {
             drawRounded(c, x, y, w, h, Math.min(15, h / 2), 0x55FFFFFF);
         }
+        int horizontalPadding = w <= 24 ? 4 : w <= 40 ? 8 : 18;
+        int labelBudget = Math.max(1, w - horizontalPadding);
         float labelScale = uiTextScaleForHeight(effectiveUiTextScale(), h - 4);
-        Text fittedLabel = fitUiTextAtScale(Text.literal(label), w - 18, labelScale);
+        Text fittedLabel = fitUiTextAtScale(Text.literal(label), labelBudget, labelScale);
         int labelWidth = (int)Math.ceil(textRenderer.getWidth(fittedLabel) * labelScale * 1.12f);
         int textY = y + Math.round((h - 9f * labelScale * 1.12f) / 2f);
-        drawUiTextBounded(c, fittedLabel, x + Math.max(8, (w - labelWidth) / 2),
-                textY, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false, w - 18, h - 4);
+        drawUiTextBounded(c, fittedLabel, x + Math.max(2, (w - labelWidth) / 2),
+                textY, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false, labelBudget, h - 4);
     }
 
     private void drawSlider(DrawContext c, int x, int y, int width, String label, float value) {
