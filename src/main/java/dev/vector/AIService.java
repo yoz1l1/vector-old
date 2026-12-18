@@ -190,6 +190,9 @@ public final class AIService {
                 if (!used.equals(provider)) {
                     VectorHud.setProviderNotice(fallbackNotice(provider, used, false));
                 }
+                if (!isRussianOnlyText(answer)) {
+                    throw new IllegalStateException("Ответ ИИ нарушил правило русского языка. Он не показан; повтори запрос.");
+                }
                 if (!task.isCancelled()) onSuccess.accept(limitText(answer.trim(), 6000));
             } catch (Exception | LinkageError exception) {
                 if (!task.isCancelled()) {
@@ -319,8 +322,16 @@ public final class AIService {
                 String contextualPrompt = buildConversationContext(userText,
                         shouldIncludeConversationContext(localSelected, VectorConfig.shareConversationContext));
                 if (localSelected) {
-                    String answer = askLocal(contextualPrompt, onProgress, onSpeechProgress);
+                    String answer = askLocal(contextualPrompt,
+                            partial -> { if (onProgress != null && isRussianOnlyText(partial)) onProgress.accept(partial); },
+                            partial -> { if (onSpeechProgress != null
+                                    && (partial == null || partial.isBlank() || isRussianOnlyText(partial))) {
+                                onSpeechProgress.accept(partial);
+                            }});
                     if (answer == null || answer.isBlank()) throw new IllegalStateException("Локальная Qwen вернула пустой ответ.");
+                    if (!isRussianModelResponse(answer)) {
+                        throw new IllegalStateException("Ответ ИИ нарушил правило русского языка. Он не показан; повтори запрос.");
+                    }
                     onSuccess.accept(answer.trim());
                     return;
                 }
@@ -344,6 +355,9 @@ public final class AIService {
                     }
                 }
                 if (answer == null || answer.isBlank()) throw new IllegalStateException("ИИ вернул пустой ответ.");
+                if (!isRussianModelResponse(answer)) {
+                    throw new IllegalStateException("Ответ ИИ нарушил правило русского языка. Он не показан; повтори запрос.");
+                }
                 if (!used.equals(primary)) {
                     VectorHud.setProviderNotice(fallbackNotice(primary, used, firstFailureWasQuota));
                 }
@@ -651,6 +665,37 @@ public final class AIService {
         };
         for (String indicator : indicators) if (value.contains(indicator)) return true;
         return false;
+    }
+
+    /**
+     * Rejects Latin-script prose while allowing technical identifiers, URLs and code snippets.
+     * This is a deterministic output gate, not a language detector: unsupported text is withheld.
+     */
+    static boolean isRussianOnlyText(String text) {
+        if (text == null || text.isBlank()) return true;
+        String prose = text
+                .replaceAll("(?s)```.*?```", " ")
+                .replaceAll("(?s)`[^`]*`", " ")
+                .replaceAll("(?i)\\b(?:https?://|www\\.)\\S+", " ")
+                .replaceAll("(?i)\\b[a-z0-9_.-]+:[a-z0-9_./-]+\\b", " ")
+                .replaceAll("(?m)(?<!\\S)/[A-Za-z][A-Za-z0-9_-]*(?:\\s+[A-Za-z][A-Za-z0-9_-]*)?", " ");
+        return prose.codePoints().noneMatch(codePoint ->
+                Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN);
+    }
+
+    /** Validates the user-facing message in the structured voice/game response. */
+    static boolean isRussianModelResponse(String rawResponse) {
+        try {
+            JsonElement parsed = JsonParser.parseString(rawResponse);
+            if (!parsed.isJsonObject()) return true; // Preserve existing malformed-response handling.
+            JsonElement message = parsed.getAsJsonObject().get("message");
+            if (message == null || !message.isJsonPrimitive() || !message.getAsJsonPrimitive().isString()) {
+                return true;
+            }
+            return isRussianOnlyText(message.getAsString());
+        } catch (RuntimeException malformed) {
+            return true; // The normal response parser reports malformed JSON separately.
+        }
     }
 
     /** Extracts only the progressively generated JSON message field for the HUD. */
