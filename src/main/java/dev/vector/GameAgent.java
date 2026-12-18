@@ -68,10 +68,12 @@ public final class GameAgent {
             boolean started = VectorModuleRequestService.edit(client, request,
                     message -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, message, conversationId, false);
                         VectorHud.setResponse(message);
                     },
                     error -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, error, conversationId, false);
                         VectorHud.setResponse(error);
                     });
             if (!started) waiting = false;
@@ -89,11 +91,14 @@ public final class GameAgent {
                     client == null ? null : client.currentScreen,
                     id -> {
                         waiting = false;
-                        VectorHud.setResponse("Модуль «" + VectorExtensionStore.getDisplayName(id)
-                                + "» подготовлен. Проверь список разрешений и нажми «ПРИНЯТЬ».");
+                        String result = "Модуль «" + VectorExtensionStore.getDisplayName(id)
+                                + "» подготовлен. Проверь список разрешений и нажми «ПРИНЯТЬ».";
+                        if (!phoneConversation) recordTurnAsync(request, result, conversationId, false);
+                        VectorHud.setResponse(result);
                     },
                     error -> {
                         waiting = false;
+                        if (!phoneConversation) recordTurnAsync(request, error, conversationId, false);
                         VectorHud.setResponse(error);
                     });
             if (!started) waiting = false;
