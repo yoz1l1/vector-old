@@ -22,6 +22,56 @@ class VectorAutomationModuleStoreTest {
     }
 
     @Test
+    void approvingFoodAutomationGrantsOnlyTheTwoRequiredPermissions() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Hunger helper",
+                  "cooldownSeconds": 30,
+                  "triggers": [
+                    {"type": "hunger_below", "threshold": 6}
+                  ],
+                  "operations": [
+                    {"id": "player.eat_food", "arguments": {"message": "until_full"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
+    }
+
+    @Test
+    void mixedAnyTriggerDoesNotReceiveAutomaticFoodPermission() throws Exception {
+        String proposal = """
+                {
+                  "displayName": "Mixed condition food action",
+                  "cooldownSeconds": 30,
+                  "matchMode": "any",
+                  "triggers": [
+                    {"type": "hunger_below", "threshold": 6},
+                    {"type": "health_below", "threshold": 10}
+                  ],
+                  "operations": [
+                    {"id": "player.eat_food", "arguments": {"message": "until_full"}}
+                  ]
+                }
+                """;
+
+        String id = VectorAutomationModuleStore.createPendingModule(proposal);
+        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "player_status_read"));
+        assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "inventory_consume"));
+    }
+
+    @Test
     void moduleGenerationContractIsCompactAndDescribesExactV3Schema() {
         String contract = VectorExtensionSdk.getModuleGenerationContract();
         assertTrue(contract.length() < 8000, "Generation contract must fit comfortably inside provider prompt limits");
