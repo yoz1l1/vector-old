@@ -173,9 +173,9 @@ class VectorConversationStoreTest {
 
         String context = VectorConversationStore.buildActiveContext(90);
 
-        assertTrue(context.startsWith("ТЕМА ДИАЛОГА: Короткая тема\\n"));
+        assertTrue(context.startsWith("ТЕМА ДИАЛОГА: Короткая тема"));
         assertTrue(context.contains("VECTOR: …"));
-        assertTrue(context.endsWith("\\n"));
+        assertEquals(10, context.charAt(context.length() - 1));
         assertTrue(context.length() <= 90);
     }
 
