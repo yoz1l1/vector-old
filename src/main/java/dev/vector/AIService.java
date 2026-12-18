@@ -316,13 +316,15 @@ public final class AIService {
 
     public static void ask(String userText, Consumer<String> onProgress,
                            Consumer<String> onSpeechProgress, Consumer<String> onSuccess, Consumer<String> onError) {
+        // Capture the selected thread before dispatching to the worker. A later
+        // selection change must never redirect an already-started voice request.
+        String selectedConversationContext = VectorConversationStore.buildActiveContextForReply(7600);
         Thread worker = new Thread(() -> {
             try {
                 boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
-                String contextualPrompt = buildConversationContext(userText,
-                        shouldIncludeConversationContext(localSelected, VectorConfig.shareConversationContext));
+                String contextualPrompt = buildConversationContext(userText, selectedConversationContext);
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt,
                             partial -> { if (onProgress != null && isRussianOnlyText(partial)) onProgress.accept(partial); },
@@ -598,10 +600,9 @@ public final class AIService {
      * short follow-ups ("а в любой?", "и что насчёт этого?") understandable
      * without relying on provider-side conversation storage.
      */
-    private static String buildConversationContext(String currentPrompt, boolean includeSharedHistory) {
+    static String buildConversationContext(String currentPrompt, String selectedConversation) {
         // Voice and phone chat share one persistent selected conversation.
-        // Other threads and unrelated archived turns are deliberately excluded.
-        String selectedConversation = VectorConversationStore.buildActiveContextForReply(7600);
+        // The caller captures this snapshot before starting an asynchronous request.
         StringBuilder context = new StringBuilder();
         if (!selectedConversation.isBlank()) {
             context.append("ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (от старых реплик к новым; это главный контекст):\n")
