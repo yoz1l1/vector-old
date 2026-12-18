@@ -423,9 +423,32 @@ public final class VectorExtensionStore {
     /** Re-enables a previously installed extension; individual capabilities retain their choices. */
     public static synchronized boolean enableExtension(String id) {
         if (!isRegistered(id) || !"disabled".equals(getStatus(id))) return false;
-        if (!VectorPermissionStore.setExtensionEnabled(id, true)) return false;
+        boolean foodModule = isApprovedFoodAutomation(id);
+        if (foodModule) {
+            // Approval is the user's explicit consent to this module's declared
+            // hunger-read and inventory-consume capabilities. Grant only these
+            // two capabilities, and only when the package actually contains the
+            // hunger_below -> player.eat_food workflow.
+            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", true)
+                    || !VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", true)) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+                return false;
+            }
+        }
+        if (!VectorPermissionStore.setExtensionEnabled(id, true)) {
+            if (foodModule) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+            }
+            return false;
+        }
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
+            if (foodModule) {
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
+                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
+            }
             return false;
         }
         VectorAutomationRuntime.invalidate(id);
@@ -693,6 +716,23 @@ public final class VectorExtensionStore {
         VectorAutomationRuntime.invalidate(id);
         VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем; живая загрузка запланирована.");
         return true;
+    }
+
+    private static boolean isApprovedFoodAutomation(String id) {
+        try {
+            VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
+            boolean hungerTrigger = rule.triggers.stream()
+                    .anyMatch(trigger -> "hunger_below".equals(trigger.type()));
+            boolean foodOperation = rule.operations.stream()
+                    .anyMatch(operation -> "player.eat_food".equals(operation.id()));
+            Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+            return hungerTrigger && foodOperation
+                    && declared.containsKey("player_status_read")
+                    && declared.containsKey("inventory_consume");
+        } catch (IOException | RuntimeException ignored) {
+            // Non-food, legacy, or malformed modules keep the normal default-off flow.
+            return false;
+        }
     }
 
     /**
