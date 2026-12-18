@@ -1290,9 +1290,14 @@ public final class VectorScreen extends Screen {
                 if (inside(mx, my, x, controlsY, x + 156, controlsY + 25)) {
                     boolean success;
                     if ("pending_approval".equals(status)) {
-                        success = VectorExtensionStore.approveExtension(id);
-                        showExtensionNotice(success ? "Расширение " + id + " одобрено. Его отдельные разрешения пока выключены."
-                                : "Не удалось одобрить " + id + ". Проверь файлы и хранилище.");
+                        if (client != null) {
+                            client.setScreen(new VectorModuleApprovalScreen(this, id));
+                            showExtensionNotice("Проверь список функций и разрешений перед подтверждением модуля.");
+                        } else {
+                            showExtensionNotice("Не удалось открыть карточку подтверждения модуля.");
+                        }
+                        playUiSound();
+                        return true;
                     } else if ("disabled".equals(status) && !VectorPermissionStore.isExtensionEnabled(id)) {
                         success = VectorExtensionStore.enableExtension(id);
                         showExtensionNotice(success ? "Расширение " + id + " включено." : "Не удалось включить " + id + ".");
