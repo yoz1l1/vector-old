@@ -74,7 +74,13 @@ public final class VectorScreen extends Screen {
     }
 
     static float uiTextWidthMultiplier(float scale, boolean bold) {
-        return normalizeUiTextScale(scale) * (bold ? 1.08f : 1.0f);
+        // Allow for the largest parent matrix scale used by menu headers, tabs and content.
+        return normalizeUiTextScale(scale) * (bold ? 1.08f : 1.0f) * 1.12f;
+    }
+
+    static float uiTextScaleForHeight(float requested, int availableHeight) {
+        float maxByHeight = Math.max(0.01f, availableHeight) / (9.0f * 1.12f);
+        return Math.max(0.01f, Math.min(normalizeUiTextScale(requested), maxByHeight));
     }
 
     static int textWidthBudget(int availablePixels, float scale, boolean bold) {
@@ -93,11 +99,11 @@ public final class VectorScreen extends Screen {
 
     private int effectiveUiTextWidth(Text value) {
         return Math.max(0, (int)Math.ceil(textRenderer.getWidth(styleUiText(value))
-                * effectiveUiTextScale()));
+                * effectiveUiTextScale() * 1.12f));
     }
 
     private int effectiveUiTextWidth(net.minecraft.text.OrderedText value) {
-        return Math.max(0, (int)Math.ceil(textRenderer.getWidth(value) * effectiveUiTextScale()));
+        return Math.max(0, (int)Math.ceil(textRenderer.getWidth(value) * effectiveUiTextScale() * 1.12f));
     }
 
     private Text styleUiText(Text value) {
@@ -106,8 +112,12 @@ public final class VectorScreen extends Screen {
     }
 
     private Text fitUiText(Text value, int availablePixels) {
+        return fitUiTextAtScale(value, availablePixels, effectiveUiTextScale());
+    }
+
+    private Text fitUiTextAtScale(Text value, int availablePixels, float scale) {
         Text styled = styleUiText(value);
-        int budget = textWidthBudget(availablePixels, effectiveUiTextScale(), VectorConfig.uiTextBold);
+        int budget = textWidthBudget(availablePixels, scale, VectorConfig.uiTextBold);
         return textRenderer.trimToWidth(styled, Math.max(1, budget));
     }
 
@@ -133,8 +143,13 @@ public final class VectorScreen extends Screen {
 
     private void drawUiText(DrawContext c, Text value, int x, int y, int color,
                             boolean shadow, int maxWidth) {
-        Text fitted = fitUiText(value, Math.max(1, maxWidth));
-        float scale = effectiveUiTextScale();
+        drawUiTextBounded(c, value, x, y, color, shadow, maxWidth, Integer.MAX_VALUE);
+    }
+
+    private void drawUiTextBounded(DrawContext c, Text value, int x, int y, int color,
+                                   boolean shadow, int maxWidth, int maxHeight) {
+        float scale = uiTextScaleForHeight(effectiveUiTextScale(), maxHeight);
+        Text fitted = fitUiTextAtScale(value, Math.max(1, maxWidth), scale);
         c.getMatrices().push();
         c.getMatrices().translate(x, y, 0);
         c.getMatrices().scale(scale, scale, 1f);
@@ -252,10 +267,11 @@ public final class VectorScreen extends Screen {
             }
             String index = "0" + (i + 1);
             int textY = ty - 4;
-            drawUiText(c, Text.literal(index), panelX + 25, textY,
-                    selected ? accent : 0xFF7892A4, false);
-            drawUiText(c, Text.literal(labels[i]), panelX + 48, textY,
-                    selected || hover ? 0xFFFFFFFF : 0xFFC5D6E2, false, itemW - 38);
+            drawUiTextBounded(c, Text.literal(index), panelX + 25, textY,
+                    selected ? accent : 0xFF7892A4, false, 16, Math.max(8, tabHeight - 2));
+            drawUiTextBounded(c, Text.literal(labels[i]), panelX + 48, textY,
+                    selected || hover ? 0xFFFFFFFF : 0xFFC5D6E2, false,
+                    Math.max(20, itemW - 48), Math.max(8, tabHeight - 2));
             c.getMatrices().pop();
         }
 
@@ -1125,11 +1141,12 @@ public final class VectorScreen extends Screen {
         if (System.currentTimeMillis() - lastClickAt < 150 && inside(lastClickX, lastClickY, x, y, x + w, y + h)) {
             drawRounded(c, x, y, w, h, Math.min(15, h / 2), 0x55FFFFFF);
         }
-        Text fittedLabel = fitUiText(Text.literal(label), w - 18);
-        int labelWidth = effectiveUiTextWidth(fittedLabel);
-        int textY = y + Math.round((h - 9f * effectiveUiTextScale()) / 2f);
-        drawUiText(c, fittedLabel, x + Math.max(8, (w - labelWidth) / 2),
-                textY, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false, w - 18);
+        float labelScale = uiTextScaleForHeight(effectiveUiTextScale(), h - 4);
+        Text fittedLabel = fitUiTextAtScale(Text.literal(label), w - 18, labelScale);
+        int labelWidth = (int)Math.ceil(textRenderer.getWidth(fittedLabel) * labelScale * 1.12f);
+        int textY = y + Math.round((h - 9f * labelScale * 1.12f) / 2f);
+        drawUiTextBounded(c, fittedLabel, x + Math.max(8, (w - labelWidth) / 2),
+                textY, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false, w - 18, h - 4);
     }
 
     private void drawSlider(DrawContext c, int x, int y, int width, String label, float value) {
