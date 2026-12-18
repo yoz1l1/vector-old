@@ -265,11 +265,10 @@ public final class VectorPhoneScreen extends Screen {
         cachedScrollMaximum = scrollMaximum(viewportTop, oldestBubbleTop);
         scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
 
-        // The phone is drawn under a translated/scaled matrix. DrawContext's
-        // scissor coordinates are screen-space on some 1.20.4 render paths, so
-        // a local-space scissor can clip every bubble while leaving the status
-        // labels visible. Render only complete bubbles inside the viewport instead.
-        // Layout is built newest-first and anchored to the viewport bottom.
+        // The phone is drawn under a translated/scaled matrix. Avoid transformed
+        // scissor coordinates; clip each bubble and each text line against the
+        // viewport in the same local coordinate space used for drawing.
+        // Layout is newest-first and anchored to the viewport bottom.
         // This keeps the latest exchange visible immediately while older history
         // is progressively prepared for scrolling upward.
         float scrollY = scrollOffset;
