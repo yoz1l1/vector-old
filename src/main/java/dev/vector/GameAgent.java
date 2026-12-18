@@ -43,11 +43,11 @@ public final class GameAgent {
     private GameAgent() {}
 
     public static void start(MinecraftClient client, String request) {
-        if (waiting) {
-            VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
-            return;
-        }
         if (VectorModuleRequestService.isModuleIntent(request)) {
+            if (waiting) {
+                VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
+                return;
+            }
             waiting = true;
             VectorHud.setRequest(request);
             VectorHud.setResponse("Подготавливаю модуль. Он не включится без твоего подтверждения.");
@@ -66,6 +66,10 @@ public final class GameAgent {
             return;
         }
         if (GameActions.tryHandle(client, request)) return;
+        if (waiting) {
+            VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
+            return;
+        }
         waiting = true;
         VectorHud.setRequest(request);
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
