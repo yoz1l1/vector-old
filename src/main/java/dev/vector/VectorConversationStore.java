@@ -159,12 +159,28 @@ public final class VectorConversationStore {
 
     /** Builds chronological context from only the active conversation, never other threads. */
     public static synchronized String buildActiveContext(int maxChars) {
+        return buildActiveContext(maxChars, false);
+    }
+
+    /**
+     * Context for a response currently being generated. A pending final user message
+     * is omitted because the request itself is supplied separately by the caller.
+     */
+    public static synchronized String buildActiveContextForReply(int maxChars) {
+        return buildActiveContext(maxChars, true);
+    }
+
+    private static String buildActiveContext(int maxChars, boolean omitPendingUserMessage) {
         if (maxChars <= 0) return "";
         Conversation current = find(activeConversationId);
         if (current == null || current.messages().isEmpty()) return "";
+        List<Message> messages = current.messages();
+        int end = messages.size();
+        if (omitPendingUserMessage && "user".equals(messages.get(end - 1).role())) end--;
         List<String> lines = new ArrayList<>();
         int total = 0;
-        for (Message message : current.messages()) {
+        for (int i = 0; i < end; i++) {
+            Message message = messages.get(i);
             String speaker = "user".equals(message.role()) ? "Пользователь"
                     : "assistant".equals(message.role()) ? "VECTOR" : "Ошибка";
             String line = speaker + ": " + message.text() + "\n";
