@@ -187,7 +187,8 @@ public final class VectorModuleApprovalScreen extends Screen {
                             String label, int color, int mouseX, int mouseY) {
         boolean hover = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
         int fill = hover ? 0xFF000000 | ((color & 0x00FEFEFE) << 0) : color;
-        VectorUiStyle.drawRounded(context, x, y, w, h, 8, fill);
+        context.fill(x, y, x + w, y + h, 0xFF657C8B);
+        context.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
         context.drawCenteredTextWithShadow(textRenderer, Text.literal(label),
                 x + w / 2, y + 10, 0xFFFFFFFF);
     }
