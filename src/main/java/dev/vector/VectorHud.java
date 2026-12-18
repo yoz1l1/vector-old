@@ -16,6 +16,7 @@ import java.util.List;
 public final class VectorHud {
     private static volatile String request = "";
     private static volatile String response = "";
+    private static volatile String currentMessage = "";
     private static volatile long visibleUntil;
     private static volatile long shownAt;
     private static volatile String providerNotice = "";
@@ -32,6 +33,7 @@ public final class VectorHud {
         scrollPosition = 0f;
         request = value == null ? "" : value;
         response = "";
+        currentMessage = "";
         providerNotice = "";
         shownAt = System.currentTimeMillis();
         visibleUntil = shownAt + 5000L;
@@ -49,13 +51,19 @@ public final class VectorHud {
         lastStreamingUpdateAt = 0L;
     }
 
+    public static String getCurrentMessage() {
+        return currentMessage;
+    }
+
     public static void setStreamingResponse(String value) {
+        currentMessage = value == null ? "" : value;
         response = value == null ? "" : value;
         lastStreamingUpdateAt = System.currentTimeMillis();
         visibleUntil = Long.MAX_VALUE;
     }
 
     public static void setResponse(String value) {
+        currentMessage = value == null ? "" : value;
         boolean errorReply = value != null && (value.startsWith("Ошибка")
                 || value.startsWith("Не удалось") || value.startsWith("Нейросеть"));
         // The streamed text is already visible. Finalization must not replace it
@@ -112,9 +120,18 @@ public final class VectorHud {
             case "ping" -> "entity.experience_orb.pickup";
             case "glass" -> "block.amethyst_block.hit";
             case "pulse" -> "block.beacon.activate";
-            case "sonar" -> "block.note_block.pling";
+            case "sonar", "bit" -> "block.note_block.pling";
             case "bloom" -> "block.conduit.activate";
             case "ripple" -> "block.respawn_anchor.charge";
+            case "bell" -> "block.note_block.bell";
+            case "chime" -> "block.note_block.chime";
+            case "harp" -> "block.note_block.harp";
+            case "xylophone" -> "block.note_block.xylophone";
+            case "flute" -> "block.note_block.flute";
+            case "cowbell" -> "block.note_block.cow_bell";
+            case "guitar" -> "block.note_block.guitar";
+            case "iron_xylophone" -> "block.note_block.iron_xylophone";
+            case "banjo" -> "block.note_block.banjo";
             default -> "block.note_block.hat";
         });
     }
@@ -123,9 +140,18 @@ public final class VectorHud {
         return switch (name) {
             case "glass" -> 1.12f;
             case "pulse" -> 0.82f;
-            case "sonar" -> 1.28f;
+            case "sonar", "flute" -> 1.28f;
             case "bloom" -> 0.94f;
             case "ripple" -> 0.72f;
+            case "bell" -> 1.08f;
+            case "chime" -> 1.22f;
+            case "harp" -> 0.96f;
+            case "xylophone" -> 1.10f;
+            case "bit" -> 1.34f;
+            case "cowbell" -> 0.88f;
+            case "guitar" -> 0.92f;
+            case "iron_xylophone" -> 1.14f;
+            case "banjo" -> 0.98f;
             default -> 1.0f;
         };
     }
