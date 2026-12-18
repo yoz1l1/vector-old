@@ -199,6 +199,12 @@ public final class VectorAutomationRuntime {
         processPendingChatMessages(client);
     }
 
+    /** Drop queued messages when a server session ends so none leak into the next world. */
+    public static synchronized void onSessionEnded() {
+        PENDING_CHAT_MESSAGES.clear();
+        clearAllOnEnterState(PREVIOUS_MATCH);
+    }
+
     /** Consumes a small bounded batch so chat bursts cannot monopolize a client tick. */
     private static void processPendingChatMessages(MinecraftClient client) {
         int remaining = Math.min(MAX_CHAT_MESSAGES_PER_TICK, PENDING_CHAT_MESSAGES.size());
