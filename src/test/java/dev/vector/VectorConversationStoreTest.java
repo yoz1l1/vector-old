@@ -140,4 +140,43 @@ class VectorConversationStoreTest {
         assertTrue(VectorConversationStore.buildActiveContext(4000).contains("Старый вопрос из телефона"));
         assertTrue(VectorConversationStore.buildActiveContext(4000).contains("Старый ответ из телефона"));
     }
+
+    @Test
+    void identicalConsecutiveMessagesAreNotSilentlyDeduplicated() {
+        assertTrue(VectorConversationStore.appendMessage("user", "Повтори это"));
+        assertTrue(VectorConversationStore.appendMessage("user", "Повтори это"));
+
+        assertEquals(2, VectorConversationStore.activeMessages().size());
+    }
+
+    @Test
+    void selectingAnOlderConversationDoesNotMakeItLookRecentlyActive() throws Exception {
+        VectorConversationStore.appendMessage("user", "Первый разговор");
+        String firstId = VectorConversationStore.activeConversationId();
+        Thread.sleep(3L);
+
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", "Второй разговор");
+        String secondId = VectorConversationStore.activeConversationId();
+
+        assertEquals(secondId, VectorConversationStore.recentConversations().get(0).id());
+        assertTrue(VectorConversationStore.selectConversation(firstId));
+
+        assertEquals(firstId, VectorConversationStore.activeConversationId());
+        assertEquals(secondId, VectorConversationStore.recentConversations().get(0).id());
+    }
+
+    @Test
+    void boundedContextKeepsTheTopicAndNeverStartsInsideAnOldMessage() {
+        VectorConversationStore.appendMessage("user", "Короткая тема");
+        VectorConversationStore.appendMessage("assistant", "Очень длинный ответ. ".repeat(40));
+
+        String context = VectorConversationStore.buildActiveContext(90);
+
+        assertTrue(context.startsWith("ТЕМА ДИАЛОГА: Короткая тема\\n"));
+        assertTrue(context.contains("VECTOR: …"));
+        assertTrue(context.endsWith("\\n"));
+        assertTrue(context.length() <= 90);
+    }
+
 }
