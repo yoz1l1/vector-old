@@ -149,12 +149,17 @@ public final class VectorModuleApprovalScreen extends Screen {
         renderBackground(context, mouseX, mouseY, delta);
         VectorUiStyle.drawBackdrop(context, width, height);
         VectorUiStyle.drawPanel(context, cardX, cardY, cardWidth, cardHeight);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("VECTOR · ПРОВЕРКА РАЗРЕШЕНИЙ"),
-                width / 2, cardY + 18, 0xFF8BE0FF);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal(title), width / 2, cardY + 40, 0xFFFFFFFF);
+        context.fill(cardX + 18, cardY + 11, cardX + cardWidth - 18, cardY + 14, 0xFF2D819D);
+        context.fill(cardX + 18, cardY + 78, cardX + cardWidth - 18, cardY + 79, 0x443F8299);
+        context.fill(cardX + cardWidth - 110, cardY + 23, cardX + cardWidth - 24, cardY + 43, 0xFF253F4C);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("НЕ АКТИВЕН"),
+                cardX + cardWidth - 67, cardY + 29, 0xFFFFD18A);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("VECTOR · ПРОВЕРКА ДОСТУПА"),
+                width / 2, cardY + 22, 0xFF8BE0FF);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(title), width / 2, cardY + 45, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Изучи, что модуль будет читать и выполнять."),
-                width / 2, cardY + 61, 0xFFB8CCD9);
+                Text.literal("Проверь сценарий и права до включения модуля."),
+                width / 2, cardY + 65, 0xFFB8CCD9);
 
         context.enableScissor(cardX + 18, contentTop, cardX + cardWidth - 18, contentBottom);
         context.getMatrices().push();
@@ -162,6 +167,14 @@ public final class VectorModuleApprovalScreen extends Screen {
         int lineY = contentTop;
         int lineIndex = 0;
         for (Line line : lines) {
+            boolean section = line.text().equals("ЧТО БУДЕТ ОТСЛЕЖИВАТЬСЯ")
+                    || line.text().equals("ЧТО БУДЕТ ДЕЛАТЬ VECTOR")
+                    || line.text().equals("ЗАПРАШИВАЕМЫЕ РАЗРЕШЕНИЯ")
+                    || line.text().equals("РЕЖИМ УСЛОВИЙ");
+            if (section) {
+                context.fill(cardX + 20, lineY - 2, cardX + cardWidth - 20, lineY + 12, 0x55325367);
+                context.fill(cardX + 20, lineY - 2, cardX + 22, lineY + 12, 0xFF55C8E6);
+            }
             List<OrderedText> wrapped = textRenderer.wrapLines(Text.literal(line.text()), cardWidth - 48);
             for (OrderedText value : wrapped) {
                 context.drawText(textRenderer, value, cardX + 24, lineY, line.color(), false);
