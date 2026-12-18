@@ -25,7 +25,7 @@ public final class VectorConversationStore {
     public static final int MAX_MESSAGES_PER_CONVERSATION = 100;
     private static final int MAX_MESSAGE_CHARS = 3_500;
     private static final int MAX_TITLE_CHARS = 48;
-    private static final long MAX_FILE_BYTES = 16L * 1024L * 1024L;
+    private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
 
     private static final com.google.gson.Gson GSON = new com.google.gson.GsonBuilder().disableHtmlEscaping().create();
     private static Path file;
@@ -178,7 +178,9 @@ public final class VectorConversationStore {
         int end = messages.size();
         if (omitPendingUserMessage && "user".equals(messages.get(end - 1).role())) end--;
         List<String> lines = new ArrayList<>();
-        int total = 0;
+        String titleLine = "ТЕМА ДИАЛОГА: " + current.title() + "\n";
+        lines.add(titleLine);
+        int total = titleLine.length();
         for (int i = 0; i < end; i++) {
             Message message = messages.get(i);
             String speaker = "user".equals(message.role()) ? "Пользователь"
@@ -204,7 +206,10 @@ public final class VectorConversationStore {
         try {
             long size = Files.size(file);
             if (size < 1 || size > MAX_FILE_BYTES) {
-                System.err.println("[VECTOR] Архив диалогов имеет недопустимый размер; старый файл оставлен без изменений.");
+                Path backup = file.resolveSibling("conversations.json.oversized-" + System.currentTimeMillis());
+                try { Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING); }
+                catch (IOException ignored) {}
+                System.err.println("[VECTOR] Архив диалогов имеет недопустимый размер; резервная копия сохранена.");
                 return false;
             }
             JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
