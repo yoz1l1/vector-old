@@ -684,29 +684,29 @@ public final class VectorExtensionStore {
             return false;
         }
         boolean foodModule = isApprovedFoodAutomation(id);
+        boolean chatModule = isApprovedChatAutomation(id);
+        java.util.Set<String> approvalGrants = new java.util.LinkedHashSet<>();
         if (foodModule) {
-            // The approval action is explicit consent to this validated module's
-            // narrowly scoped hunger-read and inventory-consume capabilities.
-            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", true)
-                    || !VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", true)) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-                return false;
-            }
+            approvalGrants.add("player_status_read");
+            approvalGrants.add("inventory_consume");
+        }
+        if (chatModule) {
+            // Explicit approval of this chat watcher is consent to local phrase
+            // matching and its private HUD alert. No message is sent to a provider.
+            approvalGrants.add("chat_read");
+            approvalGrants.add("hud_notify");
+        }
+        if (!setApprovalGrants(id, approvalGrants, true)) {
+            setApprovalGrants(id, approvalGrants, false);
+            return false;
         }
         if (!VectorPermissionStore.setExtensionEnabled(id, true)) {
-            if (foodModule) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-            }
+            setApprovalGrants(id, approvalGrants, false);
             return false;
         }
         if (!setStatus(id, "installed")) {
             VectorPermissionStore.setExtensionEnabled(id, false);
-            if (foodModule) {
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "player_status_read", false);
-                VectorPermissionStore.setExtensionPermissionEnabled(id, "inventory_consume", false);
-            }
+            setApprovalGrants(id, approvalGrants, false);
             return false;
         }
         // Clear any stale parsed state; the automation runtime loads this approved
@@ -714,6 +714,27 @@ public final class VectorExtensionStore {
         VectorAutomationRuntime.invalidate(id);
         VectorExtensionManager.log(id, "Пакет проверен и одобрен пользователем; живая загрузка запланирована.");
         return true;
+    }
+
+    private static boolean setApprovalGrants(String id, Set<String> permissions, boolean enabled) {
+        for (String permission : permissions) {
+            if (!VectorPermissionStore.setExtensionPermissionEnabled(id, permission, enabled)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isApprovedChatAutomation(String id) {
+        try {
+            VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
+            Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+            return rule.isChatOnly()
+                    && !rule.operations.isEmpty()
+                    && rule.operations.stream().allMatch(operation -> "hud.notify".equals(operation.id()))
+                    && declared.containsKey("chat_read")
+                    && declared.containsKey("hud_notify");
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     private static boolean isApprovedFoodAutomation(String id) {
