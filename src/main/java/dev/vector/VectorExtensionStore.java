@@ -719,12 +719,15 @@ public final class VectorExtensionStore {
     private static boolean isApprovedFoodAutomation(String id) {
         try {
             VectorAutomationModuleStore.Rule rule = VectorAutomationModuleStore.loadRule(id);
-            boolean hungerTrigger = rule.triggers.stream()
-                    .anyMatch(trigger -> "hunger_below".equals(trigger.type()));
+            // Do not auto-grant inventory consumption for a mixed "any" rule:
+            // a health/world condition could otherwise start eating without low hunger.
+            // Restrict the implicit grant to modules whose every trigger is hunger-based.
+            boolean hungerOnlyTriggers = !rule.triggers.isEmpty()
+                    && rule.triggers.stream().allMatch(trigger -> "hunger_below".equals(trigger.type()));
             boolean foodOperation = rule.operations.stream()
                     .anyMatch(operation -> "player.eat_food".equals(operation.id()));
             Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
-            return hungerTrigger && foodOperation
+            return hungerOnlyTriggers && foodOperation
                     && declared.containsKey("player_status_read")
                     && declared.containsKey("inventory_consume");
         } catch (IOException | RuntimeException ignored) {
