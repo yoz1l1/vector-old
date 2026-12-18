@@ -51,6 +51,8 @@ public final class VectorPhoneScreen extends Screen {
     private float phoneScale;
     private float openProgress;
     private int cachedScrollMaximum;
+    private boolean gameAgentRequestPending;
+    private long gameAgentRequestId;
 
     private record Bubble(VectorPhoneChatStore.Message message, List<OrderedText> lines,
                           int width, int height, int top) {}
@@ -133,11 +135,17 @@ public final class VectorPhoneScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Intentionally transparent: do not dim or blur the live world and HUD.
+        // No dimming or fullscreen overlay behind the phone.
+    }
+
+    @Override
+    public void renderInGameBackground(DrawContext context) {
+        // Suppress Screen's default in-game gradient too.
     }
 
     @Override
     public void tick() {
+        if (gameAgentRequestPending && !GameAgent.isBusy()) finishGameAgentPhoneRequest();
         if (closing && System.currentTimeMillis() - closingAt >= CLOSE_DURATION_MS) {
             if (client != null && client.currentScreen == this) client.setScreen(null);
         }
@@ -632,6 +640,17 @@ public final class VectorPhoneScreen extends Screen {
         status = "";
         scrollOffset = 0;
 
+        if (VectorModuleRequestService.isModuleEditIntent(outgoing)) {
+            status = "VECTOR обновляет существующий модуль…";
+            boolean started = VectorModuleRequestService.edit(client, outgoing,
+                    message -> completePhoneRequest(requestId, "assistant", message, "Модуль обновлён"),
+                    error -> completePhoneRequest(requestId, "error", error, "Ошибка редактирования"));
+            if (!started && requestPending && activeRequestId == requestId) {
+                completePhoneRequest(requestId, "error", "Не удалось запустить редактор модулей.", "Ошибка редактирования");
+            }
+            return;
+        }
+
         if (VectorModuleRequestService.isModuleIntent(outgoing)) {
             status = "VECTOR готовит модуль. Ожидается твоё подтверждение.";
             VectorModuleRequestService.create(client, outgoing, this,
@@ -640,6 +659,22 @@ public final class VectorPhoneScreen extends Screen {
                                     + "». Проверь разрешения и подтверди установку.",
                             "Ожидается подтверждение"),
                     error -> completePhoneRequest(requestId, "error", error, "Ошибка создания модуля"));
+            return;
+        }
+
+        if (GameAgent.shouldRouteFromPhone(outgoing)) {
+            if (GameAgent.isBusy()) {
+                completePhoneRequest(requestId, "error",
+                        "Сейчас уже выполняется другая игровая команда. Дождись её завершения.",
+                        "VECTOR занят");
+                return;
+            }
+            status = "Выполняю команду в Minecraft…";
+            gameAgentRequestPending = true;
+            gameAgentRequestId = requestId;
+            VectorHud.setRequest(outgoing);
+            GameAgent.start(client, outgoing);
+            if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
             return;
         }
 
@@ -663,6 +698,16 @@ public final class VectorPhoneScreen extends Screen {
         } else if (phoneRequest != null && phoneRequest.isCancelled()) {
             phoneRequest.cancel();
         }
+    }
+
+    private void finishGameAgentPhoneRequest() {
+        if (!gameAgentRequestPending) return;
+        long requestId = gameAgentRequestId;
+        gameAgentRequestPending = false;
+        gameAgentRequestId = 0L;
+        String reply = VectorHud.getCurrentMessage();
+        if (reply == null || reply.isBlank()) reply = "Команда обработана.";
+        completePhoneRequest(requestId, "assistant", reply, "Команда выполнена");
     }
 
     private static void schedulePhoneRequestTimeout(long requestId, boolean local,
