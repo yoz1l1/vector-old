@@ -135,21 +135,24 @@ public final class AIService {
     public static PhoneChatRequest askPhoneChat(String userText, String recentContext,
                                     Consumer<String> onSuccess, Consumer<String> onError) {
         PhoneChatRequest task = new PhoneChatRequest();
+        final String configuredProvider = VectorConfig.aiProvider == null ? "groq" : VectorConfig.aiProvider;
+        final boolean local = "local".equalsIgnoreCase(configuredProvider);
+        final boolean shareCloudContext = VectorConfig.shareConversationContext;
         Thread worker = new Thread(() -> {
             try {
                 task.checkCancelled();
                 String question = limitText(userText == null ? "" : userText.trim(), 4000);
                 if (question.isBlank()) throw new IllegalArgumentException("Напиши сообщение для VECTOR.");
-                boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (local && !VectorConfig.localAiEnabled)) {
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 }
-                // The current phone-session transcript is always needed for natural
-                // follow-ups. Only the additional shared voice/history context is gated
-                // by the cloud privacy setting in VectorPhoneScreen.
-                String prompt = buildPhoneChatPrompt(recentContext, question);
+                // Local models may use the selected dialogue automatically. Cloud providers
+                // receive it only after the explicit privacy opt-in in VECTOR settings.
+                String permittedContext = shouldIncludeConversationContext(local, shareCloudContext)
+                        ? recentContext : "";
+                String prompt = buildPhoneChatPrompt(permittedContext, question);
                 String provider = local ? "local"
-                        : "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? "gemini" : "groq";
+                        : "gemini".equalsIgnoreCase(configuredProvider) ? "gemini" : "groq";
                 if (!local && apiKey(provider).isBlank()) {
                     String alternate = "groq".equals(provider) ? "gemini" : "groq";
                     if (!apiKey(alternate).isBlank()) provider = alternate;
@@ -316,12 +319,17 @@ public final class AIService {
 
     public static void ask(String userText, Consumer<String> onProgress,
                            Consumer<String> onSpeechProgress, Consumer<String> onSuccess, Consumer<String> onError) {
-        // Capture the selected thread before dispatching to the worker. A later
-        // selection change must never redirect an already-started voice request.
-        String selectedConversationContext = VectorConversationStore.buildActiveContextForReply(7600);
+        // Snapshot provider, privacy preference and selected thread before dispatching.
+        // This prevents a later UI change from redirecting an in-flight request or
+        // accidentally sharing local history with a cloud provider.
+        final String configuredProvider = VectorConfig.aiProvider == null ? "groq" : VectorConfig.aiProvider;
+        final boolean localSelected = "local".equalsIgnoreCase(configuredProvider);
+        final boolean shareCloudContext = VectorConfig.shareConversationContext;
+        final String selectedConversationContext =
+                shouldIncludeConversationContext(localSelected, shareCloudContext)
+                        ? VectorConversationStore.buildActiveContextForReply(7600) : "";
         Thread worker = new Thread(() -> {
             try {
-                boolean localSelected = "local".equalsIgnoreCase(VectorConfig.aiProvider);
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 String contextualPrompt = buildConversationContext(userText, selectedConversationContext);
@@ -339,7 +347,7 @@ public final class AIService {
                     onSuccess.accept(answer.trim());
                     return;
                 }
-                String primary = "gemini".equalsIgnoreCase(VectorConfig.aiProvider) ? "gemini" : "groq";
+                String primary = "gemini".equalsIgnoreCase(configuredProvider) ? "gemini" : "groq";
                 String secondary = "groq".equals(primary) ? "gemini" : "groq";
                 if (apiKey(primary).isBlank() && !apiKey(secondary).isBlank()) primary = secondary;
                 String answer;
