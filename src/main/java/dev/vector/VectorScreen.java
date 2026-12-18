@@ -118,7 +118,8 @@ public final class VectorScreen extends Screen {
     private Text fitUiTextAtScale(Text value, int availablePixels, float scale) {
         Text styled = styleUiText(value);
         int budget = textWidthBudget(availablePixels, scale, VectorConfig.uiTextBold);
-        return textRenderer.trimToWidth(styled, Math.max(1, budget));
+        String fitted = textRenderer.trimToWidth(styled.getString(), Math.max(1, budget));
+        return styleUiText(Text.literal(fitted));
     }
 
     private String trimUiString(String value, int availablePixels) {
