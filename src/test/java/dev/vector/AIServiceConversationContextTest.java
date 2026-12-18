@@ -27,4 +27,19 @@ class AIServiceConversationContextTest {
         assertTrue(prompt.contains("ЗАПРОС ИГРОКА: Привет."));
         assertTrue(prompt.contains("выбранный диалог"));
     }
+
+    @Test
+    void cloudContextIsOptInButLocalModelsCanAlwaysUseTheSelectedThread() {
+        assertTrue(AIService.shouldIncludeConversationContext(true, false));
+        assertFalse(AIService.shouldIncludeConversationContext(false, false));
+        assertTrue(AIService.shouldIncludeConversationContext(false, true));
+    }
+
+    @Test
+    void phonePromptWithoutPermittedContextContainsOnlyTheCurrentQuestion() {
+        String prompt = AIService.buildPhoneChatPrompt("", "А продолжение какое?");
+        assertFalse(prompt.contains("ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА"));
+        assertTrue(prompt.contains("А продолжение какое?"));
+    }
+
 }
