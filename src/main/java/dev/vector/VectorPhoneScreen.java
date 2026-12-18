@@ -265,14 +265,26 @@ public final class VectorPhoneScreen extends Screen {
         cachedScrollMaximum = Math.max(0, contentHeight - (viewportBottom - viewportTop));
         scrollOffset = MathHelper.clamp(scrollOffset, 0f, cachedScrollMaximum);
 
-        c.enableScissor(17, viewportTop, BASE_WIDTH - 17, viewportBottom);
-        c.getMatrices().push();
+        // The phone is drawn under a translated/scaled matrix. DrawContext's
+        // scissor coordinates are screen-space on some 1.20.4 render paths, so
+        // a local-space scissor can clip every bubble while leaving the status
+        // labels visible. Render only complete bubbles inside the viewport instead.
         float scrollY = cachedScrollMaximum - scrollOffset;
+        c.getMatrices().push();
         c.getMatrices().translate(0, -scrollY, 0);
-        if (bubbles.isEmpty()) renderWelcome(c, viewportTop, now);
-        else for (Bubble bubble : bubbles) renderBubble(c, bubble);
+        if (bubbles.isEmpty()) {
+            renderWelcome(c, viewportTop, now);
+        } else {
+            float visibleTop = viewportTop + scrollY;
+            float visibleBottom = viewportBottom + scrollY;
+            for (Bubble bubble : bubbles) {
+                if (bubble.top() >= visibleTop
+                        && bubble.top() + bubble.height() <= visibleBottom) {
+                    renderBubble(c, bubble);
+                }
+            }
+        }
         c.getMatrices().pop();
-        c.disableScissor();
 
         if (requestPending) {
             int pulse = 105 + (int)(80 * (0.5 + 0.5 * Math.sin(now / 190.0)));
