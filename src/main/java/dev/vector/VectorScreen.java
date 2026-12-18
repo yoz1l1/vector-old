@@ -361,8 +361,9 @@ public final class VectorScreen extends Screen {
      */
     private void drawOrb(DrawContext c, int cx, int cy, int accent) {
         long now = System.currentTimeMillis();
-        int rings = 6;
-        int sectors = 18;
+        // A compact 5×14 mesh keeps the overview animation smooth on slower PCs.
+        int rings = 5;
+        int sectors = 14;
         int radius = 72;
         double yaw = now / 4300.0;
         double pitch = Math.sin(now / 5100.0) * 0.23;
@@ -483,8 +484,8 @@ public final class VectorScreen extends Screen {
     private void drawOrbEllipse(DrawContext c, int cx, int cy, int rx, int ry, double rotation, int color) {
         // Dotted ellipse sampling gives the orbital trails a fine glow at a fixed,
         // low primitive count instead of rasterizing every pixel of every segment.
-        for (int i = 0; i < 40; i++) {
-            double angle = Math.PI * 2.0 * i / 40.0;
+        for (int i = 0; i < 32; i++) {
+            double angle = Math.PI * 2.0 * i / 32.0;
             double ex = Math.cos(angle) * rx;
             double ey = Math.sin(angle) * ry;
             int x = cx + (int) Math.round(ex * Math.cos(rotation) - ey * Math.sin(rotation));
