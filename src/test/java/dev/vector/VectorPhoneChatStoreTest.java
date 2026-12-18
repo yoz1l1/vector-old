@@ -167,6 +167,25 @@ class VectorPhoneChatStoreTest {
     }
 
     @Test
+    void invalidRowsAreBackedUpBeforeValidRowsAreCompacted() throws Exception {
+        Path directory = gameDirectory.resolve("vector-data").resolve("phone");
+        Files.createDirectories(directory);
+        Path file = directory.resolve("chat.jsonl");
+        String valid = "{\"schemaVersion\":1,\"timestamp\":1,\"role\":\"user\",\"text\":\"keep this message\"}";
+        String original = valid + "\n{ this row is damaged\n";
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+
+        VectorPhoneChatStore.initialize(gameDirectory);
+
+        assertEquals("keep this message", VectorPhoneChatStore.recentMessages(10).get(0).text());
+        assertFalse(Files.readString(file, StandardCharsets.UTF_8).contains("this row is damaged"));
+        try (Stream<Path> files = Files.list(directory)) {
+            assertTrue(files.anyMatch(candidate ->
+                    candidate.getFileName().toString().startsWith("chat.jsonl.corrupt-")));
+        }
+    }
+
+    @Test
     void contextKeepsChronologicalOrderAndContainsEarlierUserQuestion() {
         VectorPhoneChatStore.append("user", "Как мне быстро спустить голод?");
         VectorPhoneChatStore.append("assistant", "Можно сделать это несколькими игровыми способами.");

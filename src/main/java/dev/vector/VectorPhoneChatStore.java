@@ -179,11 +179,16 @@ public final class VectorPhoneChatStore {
             List<Message> loaded = new ArrayList<>();
             List<Message> legacyMessages = new ArrayList<>();
             boolean containsLegacyRows = false;
+            boolean containsInvalidRows = false;
             try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (line.isBlank()) continue;
                     Message message = parseMessage(line);
-                    if (message == null) continue;
+                    if (message == null) {
+                        containsInvalidRows = true;
+                        continue;
+                    }
                     loaded.add(message);
                     if (!hasCurrentSchema(line)) {
                         containsLegacyRows = true;
@@ -197,22 +202,24 @@ public final class VectorPhoneChatStore {
             List<Message> bounded = trimToStorageLimit(loaded);
             boolean compacted = bounded.size() != loaded.size() || diskBytes > MAX_TRANSCRIPT_BYTES;
             cachedMessages = bounded;
-            if (containsLegacyRows) {
-                // Preserve the old file as a backup, then normalize it in place so
-                // legacy entries remain visible in the phone instead of disappearing
-                // into the shared history during migration.
-                Path backup = file.resolveSibling("chat.jsonl.legacy-" + System.currentTimeMillis());
+            if (containsLegacyRows || containsInvalidRows) {
+                // Keep a forensic copy before normalizing legacy or damaged rows.
+                String suffix = containsLegacyRows ? "legacy-" : "corrupt-";
+                Path backup = file.resolveSibling("chat.jsonl." + suffix + System.currentTimeMillis());
                 Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
                 persistMessages(cachedMessages);
-                archiveLegacyMessages(legacyMessages);
-                System.out.println("[VECTOR] Старая история телефона перенесена и сохранена в телефоне.");
+                if (containsLegacyRows) archiveLegacyMessages(legacyMessages);
+                System.out.println(containsLegacyRows
+                        ? "[VECTOR] Старая история телефона перенесена и сохранена в телефоне."
+                        : "[VECTOR] Повреждённые строки истории телефона пропущены; исходный журнал сохранён в резервной копии.");
             } else if (compacted || loaded.size() >= MAX_MESSAGES) {
                 // Compact oversized historical logs while retaining the newest messages.
                 persistMessages(cachedMessages);
             }
         } catch (IOException | RuntimeException exception) {
-            cachedMessages = List.of();
-            System.err.println("[VECTOR] Не удалось загрузить историю телефона: " + exception.getMessage());
+            if (file != null && Files.exists(file)) transcriptLoadBlocked = true;
+            System.err.println("[VECTOR] Не удалось безопасно загрузить историю телефона; запись заблокирована, исходный файл сохранён: "
+                    + exception.getMessage());
         }
     }
 
