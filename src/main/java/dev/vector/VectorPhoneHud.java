@@ -19,28 +19,29 @@ public final class VectorPhoneHud {
         int x = screenWidth / 2 - 91 - 25;
         int y = screenHeight - 37;
 
-        rounded(context, x - 2, y + 2, 20, 25, 5, 0x80000000);
-        rounded(context, x, y, 17, 24, 5, 0xFF9AAAB5);
-        rounded(context, x + 1, y + 1, 15, 22, 4, 0xFF182532);
-        rounded(context, x + 3, y + 4, 11, 15, 2, 0xFF061522);
-        context.fill(x + 6, y + 2, x + 11, y + 3, 0xFF536B7A);
-        context.fill(x + 7, y + 2, x + 10, y + 2, 0xFFB7D6E4);
-        rounded(context, x + 6, y + 6, 5, 9, 2, 0xFF123E55);
-        context.fill(x + 8, y + 7, x + 9, y + 13, 0xFF72DFF5);
-        context.fill(x + 6, y + 9, x + 11, y + 10, 0xFF72DFF5);
-        context.fill(x + 7, y + 17, x + 10, y + 18, 0xFF9CEBFA);
-        context.fill(x + 8, y + 21, x + 9, y + 22, 0xFFE0EDF3);
+        // Compact iPhone-like handset: metallic bezel, Dynamic Island and chat preview.
+        rounded(context, x - 2, y + 2, 24, 28, 7, 0x80000000);
+        rounded(context, x, y, 21, 27, 7, 0xFFAFBAC2);
+        rounded(context, x + 1, y + 1, 19, 25, 6, 0xFF273847);
+        rounded(context, x + 2, y + 2, 17, 23, 5, 0xFF080F18);
+        rounded(context, x + 4, y + 5, 13, 16, 3, 0xFF102434);
+        rounded(context, x + 7, y + 2, 7, 2, 1, 0xFF020407);
+        context.fill(x + 5, y + 8, x + 6, y + 9, 0xFF71DDF4);
+        rounded(context, x + 7, y + 8, 8, 3, 2, 0xFF27627A);
+        rounded(context, x + 5, y + 13, 9, 2, 1, 0xFF86C8DB);
+        rounded(context, x + 5, y + 17, 6, 2, 1, 0xFF527E93);
+        rounded(context, x + 8, y + 23, 5, 1, 1, 0xFFB9C9D2);
 
         String key = compactKey(VectorClient.getPhoneKeyLabel());
         int keyWidth = client.textRenderer.getWidth(key);
         int capWidth = Math.max(18, keyWidth + 8);
-        int capX = x + 8 - capWidth / 2;
-        int capY = y + 26;
+        int capX = x + 10 - capWidth / 2;
+        int capY = y + 29;
         rounded(context, capX - 1, capY - 1, capWidth + 2, 11, 4, 0xFF020408);
         rounded(context, capX, capY, capWidth, 9, 3, 0xFF52616D);
         rounded(context, capX + 1, capY + 1, capWidth - 2, 7, 2, 0xFF0A1119);
         context.drawCenteredTextWithShadow(client.textRenderer, Text.literal(key),
-                x + 8, capY + 1, 0xFFF0F7FA);
+                x + 10, capY + 1, 0xFFF0F7FA);
     }
 
     static String compactKey(String localizedName) {
