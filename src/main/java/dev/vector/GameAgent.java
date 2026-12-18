@@ -183,8 +183,8 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank() && (!phoneConversation || !VectorPhoneScreen.isOpen()))
-                        recordTurnAsync(request, savedReply, conversationId, phoneConversation);
+                    if (!phoneConversation && !savedReply.isBlank())
+                        recordTurnAsync(request, savedReply, conversationId, false);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -196,8 +196,8 @@ public final class GameAgent {
                     if (session != null) session.cancel();
                     waiting = false;
                     String failureReply = "Ошибка ИИ: " + error;
-                    if (!phoneConversation || !VectorPhoneScreen.isOpen())
-                        recordTurnAsync(request, failureReply, conversationId, phoneConversation);
+                    if (!phoneConversation)
+                        recordTurnAsync(request, failureReply, conversationId, false);
                     VectorHud.setResponse(failureReply);
                     VectorHud.markSpeechFinished();
                 }));
