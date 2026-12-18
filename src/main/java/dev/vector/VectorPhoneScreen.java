@@ -24,6 +24,9 @@ public final class VectorPhoneScreen extends Screen {
     private static volatile long requestSequence;
     private static volatile long activeRequestId;
     private static volatile AIService.PhoneChatRequest activePhoneRequest;
+    private static volatile String activeRequestConversationId = "";
+    private static volatile boolean gameAgentRequestPending;
+    private static volatile long gameAgentRequestId;
     private static volatile Thread phoneRequestWatchdog;
     private static volatile long phoneRequestWatchdogId;
     private static final AtomicLong completedRequestId = new AtomicLong();
@@ -53,8 +56,6 @@ public final class VectorPhoneScreen extends Screen {
     private float phoneScale;
     private float openProgress;
     private int cachedScrollMaximum;
-    private boolean gameAgentRequestPending;
-    private long gameAgentRequestId;
 
     private record Bubble(VectorConversationStore.Message message, List<OrderedText> lines,
                           int width, int height, int top) {}
@@ -147,7 +148,7 @@ public final class VectorPhoneScreen extends Screen {
 
     @Override
     public void tick() {
-        if (gameAgentRequestPending && !GameAgent.isBusy()) finishGameAgentPhoneRequest();
+        tickPendingGameAgent();
         if (closing && System.currentTimeMillis() - closingAt >= CLOSE_DURATION_MS) {
             if (client != null && client.currentScreen == this) client.setScreen(null);
         }
@@ -231,8 +232,10 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
         c.drawText(textRenderer, Text.literal("ЛИЧНЫЙ ДИАЛОГ"), 27, 126, 0xFFDCEAF2, true);
-        c.drawText(textRenderer, Text.literal("АРХИВ НА ПК · КОНТЕКСТ ПЕРЕДАЁТСЯ МОДЕЛИ"),
-                27, 141, 0xFF7395A8, false);
+        String contextPolicy = "local".equalsIgnoreCase(VectorConfig.aiProvider)
+                ? "КОНТЕКСТ ОСТАЁТСЯ ЛОКАЛЬНЫМ"
+                : "КОНТЕКСТ В ОБЛАКО: " + (VectorConfig.shareConversationContext ? "ВКЛ" : "ВЫКЛ");
+        drawReadableText(c, contextPolicy, 27, 141, 0xFF7395A8, false);
 
         VectorConversationStore.Conversation selected = VectorConversationStore.activeConversation();
         String selectedTitle = selected == null ? "Новый диалог" : selected.title();
@@ -696,6 +699,7 @@ public final class VectorPhoneScreen extends Screen {
             inputFocused = true;
             return;
         }
+        activeRequestConversationId = VectorConversationStore.activeConversationId();
         requestPending = true;
         long requestId = ++requestSequence;
         activeRequestId = requestId;
@@ -761,7 +765,18 @@ public final class VectorPhoneScreen extends Screen {
         }
     }
 
-    private void finishGameAgentPhoneRequest() {
+    /** Called from the client tick, not just the screen tick, so closing the phone cannot strand a request. */
+    public static void tickPendingGameAgent() {
+        if (!gameAgentRequestPending) return;
+        if (!requestPending || activeRequestId != gameAgentRequestId) {
+            gameAgentRequestPending = false;
+            gameAgentRequestId = 0L;
+            return;
+        }
+        if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
+    }
+
+    private static void finishGameAgentPhoneRequest() {
         if (!gameAgentRequestPending) return;
         long requestId = gameAgentRequestId;
         gameAgentRequestPending = false;
@@ -832,12 +847,18 @@ public final class VectorPhoneScreen extends Screen {
         final String[] completionStatus = {newStatus};
         synchronized (VectorPhoneScreen.class) {
             if (activeRequestId != requestId || !requestPending) return;
-            if (!VectorConversationStore.appendMessage(role, message)) {
+            String conversationId = activeRequestConversationId;
+            if (conversationId == null || conversationId.isBlank())
+                conversationId = VectorConversationStore.activeConversationId();
+            if (!VectorConversationStore.appendMessageToConversation(conversationId, role, message)) {
                 System.err.println("[VECTOR] Не удалось сохранить ответ телефона в постоянном журнале.");
                 completionStatus[0] = "Ответ не удалось сохранить на диск.";
             }
             requestPending = false;
             activePhoneRequest = null;
+            activeRequestConversationId = "";
+            gameAgentRequestPending = false;
+            gameAgentRequestId = 0L;
         }
 
         MinecraftClient current = MinecraftClient.getInstance();
@@ -871,10 +892,17 @@ public final class VectorPhoneScreen extends Screen {
             AIService.PhoneChatRequest request = activePhoneRequest;
             clearPhoneRequestWatchdog(finishedRequestId);
             if (request != null) request.cancel();
-            VectorConversationStore.appendMessage("error",
+            String conversationId = activeRequestConversationId;
+            if (conversationId == null || conversationId.isBlank())
+                conversationId = VectorConversationStore.activeConversationId();
+            VectorConversationStore.appendMessageToConversation(conversationId, "error",
                     "Соединение с сервером завершилось до получения ответа.");
             requestPending = false;
             activePhoneRequest = null;
+            activeRequestConversationId = "";
+        }
+        gameAgentRequestPending = false;
+        gameAgentRequestId = 0L;
         }
         if (requestSequence > 0L || finishedRequestId > 0L) {
             activeRequestId = ++requestSequence;
