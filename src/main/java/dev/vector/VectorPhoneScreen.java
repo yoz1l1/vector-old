@@ -656,11 +656,12 @@ public final class VectorPhoneScreen extends Screen {
         // Serialize session writes with disconnect/archive. If disconnect wins the
         // lock, the stale callback is rejected; if this callback wins, the message
         // is in the transcript before the disconnect archives it.
+        final String[] completionStatus = {newStatus};
         synchronized (VectorPhoneScreen.class) {
             if (activeRequestId != requestId || !requestPending) return;
             if (!VectorPhoneChatStore.append(role, message)) {
                 System.err.println("[VECTOR] Не удалось сохранить ответ телефона в постоянном журнале.");
-                newStatus = "Ответ не удалось сохранить на диск.";
+                completionStatus[0] = "Ответ не удалось сохранить на диск.";
             }
             requestPending = false;
             activePhoneRequest = null;
@@ -672,7 +673,7 @@ public final class VectorPhoneScreen extends Screen {
             if (activeRequestId != requestId) return;
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
                 screen.syncSessionMessages();
-                screen.status = newStatus;
+                screen.status = completionStatus[0];
                 screen.scrollOffset = 0;
             }
             if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
