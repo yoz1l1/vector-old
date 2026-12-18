@@ -417,7 +417,7 @@ public final class VectorPhoneScreen extends Screen {
         int remainingTextBudget = 6_000;
         int maxTextWidth = 230;
         while (bubbleBuildIndex >= 0 && remainingTextBudget > 0) {
-            VectorPhoneChatStore.Message message = chatMessages.get(bubbleBuildIndex);
+            VectorConversationStore.Message message = chatMessages.get(bubbleBuildIndex);
             // The transcript store enforces the per-message size limit. Keep the
             // complete retained text; never truncate a rendered reply at 1600 chars.
             String visibleText = textForDisplay(message.text());
