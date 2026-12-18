@@ -673,6 +673,21 @@ public final class VectorExtensionStore {
 
     /** Approves a pending extension. Its individual capabilities remain OFF until granted separately. */
     public static synchronized boolean approveExtension(String id) {
+        return approveExtensionInternal(id, java.util.Set.of());
+    }
+
+    /**
+     * Approves a pending module and grants exactly the permissions displayed in
+     * its consent card. No permission outside the module manifest is accepted.
+     */
+    public static synchronized boolean approveExtensionWithConsent(String id) {
+        Map<String, Boolean> declared = VectorPermissionStore.getExtensionPermissions(id);
+        if (declared.isEmpty() && (!isRegistered(id)
+                || !"pending_approval".equals(getStatus(id)))) return false;
+        return approveExtensionInternal(id, new java.util.LinkedHashSet<>(declared.keySet()));
+    }
+
+    private static boolean approveExtensionInternal(String id, Set<String> consentedPermissions) {
         if (!isRegistered(id) || !"pending_approval".equals(getStatus(id))) return false;
         try {
             if (!validatePendingPackage(id)) {
@@ -696,6 +711,10 @@ public final class VectorExtensionStore {
             approvalGrants.add("chat_read");
             approvalGrants.add("hud_notify");
         }
+        Map<String, Boolean> declaredPermissions = VectorPermissionStore.getExtensionPermissions(id);
+        if (!declaredPermissions.keySet().containsAll(consentedPermissions)) return false;
+        approvalGrants.addAll(consentedPermissions);
+        if (!declaredPermissions.keySet().containsAll(approvalGrants)) return false;
         if (!setApprovalGrants(id, approvalGrants, true)) {
             setApprovalGrants(id, approvalGrants, false);
             return false;
