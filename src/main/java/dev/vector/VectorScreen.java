@@ -56,6 +56,108 @@ public final class VectorScreen extends Screen {
         loadPickerColor();
     }
 
+    static float fitUiScale(float requested, int screenWidth, int screenHeight) {
+        float safeRequested = Float.isFinite(requested)
+                ? MathHelper.clamp(requested, 0.55f, 1.20f) : 0.82f;
+        int baseWidth = Math.max(1, Math.min(760, screenWidth - 24));
+        int baseHeight = Math.max(1, Math.min(440, screenHeight - 24));
+        float availableWidth = Math.max(1f, screenWidth - 24f);
+        float availableHeight = Math.max(1f, screenHeight - 24f);
+        float fitWidth = availableWidth / (baseWidth + 6f);
+        float fitHeight = availableHeight / (baseHeight + 6f);
+        return Math.max(0.01f, Math.min(safeRequested, Math.min(fitWidth, fitHeight)));
+    }
+
+    static float normalizeUiTextScale(float requested) {
+        return Float.isFinite(requested)
+                ? MathHelper.clamp(requested, 0.80f, 1.35f) : 1.0f;
+    }
+
+    static float uiTextWidthMultiplier(float scale, boolean bold) {
+        return normalizeUiTextScale(scale) * (bold ? 1.08f : 1.0f);
+    }
+
+    static int textWidthBudget(int availablePixels, float scale, boolean bold) {
+        if (availablePixels <= 0) return 0;
+        return Math.max(1, (int)Math.floor(availablePixels / uiTextWidthMultiplier(scale, bold)));
+    }
+
+    private float effectiveUiTextScale() {
+        return normalizeUiTextScale(VectorConfig.uiTextScale);
+    }
+
+    private int effectiveUiTextWidth(String value) {
+        return Math.max(0, (int)Math.ceil(textRenderer.getWidth(value)
+                * uiTextWidthMultiplier(effectiveUiTextScale(), VectorConfig.uiTextBold)));
+    }
+
+    private int effectiveUiTextWidth(Text value) {
+        return Math.max(0, (int)Math.ceil(textRenderer.getWidth(styleUiText(value))
+                * effectiveUiTextScale()));
+    }
+
+    private int effectiveUiTextWidth(net.minecraft.text.OrderedText value) {
+        return Math.max(0, (int)Math.ceil(textRenderer.getWidth(value) * effectiveUiTextScale()));
+    }
+
+    private Text styleUiText(Text value) {
+        if (value == null || !VectorConfig.uiTextBold) return value == null ? Text.empty() : value;
+        return value.copy().styled(style -> style.withBold(true));
+    }
+
+    private Text fitUiText(Text value, int availablePixels) {
+        Text styled = styleUiText(value);
+        int budget = textWidthBudget(availablePixels, effectiveUiTextScale(), VectorConfig.uiTextBold);
+        return textRenderer.trimToWidth(styled, Math.max(1, budget));
+    }
+
+    private String trimUiString(String value, int availablePixels) {
+        String safe = value == null ? "" : value;
+        int budget = textWidthBudget(availablePixels, effectiveUiTextScale(), VectorConfig.uiTextBold);
+        return textRenderer.trimToWidth(safe, Math.max(1, budget));
+    }
+
+    private java.util.List<net.minecraft.text.OrderedText> wrapUiLines(Text value, int availablePixels) {
+        return textRenderer.wrapLines(styleUiText(value),
+                Math.max(1, textWidthBudget(availablePixels, effectiveUiTextScale(), VectorConfig.uiTextBold)));
+    }
+
+    private int uiTextLineStep(int baseStep) {
+        return Math.max(baseStep, (int)Math.ceil(baseStep * effectiveUiTextScale()));
+    }
+
+    private void drawUiText(DrawContext c, Text value, int x, int y, int color, boolean shadow) {
+        int available = Math.max(1, panelX + panelWidth - 18 - x);
+        drawUiText(c, value, x, y, color, shadow, available);
+    }
+
+    private void drawUiText(DrawContext c, Text value, int x, int y, int color,
+                            boolean shadow, int maxWidth) {
+        Text fitted = fitUiText(value, Math.max(1, maxWidth));
+        float scale = effectiveUiTextScale();
+        c.getMatrices().push();
+        c.getMatrices().translate(x, y, 0);
+        c.getMatrices().scale(scale, scale, 1f);
+        c.drawText(textRenderer, fitted, 0, 0, color, shadow);
+        c.getMatrices().pop();
+    }
+
+    private void drawUiText(DrawContext c, net.minecraft.text.OrderedText value,
+                            int x, int y, int color, boolean shadow) {
+        int available = Math.max(1, panelX + panelWidth - 18 - x);
+        drawUiText(c, value, x, y, color, shadow, available);
+    }
+
+    private void drawUiText(DrawContext c, net.minecraft.text.OrderedText value,
+                            int x, int y, int color, boolean shadow, int maxWidth) {
+        float scale = effectiveUiTextScale();
+        c.getMatrices().push();
+        c.getMatrices().translate(x, y, 0);
+        c.getMatrices().scale(scale, scale, 1f);
+        c.drawText(textRenderer, value, 0, 0, color, shadow);
+        c.getMatrices().pop();
+    }
+
     /** Opens the existing extension/plugin manager from the tools launcher. */
     public void openModulesTab() {
         tab = Tab.MODULES;
@@ -81,13 +183,13 @@ public final class VectorScreen extends Screen {
 
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
-        float uiScale = Math.max(0.55f, Math.min(1.0f, VectorConfig.uiScale));
+        float uiScale = fitUiScale(VectorConfig.uiScale, width, height);
         mouseX = Math.round((mouseX - width / 2.0f) / uiScale + width / 2.0f);
         mouseY = Math.round((mouseY - height / 2.0f) / uiScale + height / 2.0f);
         pointerX = mouseX;
         pointerY = mouseY;
-        panelWidth = Math.min(760, width - 24);
-        panelHeight = Math.min(440, height - 24);
+        panelWidth = Math.max(1, Math.min(760, width - 24));
+        panelHeight = Math.max(1, Math.min(440, height - 24));
         panelX = (width - panelWidth) / 2;
         panelY = (height - panelHeight) / 2;
 
@@ -115,8 +217,8 @@ public final class VectorScreen extends Screen {
         c.getMatrices().translate(panelX + 20, panelY + 22, 0);
         c.getMatrices().scale(1.08f, 1.08f, 1f);
         c.getMatrices().translate(-(panelX + 20), -(panelY + 22), 0);
-        c.drawText(textRenderer, Text.literal("V.E.C.T.O.R."), panelX + 20, panelY + 15, 0xFFFFFFFF, true);
-        c.drawText(textRenderer, Text.literal("PERSONAL AI INTERFACE  /  MINECRAFT CLIENT"), panelX + 20, panelY + 29, 0xFFB7CFDF, false);
+        drawUiText(c, Text.literal("V.E.C.T.O.R."), panelX + 20, panelY + 15, 0xFFFFFFFF, true);
+        drawUiText(c, Text.literal("PERSONAL AI INTERFACE  /  MINECRAFT CLIENT"), panelX + 20, panelY + 29, 0xFFB7CFDF, false);
         c.getMatrices().pop();
         drawIsland(c, mouseX, mouseY, accent);
 
@@ -150,10 +252,10 @@ public final class VectorScreen extends Screen {
             }
             String index = "0" + (i + 1);
             int textY = ty - 4;
-            c.drawText(textRenderer, Text.literal(index), panelX + 25, textY,
+            drawUiText(c, Text.literal(index), panelX + 25, textY,
                     selected ? accent : 0xFF7892A4, false);
-            c.drawText(textRenderer, Text.literal(labels[i]), panelX + 48, textY,
-                    selected || hover ? 0xFFFFFFFF : 0xFFC5D6E2, false);
+            drawUiText(c, Text.literal(labels[i]), panelX + 48, textY,
+                    selected || hover ? 0xFFFFFFFF : 0xFFC5D6E2, false, itemW - 38);
             c.getMatrices().pop();
         }
 
@@ -163,8 +265,8 @@ public final class VectorScreen extends Screen {
         c.getMatrices().translate(x, y + 9, 0);
         c.getMatrices().scale(1.10f, 1.10f, 1f);
         c.getMatrices().translate(-x, -(y + 9), 0);
-        c.drawText(textRenderer, Text.literal(tabTitle()), x, y, 0xFFFFFFFF, true);
-        c.drawText(textRenderer, Text.literal("VECTOR CONTROL PANEL  /  MODULE " + String.format(java.util.Locale.ROOT, "%02d", tab.ordinal() + 1)),
+        drawUiText(c, Text.literal(tabTitle()), x, y, 0xFFFFFFFF, true);
+        drawUiText(c, Text.literal("VECTOR CONTROL PANEL  /  MODULE " + String.format(java.util.Locale.ROOT, "%02d", tab.ordinal() + 1)),
                 x + 1, y + 12, 0xFF829BAC, false);
         c.getMatrices().pop();
         c.fill(x, y + 25, panelX + panelWidth - 20, y + 26, outline);
@@ -194,7 +296,7 @@ public final class VectorScreen extends Screen {
         }
         c.getMatrices().pop();
         c.disableScissor();
-        c.drawText(textRenderer, Text.literal(VectorPhoneHud.compactKey(VectorClient.getMenuKeyLabel()) + "  /  ЗАКРЫТЬ"),
+        drawUiText(c, Text.literal(VectorPhoneHud.compactKey(VectorClient.getMenuKeyLabel()) + "  /  ЗАКРЫТЬ"),
                 panelX + panelWidth - 100, panelY + panelHeight - 24, 0xFF91A9B8, false);
         c.getMatrices().pop();
         super.render(c, mouseX, mouseY, delta);
@@ -205,7 +307,7 @@ public final class VectorScreen extends Screen {
         int x = panelX + (panelWidth - w) / 2, y = panelY + 8;
         boolean hover = inside(mx, my, x, y, x + w, y + h);
         drawRounded(c, x, y, w, h, 14, 0xFF070C12);
-        c.drawText(textRenderer, Text.literal("●  VECTOR  /  " + (VectorConfig.aiEnabled ? "ONLINE" : "STANDBY")),
+        drawUiText(c, Text.literal("●  VECTOR  /  " + (VectorConfig.aiEnabled ? "ONLINE" : "STANDBY")),
                 x + 12, y + 9, hover ? 0xFFFFFFFF : 0xFFBBD3E2, false);
         long t = System.currentTimeMillis();
         for (int i = 0; i < 4; i++) {
@@ -219,7 +321,7 @@ public final class VectorScreen extends Screen {
             renderExtensionAccess(c, x, y, accent);
             return;
         }
-        c.drawText(textRenderer, Text.literal("ЗАДАЙ ХАРАКТЕР VECTOR"), x, y, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("ЗАДАЙ ХАРАКТЕР VECTOR"), x, y, 0xFF8BE0FF, false);
         int boxY = y + 38;
         drawRounded(c, x, boxY, 520, 96, 10, 0xAA0A151F);
         drawRounded(c, x + 1, boxY + 1, 518, 94, 9, promptFocused ? 0xFF365F75 : 0xFF263D4D);
@@ -230,19 +332,19 @@ public final class VectorScreen extends Screen {
         boolean caretDrawn = false;
         for (int i = start; i < lines.length && lineY < boxY + 87; i++) {
             java.util.List<net.minecraft.text.OrderedText> wrappedLines =
-                    textRenderer.wrapLines(Text.literal(lines[i]), 496);
+                    wrapUiLines(Text.literal(lines[i]), 496);
             for (int j = 0; j < wrappedLines.size(); j++) {
                 if (lineY >= boxY + 87) break;
                 var wrapped = wrappedLines.get(j);
-                c.drawText(textRenderer, wrapped, x + 12, lineY, 0xFFE6F1F7, false);
+                drawUiText(c, wrapped, x + 12, lineY, 0xFFE6F1F7, false);
                 boolean caretVisible = promptFocused && i == lines.length - 1
                         && j == wrappedLines.size() - 1 && (System.currentTimeMillis() / 500L) % 2L == 0L;
                 if (caretVisible) {
-                    int caretX = x + 12 + textRenderer.getWidth(wrapped);
+                    int caretX = x + 12 + effectiveUiTextWidth(wrapped);
                     c.fill(caretX, lineY - 1, caretX + 1, lineY + 8, 0xFF8BE0FF);
                     caretDrawn = true;
                 }
-                lineY += 10;
+                lineY += uiTextLineStep(10);
             }
         }
         if (promptFocused && !caretDrawn && lineY < boxY + 87
@@ -251,7 +353,7 @@ public final class VectorScreen extends Screen {
         }
         drawButton(c, x, boxY + 102, 170, 26, "СОХРАНИТЬ ХАРАКТЕР", accent);
         drawButton(c, x + 182, boxY + 102, 150, 26, "ОЧИСТИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · Включай только нужные возможности"), x, boxY + 135, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("РАЗРЕШЕНИЯ · Включай только нужные возможности"), x, boxY + 135, 0xFF8BE0FF, false);
         drawButton(c, x, boxY + 153, 250, 27, "ИНВЕНТАРЬ: " + (VectorConfig.permissionInventory ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x + 266, boxY + 153, 250, 27, "ВЫБРАСЫВАНИЕ: " + (VectorConfig.permissionDrop ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x, boxY + 183, 250, 27, "НАСТРОЙКИ ИГРЫ: " + (VectorConfig.permissionSettings ? "ВКЛ" : "ВЫКЛ"), accent);
@@ -263,14 +365,14 @@ public final class VectorScreen extends Screen {
     private void renderExtensionAccess(DrawContext c, int x, int y, int accent) {
         drawButton(c, x, y, 220, 25, "← ОСНОВНЫЕ РАЗРЕШЕНИЯ", accent);
         drawButton(c, x + 230, y, 260, 25, "МОИ НАБОРЫ РАЗРЕШЕНИЙ", accent);
-        c.drawText(textRenderer, Text.literal("ДОСТУП РАСШИРЕНИЙ"), x, y + 38, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Каждое разрешение выключено по умолчанию и применяется сразу после сохранения."),
+        drawUiText(c, Text.literal("ДОСТУП РАСШИРЕНИЙ"), x, y + 38, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("Каждое разрешение выключено по умолчанию и применяется сразу после сохранения."),
                 x, y + 52, 0xFFB8CCD9, false);
 
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
         if (ids.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Нет установленных расширений. Создай модуль во вкладке МОДУЛИ."),
+            drawUiText(c, Text.literal("Нет установленных расширений. Создай модуль во вкладке МОДУЛИ."),
                     x, y + 88, 0xFF91A9B8, false);
             return;
         }
@@ -292,12 +394,12 @@ public final class VectorScreen extends Screen {
 
         selectedExtensionIndex = Math.max(0, Math.min(selectedExtensionIndex, ids.size() - 1));
         String selectedId = ids.get(selectedExtensionIndex);
-        c.drawText(textRenderer, Text.literal("РАЗРЕШЕНИЯ · " + VectorExtensionStore.getDisplayName(selectedId)),
+        drawUiText(c, Text.literal("РАЗРЕШЕНИЯ · " + VectorExtensionStore.getDisplayName(selectedId)),
                 x, y + 132, 0xFF8BE0FF, false);
         boolean extensionActive = VectorPermissionStore.isExtensionEnabled(selectedId)
                 && "installed".equals(VectorExtensionStore.getStatus(selectedId));
         if (!extensionActive) {
-            c.drawText(textRenderer, Text.literal("Сначала одобри и включи расширение во вкладке МОДУЛИ."),
+            drawUiText(c, Text.literal("Сначала одобри и включи расширение во вкладке МОДУЛИ."),
                     x, y + 151, 0xFFFFC58B, false);
         }
 
@@ -315,7 +417,7 @@ public final class VectorScreen extends Screen {
         extensionPermissionPage = Math.max(0, Math.min(extensionPermissionPage, pageCount - 1));
         int start = extensionPermissionPage * 2;
         if (entries.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Расширение не объявило разрешений."), x, y + 178, 0xFF91A9B8, false);
+            drawUiText(c, Text.literal("Расширение не объявило разрешений."), x, y + 178, 0xFF91A9B8, false);
             return;
         }
         for (int i = start; i < Math.min(start + 2, entries.size()); i++) {
@@ -327,12 +429,12 @@ public final class VectorScreen extends Screen {
                     label + "  ·  " + (permission.getValue() ? "ВКЛЮЧЕНО" : "ВЫКЛЮЧЕНО"), accent);
             String description = descriptions.getOrDefault(id, "");
             if (!description.isBlank()) {
-                c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(description, 246)),
+                drawUiText(c, Text.literal(trimUiString(description, 246)),
                         px, y + 203, 0xFF91A9B8, false);
             }
         }
         if (pageCount > 1) {
-            c.drawText(textRenderer, Text.literal((extensionPermissionPage + 1) + "/" + pageCount),
+            drawUiText(c, Text.literal((extensionPermissionPage + 1) + "/" + pageCount),
                     x + 390, y + 244, 0xFFB8CCD9, false);
             drawButton(c, x + 420, y + 238, 34, 22, "‹", accent);
             drawButton(c, x + 460, y + 238, 34, 22, "›", accent);
@@ -343,16 +445,16 @@ public final class VectorScreen extends Screen {
         int orbX = x + 120, orbY = y + 132;
         drawOrb(c, orbX, orbY, accent);
         int infoX = x + 270;
-        c.drawText(textRenderer, Text.literal("V.E.C.T.O.R."), infoX, y + 46, 0xFFFFFFFF, true);
-        c.drawText(textRenderer, Text.literal("PERSONAL AI COMPANION"), infoX, y + 65, accent, false);
-        c.drawText(textRenderer, Text.literal("Голосовой интерфейс для Minecraft"), infoX, y + 91, 0xFFD4E2EB, false);
+        drawUiText(c, Text.literal("V.E.C.T.O.R."), infoX, y + 46, 0xFFFFFFFF, true);
+        drawUiText(c, Text.literal("PERSONAL AI COMPANION"), infoX, y + 65, accent, false);
+        drawUiText(c, Text.literal("Голосовой интерфейс для Minecraft"), infoX, y + 91, 0xFFD4E2EB, false);
         drawLine(c, "ГОЛОС", VectorConfig.voiceEnabled ? "АКТИВЕН" : "ОТКЛЮЧЁН", infoX, y + 125);
         drawLine(c, "РАСПОЗНАВАНИЕ", "VOSK / LOCAL", infoX, y + 148);
         drawLine(c, "ОЗВУЧКА", "PIPER / LOCAL", infoX, y + 171);
         drawLine(c, "НЕЙРОСЕТЬ", aiStatus(), infoX, y + 194);
         c.fill(x, y + 244, panelX + panelWidth - 22, y + 286, 0x553A5669);
-        c.drawText(textRenderer, Text.literal("УДЕРЖИВАЙ " + keyName(VectorConfig.pushToTalkKey) + " ДЛЯ РАЗГОВОРА"), x + 12, y + 254, 0xFFE0EDF4, false);
-        c.drawText(textRenderer, Text.literal("Распознавание и озвучка выполняются локально."), x + 12, y + 269, 0xFFB8CCD9, false);
+        drawUiText(c, Text.literal("УДЕРЖИВАЙ " + keyName(VectorConfig.pushToTalkKey) + " ДЛЯ РАЗГОВОРА"), x + 12, y + 254, 0xFFE0EDF4, false);
+        drawUiText(c, Text.literal("Распознавание и озвучка выполняются локально."), x + 12, y + 269, 0xFFB8CCD9, false);
     }
     /**
      * A lightweight pseudo-volumetric neural sphere. The mesh is projected in 3D,
@@ -504,7 +606,7 @@ public final class VectorScreen extends Screen {
 
     private void renderVoice(DrawContext c, int x, int y, int accent) {
         int rightX = x + 272;
-        c.drawText(textRenderer, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("ВХОДЯЩИЙ ГОЛОС"), x, y, 0xFF8BE0FF, false);
         drawColumnLine(c, "МИКРОФОН", VectorConfig.voiceEnabled ? "АКТИВЕН" : "ОТКЛЮЧЁН", x, 260, y + 27);
         drawColumnLine(c, "РАСПОЗНАВАНИЕ", "VOSK / LOCAL", x, 260, y + 51);
         drawButton(c, x, y + 76, 260, 28,
@@ -521,7 +623,7 @@ public final class VectorScreen extends Screen {
                 "ОБРАЩЕНИЕ: " + ("english".equalsIgnoreCase(VectorConfig.voiceAddressStyle) ? "СЭР / МИСС" : "ГОСПОДИН / ГОСПОЖА"), accent);
 
         c.fill(rightX - 14, y - 2, rightX - 13, y + 248, 0x66527A91);
-        c.drawText(textRenderer, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("ЛОКАЛЬНАЯ ОЗВУЧКА"), rightX, y, 0xFF8BE0FF, false);
         drawColumnLine(c, "ДВИЖОК", "PIPER TTS", rightX, 255, y + 27);
         drawButton(c, rightX, y + 46, 255, 28,
                 "ГОЛОС: " + VoiceOutput.getVoiceLabel(VectorConfig.ttsVoice), accent);
@@ -532,14 +634,14 @@ public final class VectorScreen extends Screen {
         drawSlider(c, rightX, y + 194, 255, "ГРОМКОСТЬ ОЗВУЧКИ", VectorConfig.ttsVolume);
         String status = VoiceOutput.getLastError();
         int statusColor = status.contains("ГОТОВ") ? 0xFF8BF0BD : 0xFFFFC58B;
-        var statusLines = textRenderer.wrapLines(Text.literal(status), 255);
+        var statusLines = wrapUiLines(Text.literal(status), 255);
         int statusY = y + 226;
         int maxStatusLines = Math.max(1, Math.min(5, (panelY + panelHeight - 12 - statusY) / 10));
         for (int i = 0; i < Math.min(statusLines.size(), maxStatusLines); i++) {
-            c.drawText(textRenderer, statusLines.get(i), rightX, statusY + i * 10, statusColor, false);
+            drawUiText(c, statusLines.get(i), rightX, statusY + i * uiTextLineStep(10), statusColor, false);
         }
         if (statusLines.size() > maxStatusLines) {
-            c.drawText(textRenderer, Text.literal("…"), rightX + 245, statusY + (maxStatusLines - 1) * 10,
+            drawUiText(c, Text.literal("…"), rightX + 245, statusY + (maxStatusLines - 1) * 10,
                     statusColor, false);
         }
     }
@@ -547,12 +649,12 @@ public final class VectorScreen extends Screen {
     private void renderAI(DrawContext c, int x, int y, int accent) {
         drawLine(c, "ПОДКЛЮЧЕНИЕ", aiStatus(), x, y);
         drawButton(c, x, y + 27, 330, 27, "ОСНОВНАЯ СЕТЬ: " + VectorConfig.aiProvider.toUpperCase() + "  /  СМЕНИТЬ", accent);
-        c.drawText(textRenderer, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "ФАЙЛ МОДЕЛИ (GGUF)" : "МОДЕЛЬ"), x, y + 66, 0xFFE2EDF4, false);
+        drawUiText(c, Text.literal("local".equalsIgnoreCase(VectorConfig.aiProvider) ? "ФАЙЛ МОДЕЛИ (GGUF)" : "МОДЕЛЬ"), x, y + 66, 0xFFE2EDF4, false);
         drawInput(c, x, y + 80, 330, 25, modelDraft, modelFocused);
-        c.drawText(textRenderer, Text.literal("GROQ API KEY"), x, y + 117, 0xFFE2EDF4, false);
+        drawUiText(c, Text.literal("GROQ API KEY"), x, y + 117, 0xFFE2EDF4, false);
         String groqLabel = groqKeyDraft.isEmpty() ? (VectorConfig.groqApiKey.isBlank() ? "Вставь ключ Groq" : "Ключ Groq сохранён") : "•".repeat(Math.min(groqKeyDraft.length(), 38));
         drawInput(c, x, y + 130, 330, 25, groqLabel, groqKeyFocused);
-        c.drawText(textRenderer, Text.literal("GEMINI API KEY"), x, y + 164, 0xFFE2EDF4, false);
+        drawUiText(c, Text.literal("GEMINI API KEY"), x, y + 164, 0xFFE2EDF4, false);
         String geminiLabel = geminiKeyDraft.isEmpty() ? (VectorConfig.geminiApiKey.isBlank() ? "Вставь ключ Gemini" : "Ключ Gemini сохранён") : "•".repeat(Math.min(geminiKeyDraft.length(), 38));
         drawInput(c, x, y + 177, 330, 25, geminiLabel, geminiKeyFocused);
         drawButton(c, x, y + 215, 158, 27, "СОХРАНИТЬ КЛЮЧИ", accent);
@@ -563,35 +665,35 @@ public final class VectorScreen extends Screen {
                     LocalQwenInstaller.isRunning() ? "УСТАНОВКА ЛОКАЛЬНОЙ QWEN..." : "УСТАНОВИТЬ / ПРОВЕРИТЬ QWEN", accent);
             String installStatus = LocalQwenInstaller.getStatus();
             int statusY = y + 320;
-            var statusLines = textRenderer.wrapLines(Text.literal(installStatus), 330);
+            var statusLines = wrapUiLines(Text.literal(installStatus), 330);
             for (int i = 0; i < Math.min(2, statusLines.size()); i++) {
-                c.drawText(textRenderer, statusLines.get(i), x, statusY + i * 10, 0xFFB5C9D8, false);
+                drawUiText(c, statusLines.get(i), x, statusY + i * uiTextLineStep(10), 0xFFB5C9D8, false);
             }
         } else {
             drawButton(c, x, y + 286, 330, 27,
                     "КОНТЕКСТ В ОБЛАКО: " + (VectorConfig.shareConversationContext ? "ВКЛ" : "ВЫКЛ"), accent);
-            c.drawText(textRenderer, Text.literal("По умолчанию история и сохранённые факты не отправляются внешним провайдерам."),
+            drawUiText(c, Text.literal("По умолчанию история и сохранённые факты не отправляются внешним провайдерам."),
                     x, y + 320, 0xFFB5C9D8, false);
         }
     }
 
     private void renderQwen(DrawContext c, int x, int y, int accent) {
-        c.drawText(textRenderer, Text.literal("СОСТОЯНИЕ ЛОКАЛЬНОЙ МОДЕЛИ"), x, y, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("СОСТОЯНИЕ ЛОКАЛЬНОЙ МОДЕЛИ"), x, y, 0xFF8BE0FF, false);
         drawLine(c, "СЕРВЕР", LocalQwenRuntime.getStatus(), x, y + 27);
         drawLine(c, "ПАМЯТЬ", LocalQwenRuntime.getMemoryModeStatus(), x, y + 51);
         drawLine(c, "GGUF", LocalQwenRuntime.getModelFileStatus(), x, y + 75);
         drawLine(c, "ТАЙМЕР", LocalQwenRuntime.getIdleStatus(), x, y + 99);
         long unloadMinutes = LocalQwenRuntime.getUnloadAfterMinutes();
         drawLine(c, "АВТОВЫГРУЗКА", unloadMinutes == 0 ? "отключена" : unloadMinutes + " мин бездействия", x, y + 123);
-        c.drawText(textRenderer, Text.literal("РЕЖИМ ЗАГРУЗКИ МОДЕЛИ"), x, y + 158, 0xFF8BE0FF, false);
-        var info = textRenderer.wrapLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
+        drawUiText(c, Text.literal("РЕЖИМ ЗАГРУЗКИ МОДЕЛИ"), x, y + 158, 0xFF8BE0FF, false);
+        var info = wrapUiLines(Text.literal(LocalQwenRuntime.getMappedMemoryInfo()), 430);
         for (int i = 0; i < Math.min(3, info.size()); i++)
-            c.drawText(textRenderer, info.get(i), x, y + 177 + i * 11, 0xFFB5C9D8, false);
-        c.drawText(textRenderer, Text.literal("Точный лимит RAM не задан: фактическое потребление зависит от Windows, контекста и модели."),
+            drawUiText(c, info.get(i), x, y + 177 + i * uiTextLineStep(11), 0xFFB5C9D8, false);
+        drawUiText(c, Text.literal("Точный лимит RAM не задан: фактическое потребление зависит от Windows, контекста и модели."),
                 x, y + 222, 0xFFFFC58B, false);
-        c.drawText(textRenderer, Text.literal("После ответа сервер остаётся готовым; по таймеру процесс полностью завершится."),
+        drawUiText(c, Text.literal("После ответа сервер остаётся готовым; по таймеру процесс полностью завершится."),
                 x, y + 240, 0xFFB5C9D8, false);
-        c.drawText(textRenderer, Text.literal("Фактическая RAM процесса llama.cpp отдельно пока не измеряется."),
+        drawUiText(c, Text.literal("Фактическая RAM процесса llama.cpp отдельно пока не измеряется."),
                 x, y + 258, 0xFF91A9B8, false);
     }
 
@@ -599,9 +701,9 @@ public final class VectorScreen extends Screen {
         drawButton(c, x, y, 104, 24, "ФАКТЫ", accent);
         drawButton(c, x + 114, y, 112, 24, "ИСТОРИЯ", accent);
         if (memoryHistoryView) {
-            c.drawText(textRenderer, Text.literal("ИСТОРИЯ ДИАЛОГОВ · ГОЛОС И ТЕЛЕФОН"),
+            drawUiText(c, Text.literal("ИСТОРИЯ ДИАЛОГОВ · ГОЛОС И ТЕЛЕФОН"),
                     x, y + 31, 0xFF8BE0FF, false);
-            c.drawText(textRenderer, Text.literal("Переписка хранится локально на этом компьютере."),
+            drawUiText(c, Text.literal("Переписка хранится локально на этом компьютере."),
                     x, y + 45, 0xFFB5C9D8, false);
             if (cachedHistoryEntries == null) {
                 cachedHistoryEntries = new java.util.ArrayList<>(VectorMemoryStore.recentHistory(100));
@@ -611,7 +713,7 @@ public final class VectorScreen extends Screen {
             int pageCount = Math.max(1, (entries.size() + 4) / 5);
             historyPage = Math.max(0, Math.min(historyPage, pageCount - 1));
             if (entries.isEmpty()) {
-                c.drawText(textRenderer, Text.literal("История пока пуста. Поговори с VECTOR голосом или в телефоне."),
+                drawUiText(c, Text.literal("История пока пуста. Поговори с VECTOR голосом или в телефоне."),
                         x, y + 72, 0xFFB8CCD9, false);
             } else {
                 int start = historyPage * 5;
@@ -625,36 +727,36 @@ public final class VectorScreen extends Screen {
                                 .withZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.Instant.ofEpochMilli(timestamp))
                             : "ДИАЛОГ";
-                    c.drawText(textRenderer, Text.literal(stamp), x + 8, rowY + 4, 0xFF8BE0FF, false);
+                    drawUiText(c, Text.literal(stamp), x + 8, rowY + 4, 0xFF8BE0FF, false);
                     String user = entry.has("user") ? entry.get("user").getAsString() : "";
                     String assistant = entry.has("assistant") ? entry.get("assistant").getAsString() : "";
-                    c.drawText(textRenderer, Text.literal("ТЫ: " + textRenderer.trimToWidth(user, 486)),
+                    drawUiText(c, Text.literal("ТЫ: " + trimUiString(user, 486)),
                             x + 8, rowY + 15, 0xFFE1EAF0, false);
-                    c.drawText(textRenderer, Text.literal("VECTOR: " + textRenderer.trimToWidth(assistant, 462)),
+                    drawUiText(c, Text.literal("VECTOR: " + trimUiString(assistant, 462)),
                             x + 8, rowY + 26, 0xFFB8D8E7, false);
                 }
             }
             if (pageCount > 1) {
-                c.drawText(textRenderer, Text.literal((historyPage + 1) + " / " + pageCount),
+                drawUiText(c, Text.literal((historyPage + 1) + " / " + pageCount),
                         x + 205, y + 269, 0xFFB8CCD9, false);
                 drawButton(c, x + 150, y + 262, 38, 25, "‹", accent);
                 drawButton(c, x + 272, y + 262, 38, 25, "›", accent);
             }
-            c.drawText(textRenderer, Text.literal("Записей диалога: " + entries.size()
+            drawUiText(c, Text.literal("Записей диалога: " + entries.size()
                     + (entries.size() == 100 ? "+" : "")), x, y + 294, 0xFF91A9B8, false);
             return;
         }
 
-        c.drawText(textRenderer, Text.literal("СОХРАНЁННЫЕ ФАКТЫ · ЛОКАЛЬНО НА ЭТОМ ПК"),
+        drawUiText(c, Text.literal("СОХРАНЁННЫЕ ФАКТЫ · ЛОКАЛЬНО НА ЭТОМ ПК"),
                 x, y + 31, 0xFF8BE0FF, false);
-        c.drawText(textRenderer, Text.literal("Закреплённые записи можно удалить вручную."),
+        drawUiText(c, Text.literal("Закреплённые записи можно удалить вручную."),
                 x, y + 45, 0xFFB5C9D8, false);
         if (cachedMemoryEntries == null) cachedMemoryEntries = VectorMemoryStore.recentMemories(100);
         java.util.List<com.google.gson.JsonObject> entries = cachedMemoryEntries;
         int pageCount = Math.max(1, (entries.size() + 4) / 5);
         memoryPage = Math.max(0, Math.min(memoryPage, pageCount - 1));
         if (entries.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Пока нет сохранённых фактов."), x, y + 72, 0xFFB8CCD9, false);
+            drawUiText(c, Text.literal("Пока нет сохранённых фактов."), x, y + 72, 0xFFB8CCD9, false);
         } else {
             int start = memoryPage * 5;
             for (int i = start; i < Math.min(start + 5, entries.size()); i++) {
@@ -664,11 +766,11 @@ public final class VectorScreen extends Screen {
                 String category = entry.has("category") ? entry.get("category").getAsString() : "general";
                 boolean pinned = entry.has("pinned") && entry.get("pinned").getAsBoolean();
                 int importance = entry.has("importance") ? entry.get("importance").getAsInt() : 1;
-                c.drawText(textRenderer, Text.literal(category.toUpperCase(java.util.Locale.ROOT)
+                drawUiText(c, Text.literal(category.toUpperCase(java.util.Locale.ROOT)
                                 + " · ВАЖНОСТЬ " + importance + (pinned ? " · ЗАКРЕПЛЕНО" : "")),
                         x + 8, rowY + 4, 0xFF8BE0FF, false);
                 String content = entry.get("content").getAsString();
-                c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(content, 405)),
+                drawUiText(c, Text.literal(trimUiString(content, 405)),
                         x + 8, rowY + 19, 0xFFE1EAF0, false);
                 String deleteLabel = content.equals(pendingDeleteMemory)
                         && System.currentTimeMillis() < pendingDeleteMemoryUntil ? "ТОЧНО?" : "УДАЛИТЬ";
@@ -676,12 +778,12 @@ public final class VectorScreen extends Screen {
             }
         }
         if (pageCount > 1) {
-            c.drawText(textRenderer, Text.literal((memoryPage + 1) + " / " + pageCount),
+            drawUiText(c, Text.literal((memoryPage + 1) + " / " + pageCount),
                     x + 205, y + 269, 0xFFB8CCD9, false);
             drawButton(c, x + 150, y + 262, 38, 25, "‹", accent);
             drawButton(c, x + 272, y + 262, 38, 25, "›", accent);
         }
-        c.drawText(textRenderer, Text.literal("Сохранённых фактов: " + entries.size()
+        drawUiText(c, Text.literal("Сохранённых фактов: " + entries.size()
                 + (entries.size() == 100 ? "+" : "")), x, y + 294, 0xFF91A9B8, false);
     }
     private void renderModules(DrawContext c, int x, int y, int accent) {
@@ -692,7 +794,7 @@ public final class VectorScreen extends Screen {
         drawModule(c, "INVENTORY ASSISTANT", "ДОСТУПЕН", true, accent);
 
         int sectionY = y + 158;
-        c.drawText(textRenderer, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
+        drawUiText(c, Text.literal("УСТАНОВЛЕННЫЕ РАСШИРЕНИЯ"), x, sectionY, 0xFF8BE0FF, false);
         java.util.List<String> ids = VectorPermissionStore.getExtensionIds().stream()
                 .filter(VectorExtensionStore::isRegistered).toList();
         drawButton(c, x, sectionY + 68, 150, 25, "СОЗДАТЬ", accent);
@@ -700,8 +802,8 @@ public final class VectorScreen extends Screen {
         drawButton(c, x + 270, sectionY + 68, 90, 25, "ЖУРНАЛ", accent);
         drawButton(c, x + 370, sectionY + 68, 115, 25, "КОПИИ", accent);
         if (ids.isEmpty()) {
-            c.drawText(textRenderer, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
-            c.drawText(textRenderer, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
+            drawUiText(c, Text.literal("Пока нет зарегистрированных расширений."), x, sectionY + 19, 0xFFB8CCD9, false);
+            drawUiText(c, Text.literal("Создай черновик новой функции для технической проверки."), x, sectionY + 33, 0xFF829BAC, false);
             return;
         }
 
@@ -716,16 +818,19 @@ public final class VectorScreen extends Screen {
             drawRounded(c, x, rowY, 320, 22, 6, selected ? 0xFF31566A : 0x88304455);
             String label = VectorExtensionStore.getDisplayName(id);
             if (label.length() > 25) label = label.substring(0, 22) + "...";
-            c.drawText(textRenderer, Text.literal(label), x + 7, rowY + 7, 0xFFE6F1F7, false);
             String status = VectorExtensionStore.getStatus(id).toUpperCase(java.util.Locale.ROOT);
-            int statusWidth = textRenderer.getWidth(status);
-            c.drawText(textRenderer, Text.literal(status), x + 313 - statusWidth, rowY + 7,
-                    "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false);
+            Text fittedStatus = fitUiText(Text.literal(status), 100);
+            int statusWidth = effectiveUiTextWidth(fittedStatus);
+            int nameBudget = Math.max(40, 298 - statusWidth);
+            drawUiText(c, fitUiText(Text.literal(label), nameBudget), x + 7, rowY + 7,
+                    0xFFE6F1F7, false, nameBudget);
+            drawUiText(c, fittedStatus, x + 313 - statusWidth, rowY + 7,
+                    "INSTALLED".equals(status) ? 0xFF8BF0BD : 0xFFE2C58A, false, 100);
             drawButton(c, x + 327, rowY, 20, 22, "✎", accent);
             drawModuleTrashIcon(c, x + 351, rowY);
         }
         if (listPageCount > 1) {
-            c.drawText(textRenderer, Text.literal((extensionListPage + 1) + "/" + listPageCount),
+            drawUiText(c, Text.literal((extensionListPage + 1) + "/" + listPageCount),
                     x + 374, sectionY + 24, 0xFFB8CCD9, false);
             drawButton(c, x + 400, sectionY + 16, 34, 22, "‹", accent);
             drawButton(c, x + 440, sectionY + 16, 34, 22, "›", accent);
@@ -769,7 +874,7 @@ public final class VectorScreen extends Screen {
         else if (!missingPermissions.isEmpty()) readiness = "НЕ ВЫДАНЫ ПРАВА: " + String.join(", ", missingPermissions)
                 + " · открой ДОСТУП.";
         else readiness = "ГОТОВ · условия проверяются автоматически.";
-        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(readiness, 500)),
+        drawUiText(c, Text.literal(trimUiString(readiness, 500)),
                 x, controlsY + 36, missingPermissions.isEmpty() ? 0xFF91A9B8 : 0xFFFFC58B, false);
     }
     private void renderSettings(DrawContext c, int x, int y, int accent) {
@@ -782,20 +887,26 @@ public final class VectorScreen extends Screen {
         int selected = currentPickerColor();
         drawRounded(c, x + 253, y + 65, 47, 47, 12, 0xFF000000 | selected);
         String hex = String.format(java.util.Locale.ROOT, "#%06X", selected & 0xFFFFFF);
-        c.drawText(textRenderer, Text.literal(hex), x + 251, y + 120, 0xFFFFFFFF, false);
-        drawSlider(c, x, y + 246, 300, "ПРОЗРАЧНОСТЬ ПАНЕЛИ",
+        drawUiText(c, Text.literal(hex), x + 251, y + 120, 0xFFFFFFFF, false);
+        int controlsX = x + 315;
+        int controlsWidth = 190;
+        drawSlider(c, controlsX, y + 8, controlsWidth, "ПРОЗРАЧНОСТЬ ПАНЕЛИ",
                 (95 - VectorConfig.backgroundOpacity) / 80.0f);
-        drawSlider(c, x, y + 282, 300, "МАСШТАБ МЕНЮ", (VectorConfig.uiScale - 0.55f) / 0.45f);
-        drawRounded(c, x + 315, y + 246, 200, 26, 8, 0xCC1A2D3C);
-        drawRounded(c, x + 315, y + 246, 3, 26, 2, accent);
+        drawSlider(c, controlsX, y + 43, controlsWidth, "РАЗМЕР ПАНЕЛИ",
+                (VectorConfig.uiScale - 0.55f) / 0.65f);
+        drawSlider(c, controlsX, y + 78, controlsWidth, "РАЗМЕР ТЕКСТА",
+                (VectorConfig.uiTextScale - 0.80f) / 0.55f);
+        drawButton(c, controlsX, y + 111, controlsWidth, 27,
+                "ЖИРНЫЙ ТЕКСТ: " + (VectorConfig.uiTextBold ? "ВКЛ" : "ВЫКЛ"), accent);
+        drawRounded(c, controlsX, y + 151, 200, 26, 8, 0xCC1A2D3C);
+        drawRounded(c, controlsX, y + 151, 3, 26, 2, accent);
         String phoneBinding = "ТЕЛЕФОН · " + VectorPhoneHud.compactKey(VectorClient.getPhoneKeyLabel());
-        c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(phoneBinding, 184)),
-                x + 325, y + 255, 0xFFE5F0F6, false);
-        c.drawText(textRenderer, Text.literal("Меняется в ESC → Настройки → Управление"),
-                x + 315, y + 273, 0xFF91A9B8, false);
-        drawSlider(c, x + 315, y + 292, 190, "МАСШТАБ ТЕЛЕФОНА",
+        drawUiText(c, Text.literal(phoneBinding), controlsX + 10, y + 160,
+                0xFFE5F0F6, false, 180);
+        drawUiText(c, Text.literal("Клавиша меняется в настройках Minecraft"),
+                controlsX, y + 181, 0xFF91A9B8, false, controlsWidth);
+        drawSlider(c, controlsX, y + 220, controlsWidth, "МАСШТАБ ТЕЛЕФОНА",
                 (VectorConfig.phoneScale - 0.65f) / 0.50f);
-        c.drawText(textRenderer, Text.literal("Размер интерфейсов меняется сразу"), x, y + 310, 0xFF91A9B8, false);
     }
 
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
@@ -881,7 +992,7 @@ public final class VectorScreen extends Screen {
     private void renderSounds(DrawContext c, int x, int y, int accent) {
         drawButton(c, x, y + 12, 145, 30, "ЗВУКИ UI: " + (VectorConfig.uiSounds ? "ВКЛ" : "ВЫКЛ"), accent);
         drawButton(c, x + 155, y + 12, 145, 30, "ГОЛОСОВЫЕ: " + (VectorConfig.voiceSounds ? "ВКЛ" : "ВЫКЛ"), accent);
-        c.drawText(textRenderer, Text.literal("ИНТЕРФЕЙСНЫЕ ЗВУКИ"), x, y + 57, 0xFFD0DFE9, false);
+        drawUiText(c, Text.literal("ИНТЕРФЕЙСНЫЕ ЗВУКИ"), x, y + 57, 0xFFD0DFE9, false);
         drawButton(c, x, y + 73, 240, 30, "КЛИК  ·  " + soundLabel(VectorConfig.clickSound), accent);
         drawSpeakerButton(c, x + 250, y + 73, accent);
         drawButton(c, x, y + 114, 240, 30, "ЗАПИСЬ  ·  " + soundLabel(VectorConfig.voiceStartSound), accent);
@@ -931,23 +1042,33 @@ public final class VectorScreen extends Screen {
     private void drawModule(DrawContext c, String name, String state, boolean ready, int accent) {
         c.fill(panelX + 185, moduleY, panelX + panelWidth - 20, moduleY + 30, 0x553D5668);
         c.fill(panelX + 185, moduleY, panelX + 187, moduleY + 30, accent);
-        c.drawText(textRenderer, Text.literal(name), panelX + 197, moduleY + 10, 0xFFFFFFFF, false);
+        drawUiText(c, Text.literal(name), panelX + 197, moduleY + 10, 0xFFFFFFFF, false);
         int w = textRenderer.getWidth(state);
-        c.drawText(textRenderer, Text.literal(state), panelX + panelWidth - 30 - w, moduleY + 10,
+        drawUiText(c, Text.literal(state), panelX + panelWidth - 30 - w, moduleY + 10,
                 ready ? 0xFF8BF0BD : 0xFFE2C58A, false);
         moduleY += 38;
     }
 
     private void drawColumnLine(DrawContext c, String label, String value, int x, int columnWidth, int y) {
-        c.drawText(textRenderer, Text.literal(label), x, y, 0xFFD0DFE9, false);
-        int valueWidth = textRenderer.getWidth(value);
-        c.drawText(textRenderer, Text.literal(value), x + columnWidth - valueWidth, y, 0xFF8BE0FF, false);
+        Text fittedValue = fitUiText(Text.literal(value), Math.max(24, columnWidth / 2));
+        int valueWidth = effectiveUiTextWidth(fittedValue);
+        int labelBudget = Math.max(24, columnWidth - valueWidth - 10);
+        drawUiText(c, fitUiText(Text.literal(label), labelBudget), x, y,
+                0xFFD0DFE9, false, labelBudget);
+        drawUiText(c, fittedValue, x + columnWidth - valueWidth, y,
+                0xFF8BE0FF, false, valueWidth + 2);
     }
 
     private void drawLine(DrawContext c, String label, String value, int x, int y) {
-        c.drawText(textRenderer, Text.literal(label), x, y, 0xFFD0DFE9, false);
-        int w = textRenderer.getWidth(value);
-        c.drawText(textRenderer, Text.literal(value), panelX + panelWidth - 28 - w, y, 0xFF8BE0FF, false);
+        int rightEdge = panelX + panelWidth - 28;
+        int valueBudget = Math.min(210, Math.max(40, rightEdge - x - 100));
+        Text fittedValue = fitUiText(Text.literal(value), valueBudget);
+        int valueWidth = effectiveUiTextWidth(fittedValue);
+        int labelBudget = Math.max(24, rightEdge - x - valueWidth - 12);
+        drawUiText(c, fitUiText(Text.literal(label), labelBudget), x, y,
+                0xFFD0DFE9, false, labelBudget);
+        drawUiText(c, fittedValue, rightEdge - valueWidth, y,
+                0xFF8BE0FF, false, valueWidth + 2);
     }
 
     private void drawRounded(DrawContext c, int x, int y, int w, int h, int radius, int color) {
@@ -987,16 +1108,22 @@ public final class VectorScreen extends Screen {
         if (System.currentTimeMillis() - lastClickAt < 150 && inside(lastClickX, lastClickY, x, y, x + w, y + h)) {
             drawRounded(c, x, y, w, h, Math.min(15, h / 2), 0x55FFFFFF);
         }
-        int labelWidth = textRenderer.getWidth(label);
-        c.drawText(textRenderer, Text.literal(label), x + Math.max(8, (w - labelWidth) / 2),
-                y + (h - 8) / 2, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false);
+        Text fittedLabel = fitUiText(Text.literal(label), w - 18);
+        int labelWidth = effectiveUiTextWidth(fittedLabel);
+        int textY = y + Math.round((h - 9f * effectiveUiTextScale()) / 2f);
+        drawUiText(c, fittedLabel, x + Math.max(8, (w - labelWidth) / 2),
+                textY, hover ? 0xFFFFFFFF : 0xFFE5F0F6, false, w - 18);
     }
 
     private void drawSlider(DrawContext c, int x, int y, int width, String label, float value) {
         float clamped = Math.max(0f, Math.min(1f, value));
-        c.drawText(textRenderer, Text.literal(label), x, y, 0xFFD0DFE9, false);
         String percent = Math.round(clamped * 100f) + "%";
-        c.drawText(textRenderer, Text.literal(percent), x + width - textRenderer.getWidth(percent), y, 0xFF8BE0FF, false);
+        int percentWidth = effectiveUiTextWidth(percent);
+        int labelBudget = Math.max(20, width - percentWidth - 8);
+        drawUiText(c, fitUiText(Text.literal(label), labelBudget),
+                x, y, 0xFFD0DFE9, false, labelBudget);
+        drawUiText(c, Text.literal(percent), x + width - percentWidth, y,
+                0xFF8BE0FF, false, percentWidth + 2);
         int trackY = y + 14;
         drawRounded(c, x, trackY, width, 6, 3, 0xFF263B4A);
         drawRounded(c, x, trackY, Math.max(6, Math.round(width * clamped)), 6, 3, 0xFF55D8FF);
@@ -1006,13 +1133,18 @@ public final class VectorScreen extends Screen {
 
     private void setSliderValue(double mouseX) {
         int x = "tts".equals(sliderTarget) ? panelX + 470
-                : "phonescale".equals(sliderTarget) ? panelX + 513 : panelX + 176;
-        int width = "tts".equals(sliderTarget) ? 255 : "phonescale".equals(sliderTarget) ? 190 : 300;
+                : ("phonescale".equals(sliderTarget) || "opacity".equals(sliderTarget)
+                    || "uiscale".equals(sliderTarget) || "textscale".equals(sliderTarget))
+                    ? panelX + 513 : panelX + 176;
+        int width = ("phonescale".equals(sliderTarget) || "opacity".equals(sliderTarget)
+                || "uiscale".equals(sliderTarget) || "textscale".equals(sliderTarget))
+                ? 190 : "tts".equals(sliderTarget) ? 255 : 300;
         float value = (float)Math.max(0.0, Math.min(1.0, (mouseX - x) / (double)width));
         if ("sound".equals(sliderTarget)) VectorConfig.soundVolume = value;
         else if ("opacity".equals(sliderTarget)) VectorConfig.backgroundOpacity = 95 - Math.round(value * 80f);
         else if ("tts".equals(sliderTarget)) VectorConfig.ttsVolume = value;
-        else if ("uiscale".equals(sliderTarget)) VectorConfig.uiScale = 0.55f + value * 0.45f;
+        else if ("uiscale".equals(sliderTarget)) VectorConfig.uiScale = 0.55f + value * 0.65f;
+        else if ("textscale".equals(sliderTarget)) VectorConfig.uiTextScale = 0.80f + value * 0.55f;
         else if ("phonescale".equals(sliderTarget)) VectorConfig.phoneScale = 0.65f + value * 0.50f;
     }
 
@@ -1030,7 +1162,8 @@ public final class VectorScreen extends Screen {
     private void drawInput(DrawContext c, int x, int y, int w, int h, String value, boolean focused) {
         drawRounded(c, x, y, w, h, 9, focused ? 0xEE526D80 : 0xCC304454);
         drawRounded(c, x + 8, y + 2, w - 16, 1, 1, focused ? 0x887BE0FF : 0x558198A8);
-        c.drawText(textRenderer, Text.literal(value), x + 9, y + 9, 0xFFFFFFFF, false);
+        drawUiText(c, fitUiText(Text.literal(value), w - 22), x + 9, y + 9,
+                0xFFFFFFFF, false, w - 22);
     }
 
     
@@ -1129,7 +1262,7 @@ public final class VectorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        float uiScale = Math.max(0.55f, Math.min(1.0f, VectorConfig.uiScale));
+        float uiScale = fitUiScale(VectorConfig.uiScale, width, height);
         mx = (mx - width / 2.0f) / uiScale + width / 2.0f;
         my = (my - height / 2.0f) / uiScale + height / 2.0f;
         if (button != 0) return super.mouseClicked(mx, my, button);
@@ -1620,9 +1753,15 @@ public final class VectorScreen extends Screen {
             if (inside(mx,my,x+202,y+22,x+300,y+48)) { colorTarget="outline"; loadPickerColor(); return true; }
             if (inside(mx,my,x,y+59,x+240,y+203)) { sliderTarget="color"; updatePicker(mx,my,false); return true; }
             if (inside(mx,my,x,y+214,x+240,y+226)) { sliderTarget="hue"; updatePicker(mx,my,true); return true; }
-            if (inside(mx,my,x,y+246,x+300,y+268)) { sliderTarget="opacity"; setSliderValue(mx); VectorConfig.save(); return true; }
-            if (inside(mx,my,x,y+282,x+300,y+304)) { sliderTarget="uiscale"; setSliderValue(mx); VectorConfig.save(); return true; }
-            if (inside(mx,my,x+315,y+292,x+505,y+314)) { sliderTarget="phonescale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            int controlsX = x + 315;
+            if (inside(mx,my,controlsX,y+8,controlsX+190,y+35)) { sliderTarget="opacity"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,controlsX,y+43,controlsX+190,y+70)) { sliderTarget="uiscale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,controlsX,y+78,controlsX+190,y+105)) { sliderTarget="textscale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,controlsX,y+111,controlsX+190,y+138)) {
+                VectorConfig.uiTextBold = !VectorConfig.uiTextBold;
+                VectorConfig.save(); playUiSound(); return true;
+            }
+            if (inside(mx,my,controlsX,y+220,controlsX+190,y+247)) { sliderTarget="phonescale"; setSliderValue(mx); VectorConfig.save(); return true; }
             return super.mouseClicked(mx,my,button);
         }
         if (tab == Tab.SOUNDS) {
@@ -1665,7 +1804,7 @@ public final class VectorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        float uiScale = Math.max(0.55f, Math.min(1.0f, VectorConfig.uiScale));
+        float uiScale = fitUiScale(VectorConfig.uiScale, width, height);
         mouseX = (mouseX - width / 2.0f) / uiScale + width / 2.0f;
         mouseY = (mouseY - height / 2.0f) / uiScale + height / 2.0f;
         if (button == 0 && sliderTarget != null) {
