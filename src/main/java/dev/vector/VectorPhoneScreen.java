@@ -615,7 +615,6 @@ public final class VectorPhoneScreen extends Screen {
     private void sendMessage() {
         if (requestPending || input.isBlank()) return;
         String outgoing = input.trim();
-        String context = buildSharedConversationContext();
         input = "";
         cursorPosition = 0;
         selectionAnchor = 0;
@@ -633,6 +632,18 @@ public final class VectorPhoneScreen extends Screen {
         status = "";
         scrollOffset = 0;
 
+        if (VectorModuleRequestService.isModuleIntent(outgoing)) {
+            status = "VECTOR готовит модуль. Ожидается твоё подтверждение.";
+            VectorModuleRequestService.create(client, outgoing, this,
+                    id -> completePhoneRequest(requestId, "assistant",
+                            "Подготовил модуль «" + VectorExtensionStore.getDisplayName(id)
+                                    + "». Проверь разрешения и подтверди установку.",
+                            "Ожидается подтверждение"),
+                    error -> completePhoneRequest(requestId, "error", error, "Ошибка создания модуля"));
+            return;
+        }
+
+        String context = buildSharedConversationContext();
         boolean local = "local".equalsIgnoreCase(VectorConfig.aiProvider);
         AIService.PhoneChatRequest phoneRequest = AIService.askPhoneChat(outgoing, context,
                 answer -> completePhoneRequest(requestId, "assistant",
