@@ -101,7 +101,8 @@ class VectorAutomationModuleStoreTest {
         assertFalse(rule.matchesChatMessage("Ищем друзей для выживания."));
         assertFalse(rule.matchesChatMessage(""));
 
-        assertTrue(VectorExtensionStore.approveExtension(id));
+        assertTrue(VectorExtensionStore.approveExtensionWithConsent(id));
+        assertTrue(VectorPermissionStore.isExtensionEnabled(id));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_read"));
         assertTrue(VectorPermissionStore.isExtensionPermissionEnabled(id, "hud_notify"));
         assertFalse(VectorPermissionStore.isExtensionPermissionEnabled(id, "chat_send"));
@@ -153,6 +154,20 @@ class VectorAutomationModuleStoreTest {
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(onEnter));
         assertThrows(IOException.class, () -> VectorAutomationModuleStore.createPendingModule(invalidPhrase));
         assertTrue(VectorPermissionStore.getExtensionIds().isEmpty());
+    }
+
+    @Test
+    void naturalLanguagePersistentMonitoringRequestsAreRoutedToModuleCreation() {
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Вектор, следи за моим голодом и сообщай, когда он ниже шести."));
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Найди мне в чате объявления о наборе в полицию."));
+        assertTrue(VectorModuleRequestService.isModuleIntent(
+                "Создай модуль, который отслеживает приглашения на работу."));
+        assertFalse(VectorModuleRequestService.isModuleIntent(
+                "Расскажи, как работает шкала голода в Minecraft."));
+        assertFalse(VectorModuleRequestService.isModuleIntent(
+                "Сколько еды восстанавливает хлеб?"));
     }
 
     @Test
