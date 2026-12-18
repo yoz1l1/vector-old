@@ -140,6 +140,7 @@ public final class VectorClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GameAgent.tick(client);
+            VectorPhoneScreen.tickPendingGameAgent();
             VectorStorageMemory.tick(client);
             VectorWorldTrackers.tick(client);
             VectorReminderManager.tick(client);
