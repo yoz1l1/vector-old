@@ -910,6 +910,13 @@ public final class VectorScreen extends Screen {
                 controlsX, y + 181, 0xFF91A9B8, false, controlsWidth);
         drawSlider(c, controlsX, y + 220, controlsWidth, "МАСШТАБ ТЕЛЕФОНА",
                 (VectorConfig.phoneScale - 0.65f) / 0.50f);
+        drawRounded(c, x, y + 246, 300, 58, 10, 0xAA142532);
+        drawUiText(c, Text.literal("ПРИМЕР ОФОРМЛЕНИЯ"), x + 10, y + 251,
+                0xFF8BE0FF, false, 280);
+        drawUiText(c, Text.literal("VECTOR · Пример текста 123"), x + 10, y + 266,
+                0xFFEAF4F8, true, 280);
+        drawUiText(c, Text.literal("Размер и жирность применяются ко всем разделам."),
+                x + 10, y + 286, 0xFF91A9B8, false, 280);
     }
 
     private void drawColorField(DrawContext c, int x, int y, int w, int h) {
