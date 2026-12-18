@@ -327,7 +327,7 @@ public final class AIService {
         final boolean shareCloudContext = VectorConfig.shareConversationContext;
         final String selectedConversationContext =
                 shouldIncludeConversationContext(localSelected, shareCloudContext)
-                        ? VectorConversationStore.buildActiveContextForReply(7600) : "";
+                        ? VectorConversationStore.buildActiveContext(7600) : "";
         Thread worker = new Thread(() -> {
             try {
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
