@@ -1,11 +1,33 @@
 package dev.vector;
 
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.FoodComponent;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class VectorAutoEatManagerTest {
     @Test
+    void rejectsFoodWithAnyPossibleHarmfulStatusEffectButAllowsBeneficialEffects() {
+        FoodComponent poisonFood = new FoodComponent.Builder()
+                .hunger(4)
+                .saturationModifier(0.3f)
+                .statusEffect(new StatusEffectInstance(StatusEffects.POISON, 100), 0.01f)
+                .build();
+        FoodComponent regenerationFood = new FoodComponent.Builder()
+                .hunger(4)
+                .saturationModifier(0.3f)
+                .statusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100), 1.0f)
+                .build();
+
+        assertTrue(VectorAutoEatManager.hasHarmfulFoodEffects(poisonFood));
+        assertFalse(VectorAutoEatManager.hasHarmfulFoodEffects(regenerationFood));
+        assertTrue(VectorAutoEatManager.hasHarmfulFoodEffects(null));
+    }
+
+    @Test
+    void onlyTriggersBelowConfiguredThreshold() {    @Test
     void onlyTriggersBelowConfiguredThreshold() {
         assertTrue(VectorAutoEatManager.shouldTrigger(3, 4));
         assertFalse(VectorAutoEatManager.shouldTrigger(4, 4));

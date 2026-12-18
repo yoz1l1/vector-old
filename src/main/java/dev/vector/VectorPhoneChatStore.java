@@ -22,8 +22,12 @@ public final class VectorPhoneChatStore {
     static final int MAX_MESSAGES = 500;
     private static final int MAX_MESSAGE_CHARS = 6000;
     private static final long MAX_TRANSCRIPT_BYTES = 8L * 1024L * 1024L;
+    /** Permit bounded recovery/compaction of logs written by earlier versions. */
+    private static final long MAX_TRANSCRIPT_READ_BYTES = 32L * 1024L * 1024L;
     private static volatile List<Message> cachedMessages = List.of();
     private static Path transcriptFile;
+    /** Prevent appends from replacing a transcript that was too large to inspect safely. */
+    private static boolean transcriptLoadBlocked;
     /** Number of retained messages already considered part of an archived session. */
     private static int archivedMessageCount;
 
@@ -34,6 +38,7 @@ public final class VectorPhoneChatStore {
     public static synchronized void initialize(Path gameDirectory) {
         cachedMessages = List.of();
         archivedMessageCount = 0;
+        transcriptLoadBlocked = false;
         transcriptFile = gameDirectory == null ? null
                 : gameDirectory.resolve("vector-data").resolve("phone").resolve("chat.jsonl");
         loadTranscript();
@@ -52,11 +57,18 @@ public final class VectorPhoneChatStore {
         String normalized = sanitize(text);
         if (normalized.isBlank()) return false;
 
+        if (transcriptLoadBlocked) {
+            System.err.println("[VECTOR] Запись телефонного чата остановлена: существующий журнал слишком велик для безопасного чтения. Очисти журнал вручную.");
+            return false;
+        }
+
         List<Message> updated = new ArrayList<>(cachedMessages);
         updated.add(new Message(System.currentTimeMillis(), role, normalized));
-        int removed = Math.max(0, updated.size() - MAX_MESSAGES);
-        if (removed > 0) updated = new ArrayList<>(updated.subList(removed, updated.size()));
-        List<Message> snapshot = List.copyOf(updated);
+        if (updated.size() > MAX_MESSAGES) {
+            updated = new ArrayList<>(updated.subList(updated.size() - MAX_MESSAGES, updated.size()));
+        }
+        List<Message> snapshot = trimToStorageLimit(updated);
+        int removed = Math.max(0, cachedMessages.size() + 1 - snapshot.size());
         try {
             persistMessages(snapshot);
         } catch (IOException exception) {
@@ -102,6 +114,7 @@ public final class VectorPhoneChatStore {
             persistMessages(List.of());
             cachedMessages = List.of();
             archivedMessageCount = 0;
+            transcriptLoadBlocked = false;
             return true;
         } catch (IOException exception) {
             System.err.println("[VECTOR] Не удалось очистить телефонный чат: " + exception.getMessage());
@@ -157,8 +170,10 @@ public final class VectorPhoneChatStore {
         Path file = transcriptFile;
         if (file == null || !Files.isRegularFile(file)) return;
         try {
-            if (Files.size(file) > MAX_TRANSCRIPT_BYTES) {
-                System.err.println("[VECTOR] История телефона превышает 8 МиБ; файл оставлен без изменений.");
+            long diskBytes = Files.size(file);
+            if (diskBytes > MAX_TRANSCRIPT_READ_BYTES) {
+                transcriptLoadBlocked = true;
+                System.err.println("[VECTOR] История телефона превышает 32 МиБ; файл оставлен без изменений, запись заблокирована до ручной очистки.");
                 return;
             }
             List<Message> loaded = new ArrayList<>();
@@ -179,7 +194,9 @@ public final class VectorPhoneChatStore {
             if (loaded.size() > MAX_MESSAGES) {
                 loaded = new ArrayList<>(loaded.subList(loaded.size() - MAX_MESSAGES, loaded.size()));
             }
-            cachedMessages = List.copyOf(loaded);
+            List<Message> bounded = trimToStorageLimit(loaded);
+            boolean compacted = bounded.size() != loaded.size() || diskBytes > MAX_TRANSCRIPT_BYTES;
+            cachedMessages = bounded;
             if (containsLegacyRows) {
                 // Preserve the old file as a backup, then normalize it in place so
                 // legacy entries remain visible in the phone instead of disappearing
@@ -189,8 +206,8 @@ public final class VectorPhoneChatStore {
                 persistMessages(cachedMessages);
                 archiveLegacyMessages(legacyMessages);
                 System.out.println("[VECTOR] Старая история телефона перенесена и сохранена в телефоне.");
-            } else if (loaded.size() >= MAX_MESSAGES) {
-                // Compact oversized historical logs while retaining the most recent messages.
+            } else if (compacted || loaded.size() >= MAX_MESSAGES) {
+                // Compact oversized historical logs while retaining the newest messages.
                 persistMessages(cachedMessages);
             }
         } catch (IOException | RuntimeException exception) {
@@ -209,18 +226,48 @@ public final class VectorPhoneChatStore {
         }
     }
 
+    /** Keeps the newest contiguous suffix that fits both history bounds. */
+    static List<Message> trimToStorageLimit(List<Message> messages) {
+        List<Message> newestFirst = new ArrayList<>();
+        long bytes = 0L;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            long lineBytes = serializeMessage(messages.get(i)).getBytes(StandardCharsets.UTF_8).length + 1L;
+            if (bytes + lineBytes > MAX_TRANSCRIPT_BYTES) break;
+            newestFirst.add(messages.get(i));
+            bytes += lineBytes;
+            if (newestFirst.size() >= MAX_MESSAGES) break;
+        }
+        Collections.reverse(newestFirst);
+        return List.copyOf(newestFirst);
+    }
+
+    static long serializedBytes(List<Message> messages) {
+        long bytes = 0L;
+        for (Message message : messages) {
+            bytes += serializeMessage(message).getBytes(StandardCharsets.UTF_8).length + 1L;
+        }
+        return bytes;
+    }
+
+    private static String serializeMessage(Message message) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("schemaVersion", 1);
+        entry.addProperty("timestamp", message.timestamp());
+        entry.addProperty("role", message.role());
+        entry.addProperty("text", message.text());
+        return entry.toString();
+    }
+
     private static void persistMessages(List<Message> messages) throws IOException {
         Path file = transcriptFile;
         if (file == null) throw new IOException("Каталог игры ещё не инициализирован.");
+        if (serializedBytes(messages) > MAX_TRANSCRIPT_BYTES) {
+            throw new IOException("Телефонный журнал превышает лимит 8 МиБ.");
+        }
         Files.createDirectories(file.getParent());
         StringBuilder content = new StringBuilder();
         for (Message message : messages) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("schemaVersion", 1);
-            entry.addProperty("timestamp", message.timestamp());
-            entry.addProperty("role", message.role());
-            entry.addProperty("text", message.text());
-            content.append(entry).append('\n');
+            content.append(serializeMessage(message)).append('\n');
         }
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temporary, content, StandardCharsets.UTF_8);

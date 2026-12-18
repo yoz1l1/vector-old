@@ -172,6 +172,7 @@ public final class VectorAutoEatManager {
             if (inventory.selectedSlot != assignedHotbarSlot) {
                 restoreTemporarySlotSwap(client);
                 sessionActive = false;
+                if (moduleTask) stopModuleEating("Автопоедание остановлено: игрок вручную переключил слот хотбара.");
                 return;
             }
             if (held.isEmpty()) {
@@ -180,6 +181,7 @@ public final class VectorAutoEatManager {
                 restoreTemporarySlotSwap(client);
             } else if (!expectedFoodId.equals(heldId)) {
                 restoreTemporarySwap(client);
+                if (moduleTask) stopModuleEating("Автопоедание остановлено: выбранный модулем предмет изменился.");
                 return;
             } else {
                 startEating(client);
@@ -196,6 +198,7 @@ public final class VectorAutoEatManager {
                         "Голод низкий, но подходящей еды в инвентаре нет.");
             }
             nextAttemptAge = client.player.age + 40;
+            if (moduleTask) stopModuleEating("Автопоедание остановлено: безопасной еды в инвентаре не найдено.");
             return;
         }
 
@@ -242,7 +245,7 @@ public final class VectorAutoEatManager {
             if (food == null) continue;
 
             String id = Registries.ITEM.getId(stack.getItem()).toString();
-            if (isUndesirableFood(id)) continue;
+            if (isUndesirableFood(id) || hasHarmfulFoodEffects(food)) continue;
             FoodChoice candidate = new FoodChoice(slot, id, food.getHunger(), food.getSaturationModifier());
             if (best == null || candidate.hunger() > best.hunger()
                     || (candidate.hunger() == best.hunger()
@@ -294,6 +297,12 @@ public final class VectorAutoEatManager {
         return false;
     }
 
+    static boolean hasHarmfulFoodEffects(FoodComponent food) {
+        if (food == null) return true;
+        return food.getStatusEffects().stream().anyMatch(effect ->
+                effect.getSecond() > 0.0f && !effect.getFirst().getEffectType().isBeneficial());
+    }
+
     private static boolean isUndesirableFood(String id) {
         return id.equals("minecraft:rotten_flesh")
                 || id.equals("minecraft:spider_eye")
@@ -341,6 +350,13 @@ public final class VectorAutoEatManager {
             inventory.selectedSlot = rememberedSelectedSlot;
         }
         clearSlotTracking();
+    }
+
+    private static void stopModuleEating(String reason) {
+        String extensionId = moduleEatingExtensionId;
+        moduleEatingExtensionId = null;
+        sessionActive = false;
+        if (extensionId != null) VectorExtensionManager.log(extensionId, reason);
     }
 
     private static void clearSlotTracking() {
