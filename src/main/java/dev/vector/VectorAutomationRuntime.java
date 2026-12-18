@@ -32,6 +32,7 @@ public final class VectorAutomationRuntime {
         PREVIOUS_MATCH.clear();
         FAILED.clear();
         PENDING_CHAT_MESSAGES.clear();
+        LAST_INTEGRITY_CHECK.clear();
     }
 
     /**
@@ -108,6 +109,7 @@ public final class VectorAutomationRuntime {
                 RULES.remove(id);
                 LAST_NOTIFICATION.remove(id);
                 PREVIOUS_MATCH.remove(id);
+                LAST_INTEGRITY_CHECK.remove(id);
                 continue; // Trusted Java extensions are handled by VectorExtensionManager.
             }
 
