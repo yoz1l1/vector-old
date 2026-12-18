@@ -75,6 +75,7 @@ public final class VectorClient implements ClientModInitializer {
         });
         VectorMemoryStore.initialize(gameDirectory);
         VectorPhoneChatStore.initialize(gameDirectory);
+        VectorConversationStore.initialize(gameDirectory);
         VectorStorageMemory.initialize(gameDirectory);
         VectorWorldTrackers.initialize(gameDirectory);
         VectorReminderManager.initialize(gameDirectory);
