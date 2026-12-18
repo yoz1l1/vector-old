@@ -46,7 +46,12 @@ public final class VectorConfig {
     public static int accentColor = 0x55D8FF;
     public static int outlineColor = 0x527A91;
     public static int backgroundOpacity = 82;
+    /** Overall VECTOR menu panel scale; runtime fit keeps the frame inside the game window. */
     public static float uiScale = 0.82f;
+    /** Independent text scale applied to labels and values throughout the VECTOR panel. */
+    public static float uiTextScale = 1.0f;
+    /** Bold font weight for all VECTOR panel text. */
+    public static boolean uiTextBold = false;
     public static boolean uiSounds = true;
     public static boolean voiceSounds = true;
     public static float soundVolume = 0.65f;
@@ -149,6 +154,8 @@ public final class VectorConfig {
         outlineColor = 0x527A91;
         backgroundOpacity = 82;
         uiScale = 0.82f;
+        uiTextScale = 1.0f;
+        uiTextBold = false;
         uiSounds = true;
         voiceSounds = true;
         soundVolume = 0.65f;
@@ -229,7 +236,9 @@ public final class VectorConfig {
             accentColor = getInt(json, "accentColor", 0x55D8FF);
             outlineColor = getInt(json, "outlineColor", 0x527A91);
             backgroundOpacity = Math.max(15, Math.min(95, getInt(json, "backgroundOpacity", 82)));
-            uiScale = Math.max(0.55f, Math.min(1.0f, getFloat(json, "uiScale", 0.82f)));
+            uiScale = Math.max(0.55f, Math.min(1.20f, getFloat(json, "uiScale", 0.82f)));
+            uiTextScale = Math.max(0.80f, Math.min(1.35f, getFloat(json, "uiTextScale", 1.0f)));
+            uiTextBold = getBoolean(json, "uiTextBold", false);
             uiSounds = getBoolean(json, "uiSounds", true);
             voiceSounds = getBoolean(json, "voiceSounds", true);
             soundVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "soundVolume", 0.65f)));
@@ -310,6 +319,8 @@ public final class VectorConfig {
         json.addProperty("outlineColor", outlineColor);
         json.addProperty("backgroundOpacity", backgroundOpacity);
         json.addProperty("uiScale", uiScale);
+        json.addProperty("uiTextScale", uiTextScale);
+        json.addProperty("uiTextBold", uiTextBold);
         json.addProperty("uiSounds", uiSounds);
         json.addProperty("voiceSounds", voiceSounds);
         json.addProperty("soundVolume", soundVolume);

@@ -259,6 +259,48 @@ class VectorConfigTest {
         assertEquals(1.12f, VectorConfig.phoneScale);
     }
 
+
+    @Test
+    void personalizationTypographySettingsDefaultPersistAndClampSafely() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        assertEquals(0.82f, VectorConfig.uiScale);
+        assertEquals(1.0f, VectorConfig.uiTextScale);
+        assertFalse(VectorConfig.uiTextBold);
+
+        VectorConfig.uiScale = 1.2f;
+        VectorConfig.uiTextScale = 1.35f;
+        VectorConfig.uiTextBold = true;
+        VectorConfig.save();
+
+        VectorConfig.uiScale = 0.55f;
+        VectorConfig.uiTextScale = 0.8f;
+        VectorConfig.uiTextBold = false;
+        VectorConfig.load(tempDir);
+
+        assertEquals(1.2f, VectorConfig.uiScale);
+        assertEquals(1.35f, VectorConfig.uiTextScale);
+        assertTrue(VectorConfig.uiTextBold);
+    }
+
+    @Test
+    void invalidPersonalizationTypographyValuesAreClampedToSafeMaximums() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), """
+                {"uiScale": 9.0, "uiTextScale": 8.0, "uiTextBold": true}
+                """, StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+
+        assertEquals(1.2f, VectorConfig.uiScale);
+        assertEquals(1.35f, VectorConfig.uiTextScale);
+        assertTrue(VectorConfig.uiTextBold);
+    }
+
     @Test
     void invalidPhoneSettingsUseBoundedDefaults() throws Exception {
         Path configDir = tempDir.resolve("vector");
