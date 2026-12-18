@@ -101,8 +101,8 @@ public final class GameAgent {
         }
         if (GameActions.tryHandle(client, request)) {
             String reply = VectorHud.getCurrentMessage();
-            if (reply != null && !reply.isBlank())
-                recordTurnAsync(request, reply, conversationId, phoneConversation);
+            if (!phoneConversation && reply != null && !reply.isBlank())
+                recordTurnAsync(request, reply, conversationId, false);
             return;
         }
         if (waiting) {
@@ -114,7 +114,7 @@ public final class GameAgent {
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
             String overview = buildInventoryOverview(client);
             waiting = false;
-            recordTurnAsync(request, overview, conversationId, phoneConversation);
+            if (!phoneConversation) recordTurnAsync(request, overview, conversationId, false);
             VectorHud.setResponse(overview);
             return;
         }
@@ -178,7 +178,8 @@ public final class GameAgent {
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
                     String savedReply = extractAssistantMessage(answer);
-                    if (!savedReply.isBlank()) recordTurnAsync(request, savedReply, conversationId, phoneConversation);
+                    if (!savedReply.isBlank() && (!phoneConversation || !VectorPhoneScreen.isOpen()))
+                        recordTurnAsync(request, savedReply, conversationId, phoneConversation);
                     try {
                         acceptResponse(mc, answer);
                     } catch (Exception ex) {
@@ -190,7 +191,8 @@ public final class GameAgent {
                     if (session != null) session.cancel();
                     waiting = false;
                     String failureReply = "Ошибка ИИ: " + error;
-                    recordTurnAsync(request, failureReply, conversationId, phoneConversation);
+                    if (!phoneConversation || !VectorPhoneScreen.isOpen())
+                        recordTurnAsync(request, failureReply, conversationId, phoneConversation);
                     VectorHud.setResponse(failureReply);
                     VectorHud.markSpeechFinished();
                 }));
