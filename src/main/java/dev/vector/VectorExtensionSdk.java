@@ -42,10 +42,15 @@ public final class VectorExtensionSdk {
             "world_info_read", "Разрешает читать время, измерение, погоду, биом и тип уже обнаруженной структуры.",
             "inventory_read", "Разрешает читать занятые слоты, ID предметов, количество и выбранный слот хотбара.",
             "player_position_read", "Разрешает читать только собственные целочисленные координаты блока текущего игрока X/Y/Z, включая высоту Y. Данные других игроков недоступны.",
-            "status_effects_read", "Разрешает проверять ID активных эффектов, оставшееся время и уровень эффектов зелий текущего игрока. Данные других игроков не читаются."
+            "status_effects_read", "Разрешает проверять ID активных эффектов, оставшееся время и уровень эффектов зелий текущего игрока. Данные других игроков не читаются.",
+            "chat_read", "Разрешает локально проверять текст сообщений, полученных клиентом в игровом чате, по заданным словам и фразам. Текст остаётся на клиенте и не отправляется ИИ-провайдеру."
     );
 
     private static final Map<String, TriggerDescriptor> TRIGGERS = Map.ofEntries(
+            Map.entry("chat_message_contains", new TriggerDescriptor("chat_message_contains",
+                    "Срабатывает, когда сообщение, полученное в игровом чате, содержит указанную буквальную фразу без учёта регистра и пунктуации.",
+                    1, 1, "совпадение с фразой", "chat_read",
+                    "Разрешает локально проверять полученные сообщения игрового чата по указанным словам и фразам; текст не передаётся ИИ-провайдеру.")),
             Map.entry("hunger_below", new TriggerDescriptor("hunger_below",
                     "Срабатывает, когда уровень еды игрока ниже порога.", 1, 19, "единиц еды",
                     "player_status_read", "Разрешает читать здоровье, голод и сводку прочности экипировки.")),
@@ -246,6 +251,29 @@ public final class VectorExtensionSdk {
         catalog.putAll(getTriggerPermissions());
         catalog.putAll(VectorOperationRegistry.getRequiredPermissions());
         return Map.copyOf(catalog);
+    }
+
+    public static final int MAX_CHAT_MESSAGE_LENGTH = 512;
+    public static final int MAX_CHAT_PHRASE_LENGTH = 100;
+
+    /** Whether a trigger needs a literal phrase from the declarative chat matcher. */
+    public static boolean requiresChatPhrase(String triggerId) {
+        return "chat_message_contains".equals(triggerId);
+    }
+
+    /** Normalizes chat text for bounded, literal, locale-independent phrase matching. */
+    public static String normalizeChatMatchText(String value) {
+        if (value == null || value.isBlank()) return "";
+        String withoutFormatting = value.replaceAll("(?i)§[0-9A-FK-OR]", " ");
+        return withoutFormatting.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim().replaceAll("\\s+", " ");
+    }
+
+    public static boolean isValidChatPhrase(String phrase) {
+        if (phrase == null || phrase.length() > MAX_CHAT_PHRASE_LENGTH) return false;
+        String normalized = normalizeChatMatchText(phrase);
+        return normalized.length() >= 2 && normalized.length() <= MAX_CHAT_PHRASE_LENGTH;
     }
 
     private static final Set<String> ITEM_ID_TRIGGERS = Set.of(
