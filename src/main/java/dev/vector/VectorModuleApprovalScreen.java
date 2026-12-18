@@ -22,7 +22,6 @@ public final class VectorModuleApprovalScreen extends Screen {
     private final Screen parent;
     private final String extensionId;
     private final List<Line> lines = new ArrayList<>();
-    private final List<OrderedText> wrappedLines = new ArrayList<>();
     private int cardX;
     private int cardY;
     private int cardWidth;
@@ -58,7 +57,6 @@ public final class VectorModuleApprovalScreen extends Screen {
 
     private void rebuildDetails() {
         lines.clear();
-        wrappedLines.clear();
         try {
             if (!VectorExtensionStore.isRegistered(extensionId)
                     || !"pending_approval".equals(VectorExtensionStore.getStatus(extensionId))) {
@@ -91,7 +89,10 @@ public final class VectorModuleApprovalScreen extends Screen {
             }
             addLine("ПЕРИОДИЧНОСТЬ", 0xFF78DDF4);
             addLine("Повторная проверка: раз в " + rule.cooldownSeconds + " сек. при совпадении условий.", 0xFFE5EEF4);
-            addLine("Модуль работает только на этом клиенте. Он не отправляет текст игрового чата в ИИ.", 0xFFB8CCD9);
+            addLine(rule.isChatOnly()
+                    ? "Сообщения проверяются локально; текст чата не передаётся ИИ-провайдеру."
+                    : "Модуль работает на этом клиенте в пределах перечисленных разрешений.",
+                    0xFFB8CCD9);
             addLine("Ничего не включится до нажатия «ПРИНЯТЬ». Отказ удалит черновик.", 0xFFB8CCD9);
         } catch (IOException | RuntimeException exception) {
             loadError = exception.getMessage() == null ? "Не удалось прочитать описание модуля." : exception.getMessage();
@@ -99,15 +100,10 @@ public final class VectorModuleApprovalScreen extends Screen {
         }
 
         int textWidth = cardWidth - 48;
+        contentHeight = 0;
         for (Line line : lines) {
-            List<OrderedText> wrapped = textRenderer.wrapLines(Text.literal(line.text()), textWidth);
-            if (wrapped.isEmpty()) {
-                wrappedLines.add(Text.literal("").asOrderedText());
-            } else {
-                wrappedLines.addAll(wrapped);
-            }
+            contentHeight += Math.max(1, textRenderer.wrapLines(Text.literal(line.text()), textWidth).size()) * 13;
         }
-        contentHeight = wrappedLines.size() * 13;
         scrollOffset = MathHelper.clamp(scrollOffset, 0, Math.max(0, contentHeight - (contentBottom - contentTop)));
     }
 
