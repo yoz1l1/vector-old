@@ -253,7 +253,6 @@ public final class VectorExtensionSdk {
         return Map.copyOf(catalog);
     }
 
-    public static final int MAX_CHAT_MESSAGE_LENGTH = 512;
     public static final int MAX_CHAT_PHRASE_LENGTH = 100;
 
     /** Whether a trigger needs a literal phrase from the declarative chat matcher. */
