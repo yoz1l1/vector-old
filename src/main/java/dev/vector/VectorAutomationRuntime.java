@@ -102,19 +102,18 @@ public final class VectorAutomationRuntime {
             // I/O for every installed module on every client tick.
             if (!verifyPackageBeforeExecution(id, client, System.nanoTime())) continue;
 
-            Path specFile = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
-            if (!Files.isRegularFile(specFile)) {
-                // This ID is no longer a declarative module. Do not retain stale
-                // edge/cooldown state if its package has changed type.
-                RULES.remove(id);
-                LAST_NOTIFICATION.remove(id);
-                PREVIOUS_MATCH.remove(id);
-                LAST_INTEGRITY_CHECK.remove(id);
-                continue; // Trusted Java extensions are handled by VectorExtensionManager.
-            }
-
             VectorAutomationModuleStore.Rule rule = RULES.get(id);
             if (rule == null) {
+                Path specFile = VectorExtensionStore.getExtensionDirectory(id).resolve("automation.json");
+                if (!Files.isRegularFile(specFile)) {
+                    // This ID is not a declarative module. Trusted Java extensions
+                    // are handled by VectorExtensionManager; do this file stat only
+                    // once when the rule cache is empty, not on every client tick.
+                    LAST_NOTIFICATION.remove(id);
+                    PREVIOUS_MATCH.remove(id);
+                    LAST_INTEGRITY_CHECK.remove(id);
+                    continue;
+                }
                 try {
                     rule = VectorAutomationModuleStore.loadRule(id);
                     RULES.put(id, rule);
