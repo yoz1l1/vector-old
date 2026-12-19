@@ -50,12 +50,19 @@ public final class GameAgent {
         final int requestedCount;
         final boolean wholeStack;
         final String fingerprint;
+        final String userRequest;
+        final String conversationId;
+        final boolean phoneConversation;
         int ticks;
         PendingDropVerification(int playerSlot, int beforeCount, int requestedCount,
-                                boolean wholeStack, String fingerprint) {
+                                boolean wholeStack, String fingerprint, String userRequest,
+                                String conversationId, boolean phoneConversation) {
             this.playerSlot=playerSlot; this.beforeCount=beforeCount;
             this.requestedCount=requestedCount; this.wholeStack=wholeStack;
             this.fingerprint=fingerprint;
+            this.userRequest=userRequest == null ? "" : userRequest;
+            this.conversationId=conversationId == null ? "" : conversationId;
+            this.phoneConversation=phoneConversation;
         }
     }
 
@@ -112,6 +119,10 @@ public final class GameAgent {
             pendingDropConfirmation = null;
         }
         return GameActions.shouldHandleFromPhone(request)
+                || VectorAutoEatManager.isEnableRequest(request)
+                || VectorAutoEatManager.isThresholdUpdateRequest(request)
+                || VectorAutoEatManager.isDisableRequest(request)
+                || !VectorPlayerAssist.classifyRequest(request).isBlank()
                 || isDropConfirmationReply(request) && hasPendingDropConfirmation()
                 || isSimpleInventoryOverviewRequest(request)
                 || isInventoryRelatedRequest(request)
@@ -261,6 +272,17 @@ public final class GameAgent {
                     + "Не выдумывай индексы слотов.";
         }
         if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
+        boolean mayUseSavedConversation = "local".equalsIgnoreCase(VectorConfig.aiProvider)
+                || VectorConfig.shareConversationContext;
+        if (mayUseSavedConversation) {
+            String archiveOverview = VectorConversationStore.buildArchiveOverview(1400);
+            String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(request, 2200, 4);
+            if (!archiveOverview.isBlank()) context += "\n\n" + archiveOverview;
+            if (!relevantArchive.isBlank()) {
+                context += "\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (указано название исходного чата):\n"
+                        + relevantArchive;
+            }
+        }
         context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         java.util.concurrent.atomic.AtomicReference<VoiceOutput.StreamingSession> speechSession =
@@ -297,13 +319,19 @@ public final class GameAgent {
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
-                    String savedReply = extractAssistantMessage(answer);
-                    if (!phoneConversation && !savedReply.isBlank())
-                        recordTurnAsync(request, savedReply, conversationId, false);
                     try {
-                        acceptResponse(mc, answer);
+                        acceptResponse(mc, answer, request, conversationId, phoneConversation);
                     } catch (Exception ex) {
                         VectorHud.setResponse("Не удалось обработать ответ: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage()));
+                    }
+                    // Store the executor's real report rather than the model's optimistic
+                    // pre-action message. Drop operations persist after server verification.
+                    if (!phoneConversation && pendingDropVerification == null) {
+                        String completedReply = VectorHud.getCurrentMessage();
+                        if (completedReply == null || completedReply.isBlank())
+                            completedReply = extractAssistantMessage(answer);
+                        if (!completedReply.isBlank())
+                            recordTurnAsync(request, completedReply, conversationId, false);
                     }
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
@@ -373,7 +401,8 @@ public final class GameAgent {
                 "инвентар", "предмет", "вещ", "слот", "хотбар", "сундук", "контейнер",
                 "шалкер", "сумк", "полож", "перелож", "перемест", "перенес", "достань",
                 "вытащи", "возьми", "убери", "сложи", "сортир", "экип", "надень",
-                "выброс", "держи", "в руку", "в руке", "стак", "брон"
+                "выброс", "выкин", "скин", "брос", "урон", "дроп", "drop",
+                "держи", "в руку", "в руке", "стак", "брон"
         };
         for (String term : terms) if (value.contains(term)) return true;
         return false;
@@ -568,7 +597,8 @@ public final class GameAgent {
         }
     }
 
-    private static void acceptResponse(MinecraftClient client, String raw) {
+    private static void acceptResponse(MinecraftClient client, String raw, String userRequest,
+                                       String conversationId, boolean phoneConversation) {
         String source = raw == null ? "" : raw.trim();
         if (source.isEmpty()) {
             VectorHud.setResponse("Нейросеть вернула пустой ответ. Попробуй ещё раз.");
@@ -670,13 +700,15 @@ public final class GameAgent {
                     int playerSlot = action.get("slot").getAsInt();
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     int count = action.has("count") ? action.get("count").getAsInt() : 1;
-                    appendReport(executionReport, beginDrop(client, playerSlot, count, wholeStack));
+                    appendReport(executionReport, beginDrop(client, playerSlot, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else if ("drop_hand".equals(type)) {
                     if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     int count = action.has("count") ? action.get("count").getAsInt() : 1;
                     appendReport(executionReport, beginDrop(client,
-                            client.player.getInventory().selectedSlot, count, wholeStack));
+                            client.player.getInventory().selectedSlot, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else if ("open_bag".equals(type)) {
                     int bagSlot = action.get("bag_slot").getAsInt();
                     String itemName = action.get("item_name").getAsString();
@@ -737,7 +769,8 @@ public final class GameAgent {
                     }
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
                     int count = action.has("count") ? action.get("count").getAsInt() : 1;
-                    appendReport(executionReport, dropNamedItems(client, requestedName, count, wholeStack));
+                    appendReport(executionReport, dropNamedItems(client, requestedName, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else {
                     throw new IllegalArgumentException("Неизвестное действие: " + type);
                 }
@@ -861,7 +894,8 @@ public final class GameAgent {
     }
 
     private static String beginDrop(MinecraftClient client, int playerSlot, int requestedCount,
-                                    boolean wholeStack) {
+                                    boolean wholeStack, String userRequest,
+                                    String conversationId, boolean phoneConversation) {
         if (client == null || client.player == null || client.interactionManager == null)
             throw new IllegalStateException("Инвентарь сейчас недоступен.");
         if (playerSlot < 0 || playerSlot > 35)
@@ -887,13 +921,15 @@ public final class GameAgent {
             click(client, screenSlot, wholeStack ? 1 : 0, SlotActionType.THROW);
         }
         pendingDropVerification = new PendingDropVerification(
-                playerSlot, beforeCount, amount, wholeStack, fingerprint);
+                playerSlot, beforeCount, amount, wholeStack, fingerprint,
+                userRequest, conversationId, phoneConversation);
         return "Запросил выброс " + amount + " " + stack.getName().getString()
                 + ". Проверяю, принял ли действие сервер…";
     }
 
     private static String dropNamedItems(MinecraftClient client, String requestedName,
-                                         int requestedCount, boolean wholeStack) {
+                                         int requestedCount, boolean wholeStack, String userRequest,
+                                         String conversationId, boolean phoneConversation) {
         String wanted = normalizeItemName(requestedName);
         if (wanted.isBlank()) throw new IllegalArgumentException("Не указано название предмета.");
         if (requestedCount < 1) throw new IllegalArgumentException("Количество должно быть не меньше 1.");
@@ -923,7 +959,8 @@ public final class GameAgent {
         if (target < 0) {
             throw new IllegalArgumentException("Предмет с таким названием не найден в личном инвентаре или совпадение неоднозначно.");
         }
-        return beginDrop(client, target, requestedCount, wholeStack);
+        return beginDrop(client, target, requestedCount, wholeStack,
+                userRequest, conversationId, phoneConversation);
     }
 
     private static String dropFingerprint(ItemStack stack) {
