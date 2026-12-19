@@ -42,6 +42,21 @@ class AIServicePhoneChatTest {
         assertFalse(system.contains("этот телефонный чат предназначен для общения, а не для управления игрой"));
     }
     @Test
+    void lawPromptPreservesEvidenceAndCurrentRequestInsteadOfOldHistory() {
+        String history = "СТАРАЯ ИСТОРИЯ. ".repeat(1200);
+        String laws = "ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM\n[Конституция штата RPM — Статья 11]\n"
+                + "Апелляция подаётся в течение трёх дней.";
+        String prompt = AIService.buildPromptWithLawContext(
+                "ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?", history, laws, 6500);
+
+        assertTrue(prompt.length() <= 6500);
+        assertTrue(prompt.contains("ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM"));
+        assertTrue(prompt.contains("Статья 11"));
+        assertTrue(prompt.contains("ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?"));
+        assertFalse(prompt.contains("СТАРАЯ ИСТОРИЯ. ".repeat(100)));
+    }
+
+    @Test
     void cancellingPhoneRequestDisconnectsItsActiveProviderConnection() throws Exception {
         AIService.PhoneChatRequest request = new AIService.PhoneChatRequest();
         TestConnection connection = new TestConnection();

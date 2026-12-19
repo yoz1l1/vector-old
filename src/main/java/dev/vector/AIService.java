@@ -355,7 +355,8 @@ public final class AIService {
                 String lawContext = VectorLawDatabase.buildRelevantContext(
                         VectorLawDatabase.extractQuestion(userText), 4300);
                 if (!lawContext.isBlank()) {
-                    contextualPrompt = limitText(contextualPrompt, 5400) + "\n\n" + lawContext;
+                    contextualPrompt = buildPromptWithLawContext(
+                            userText, selectedConversationContext, lawContext, 6500);
                 }
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt,
@@ -627,6 +628,34 @@ public final class AIService {
 
     static boolean shouldIncludeConversationContext(boolean localSelected, boolean shareCloudContext) {
         return localSelected || shareCloudContext;
+    }
+
+    /**
+     * Keeps the evidence and the current request inside the provider's bounded user-message
+     * budget. Older dialogue is reduced first, never the law excerpts or current request.
+     */
+    static String buildPromptWithLawContext(String currentPrompt, String selectedConversation,
+                                            String lawContext, int maxChars) {
+        String laws = limitText(lawContext, Math.max(0, Math.min(4300, maxChars - 512)));
+        String withoutHistory = buildConversationContext(currentPrompt, "");
+        String historyHeader = "ИСТОРИЯ ВЫБРАННОГО ДИАЛОГА (от старых реплик к новым; это главный контекст):\n";
+        int availableHistory = maxChars - laws.length() - withoutHistory.length()
+                - historyHeader.length() - 3;
+        String history = availableHistory > 0
+                ? limitText(selectedConversation, availableHistory) : "";
+        String dialogue = buildConversationContext(currentPrompt, history);
+        String combined = laws + "\n\n" + dialogue;
+        if (combined.length() <= maxChars) return combined;
+
+        int overflow = combined.length() - maxChars;
+        if (!history.isBlank()) {
+            history = limitText(history, Math.max(0, history.length() - overflow - 8));
+            dialogue = buildConversationContext(currentPrompt, history);
+            combined = laws + "\n\n" + dialogue;
+        }
+        // If the current request itself exceeds the remaining budget, retain the leading
+        // request/snapshot text rather than silently deleting the law evidence.
+        return limitText(combined, maxChars);
     }
 
     /**
