@@ -35,6 +35,8 @@ public final class VectorConversationStore {
     private static String activeConversationId = "";
 
     public record Message(long timestamp, String role, String text) {}
+    public record HistoryHit(long timestamp, String user, String assistant, int matchScore,
+                             String conversationId, String conversationTitle) {}
     public record Conversation(String id, long createdAt, long updatedAt, String title,
                                List<Message> messages) {
         public Conversation {
@@ -71,6 +73,10 @@ public final class VectorConversationStore {
         } else if (find(activeConversationId) == null) {
             activeConversationId = newestFirst().get(0).id();
         }
+        // Older versions kept voice turns only in the global memory journal.
+        // Import those turns as a separately selectable thread even when a phone
+        // conversations file already exists; the title guard makes this one-time.
+        importLegacyVoiceArchiveIfNeeded();
         persistCurrent();
     }
 
@@ -162,6 +168,176 @@ public final class VectorConversationStore {
     }
 
     /** Builds chronological context from only the active conversation, never other threads. */
+    /** Searches all retained phone conversations by normalized Russian terms, newest/best first. */
+    public static synchronized List<HistoryHit> searchHistory(String query, int limit) {
+        return searchHistoryInternal(query, limit, null, null, null);
+    }
+
+    private static List<HistoryHit> searchHistoryInternal(String query, int limit,
+                                                           String excludedConversationId,
+                                                           String pendingConversationId,
+                                                           String pendingUserText) {
+        if (query == null || query.isBlank() || limit <= 0) return List.of();
+        Set<String> terms = new HashSet<>();
+        for (String token : query.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
+            String normalized = VectorMemoryStore.normalizeHistoryTerm(token);
+            if (normalized.length() >= 3 && terms.size() < 32) terms.add(normalized);
+        }
+        terms.removeAll(Set.of("помн", "пожалуйст", "мен", "теб", "когд", "мал", "мне",
+                "чтоб", "просил", "сказ", "сдел", "ответ", "вектор", "попросил"));
+        if (terms.isEmpty()) return List.of();
+
+        List<HistoryHit> matches = new ArrayList<>();
+        for (Conversation conversation : newestFirst()) {
+            if (excludedConversationId != null && excludedConversationId.equals(conversation.id())) continue;
+            String pendingUser = "";
+            long pendingTimestamp = 0L;
+            for (Message message : conversation.messages()) {
+                if ("user".equals(message.role())) {
+                    // A second user message before an assistant reply closes the previous pair.
+                    if (!pendingUser.isBlank()
+                            && !(conversation.id().equals(pendingConversationId)
+                            && pendingUser.equals(pendingUserText))) {
+                        addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
+                                conversation.id(), conversation.title());
+                    }
+                    pendingUser = message.text();
+                    pendingTimestamp = message.timestamp();
+                } else if ("assistant".equals(message.role()) && !pendingUser.isBlank()) {
+                    addHistoryHit(matches, terms, pendingTimestamp, pendingUser, message.text(),
+                            conversation.id(), conversation.title());
+                    pendingUser = "";
+                    pendingTimestamp = 0L;
+                }
+            }
+            if (!pendingUser.isBlank()
+                    && !(conversation.id().equals(pendingConversationId)
+                    && pendingUser.equals(pendingUserText))) {
+                addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
+                        conversation.id(), conversation.title());
+            }
+        }
+        matches.sort(Comparator.comparingInt(HistoryHit::matchScore).reversed()
+                .thenComparing(Comparator.comparingLong(HistoryHit::timestamp).reversed()));
+        return List.copyOf(matches.subList(0, Math.min(Math.min(limit, 12), matches.size())));
+    }
+
+    /**
+     * Searches past turns but excludes the selected thread's last unanswered
+     * user message. The phone writes the current prompt before local recall runs,
+     * so without this guard the new question could be mistaken for an old memory.
+     */
+    public static synchronized List<HistoryHit> searchHistoryWithoutCurrentPendingMessage(
+            String query, int limit) {
+        if (limit <= 0) return List.of();
+        List<Message> active = activeMessages();
+        String pendingText = null;
+        String pendingConversationId = null;
+        if (!active.isEmpty()) {
+            Message last = active.get(active.size() - 1);
+            if ("user".equals(last.role())) {
+                pendingText = last.text();
+                pendingConversationId = activeConversationId;
+            }
+        }
+        return searchHistoryInternal(query, limit, null, pendingConversationId, pendingText);
+    }
+
+    private static void addHistoryHit(List<HistoryHit> matches, Set<String> terms,
+                                      long timestamp, String user, String assistant,
+                                      String conversationId, String conversationTitle) {
+        Set<String> contentTerms = new HashSet<>();
+        String combined = (user == null ? "" : user) + " " + (assistant == null ? "" : assistant);
+        for (String token : combined.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
+            String normalized = VectorMemoryStore.normalizeHistoryTerm(token);
+            if (!normalized.isEmpty()) contentTerms.add(normalized);
+        }
+        int score = 0;
+        for (String term : terms) if (contentTerms.contains(term)) score++;
+        if (score > 0) matches.add(new HistoryHit(timestamp,
+                user == null ? "" : user, assistant == null ? "" : assistant, score,
+                conversationId == null ? "" : conversationId,
+                conversationTitle == null ? "Без названия" : conversationTitle));
+    }
+
+    /**
+     * Builds a compact index of every retained thread except the selected one.
+     * Each row includes the thread title and its latest completed exchange.
+     */
+    public static synchronized String buildArchiveOverview(int maxChars) {
+        if (maxChars <= 0) return "";
+        StringBuilder out = new StringBuilder("АРХИВ ДРУГИХ ДИАЛОГОВ (каждый пункт — отдельный чат):\n");
+        for (Conversation conversation : newestFirst()) {
+            if (conversation.id().equals(activeConversationId) || conversation.messages().isEmpty()) continue;
+            String user = "";
+            String assistant = "";
+            List<Message> messages = conversation.messages();
+            int latestAssistantIndex = -1;
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                if ("assistant".equals(messages.get(i).role())) {
+                    assistant = messages.get(i).text();
+                    latestAssistantIndex = i;
+                    break;
+                }
+            }
+            if (latestAssistantIndex >= 0) {
+                for (int i = latestAssistantIndex - 1; i >= 0; i--) {
+                    if ("user".equals(messages.get(i).role())) {
+                        user = messages.get(i).text();
+                        break;
+                    }
+                }
+            } else {
+                // A chat may contain an unanswered request; do not pair it with an older reply.
+                for (int i = messages.size() - 1; i >= 0; i--) {
+                    if ("user".equals(messages.get(i).role())) {
+                        user = messages.get(i).text();
+                        break;
+                    }
+                }
+            }
+            String row = "• «" + shortText(conversation.title(), 32) + "» ("
+                    + conversation.messageCount() + "): " + shortText(user, 40)
+                    + " → " + shortText(assistant, 28) + "\n";
+            if (out.length() + row.length() > maxChars) {
+                int remaining = maxChars - out.length();
+                if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
+                break;
+            }
+            out.append(row);
+        }
+        return out.length() <= maxChars ? out.toString() : out.substring(0, maxChars);
+    }
+
+    /**
+     * Searches every retained conversation and returns matching exchanges with
+     * their originating chat title. The active thread is omitted because callers
+     * already supply its chronological transcript separately.
+     */
+    public static synchronized String buildRelevantHistoryContext(String query, int maxChars, int limit) {
+        if (maxChars <= 0) return "";
+        StringBuilder out = new StringBuilder();
+        for (HistoryHit hit : searchHistoryInternal(query, limit,
+                activeConversationId, null, null)) {
+            String row = "Чат «" + hit.conversationTitle() + "»:\n"
+                    + "Пользователь: " + shortText(hit.user(), 420) + "\n"
+                    + "VECTOR: " + shortText(hit.assistant(), 420) + "\n";
+            if (out.length() + row.length() > maxChars) {
+                int remaining = maxChars - out.length();
+                if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
+                break;
+            }
+            out.append(row);
+        }
+        return out.toString();
+    }
+
+    private static String shortText(String value, int maximum) {
+        String clean = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        if (clean.length() <= maximum) return clean;
+        return clean.substring(0, Math.max(0, maximum - 1)) + "…";
+    }
+
     public static synchronized String buildActiveContext(int maxChars) {
         return buildActiveContext(maxChars, false);
     }
@@ -280,6 +456,34 @@ public final class VectorConversationStore {
                     messages.size()));
         }
         return new Conversation(id, created, updated, title, messages);
+    }
+
+    private static void importLegacyVoiceArchiveIfNeeded() {
+        if (conversations.stream().anyMatch(row -> "Архив прошлых разговоров".equals(row.title()))) return;
+        List<com.google.gson.JsonObject> legacyTurns = VectorMemoryStore.recentHistory(80);
+        if (legacyTurns.isEmpty()) return;
+
+        Conversation voice = newConversation("Архив прошлых разговоров");
+        List<Message> messages = new ArrayList<>();
+        for (com.google.gson.JsonObject turn : legacyTurns) {
+            String user = string(turn, "user", "");
+            String assistant = string(turn, "assistant", "");
+            long timestamp = number(turn, "timestamp", System.currentTimeMillis());
+            if (!user.isBlank()) messages.add(new Message(timestamp, "user", sanitize(user)));
+            if (!assistant.isBlank()) messages.add(new Message(timestamp, "assistant", sanitize(assistant)));
+        }
+        if (messages.isEmpty()) return;
+
+        List<Conversation> updated = new ArrayList<>(conversations);
+        updated.add(withMessages(voice, voice.title(), messages, System.currentTimeMillis()));
+        updated.sort(Comparator.comparingLong(Conversation::updatedAt));
+        while (updated.size() > MAX_CONVERSATIONS) {
+            // A one-time migration must not evict the thread the player currently has open.
+            int removeIndex = !updated.isEmpty()
+                    && updated.get(0).id().equals(activeConversationId) ? 1 : 0;
+            updated.remove(removeIndex);
+        }
+        if (persist(updated, activeConversationId)) conversations = List.copyOf(updated);
     }
 
     private static void importLegacyHistory() {

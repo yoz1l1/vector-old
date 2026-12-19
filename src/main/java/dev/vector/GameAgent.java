@@ -21,6 +21,10 @@ import net.minecraft.sound.SoundCategory;
 public final class GameAgent {
     private static boolean waiting;
     private static PendingBagTransfer pendingBag;
+    private static PendingDropVerification pendingDropVerification;
+    private static PendingDropConfirmation pendingDropConfirmation;
+    private static PendingDropRetry pendingDropRetry;
+    private static final long DROP_CONFIRMATION_TTL_MS = 90_000L;
     private static final java.util.Set<String> ALLOWED_GAME_BINDINGS = java.util.Set.of(
             "key.togglePerspective", "key.inventory", "key.chat", "key.command", "key.drop",
             "key.screenshot", "key.fullscreen", "key.advancements", "key.swapOffhand",
@@ -33,30 +37,159 @@ public final class GameAgent {
     }
 
     private static final class PendingBagTransfer {
-        final String itemName; final int targetSlot; final boolean toHand; final int originalSlot; final int hotbarSlot; int ticks;
-        PendingBagTransfer(String itemName, int targetSlot, boolean toHand, int originalSlot, int hotbarSlot) {
+        final String itemName; final int targetSlot; final boolean toHand;
+        final int originalSlot; final int hotbarSlot;
+        final String userRequest; final String conversationId; final boolean phoneConversation;
+        int ticks;
+        PendingBagTransfer(String itemName, int targetSlot, boolean toHand, int originalSlot, int hotbarSlot,
+                           String userRequest, String conversationId, boolean phoneConversation) {
             this.itemName=itemName; this.targetSlot=targetSlot; this.toHand=toHand;
             this.originalSlot=originalSlot; this.hotbarSlot=hotbarSlot;
+            this.userRequest=userRequest == null ? "" : userRequest;
+            this.conversationId=conversationId == null ? "" : conversationId;
+            this.phoneConversation=phoneConversation;
+        }
+    }
+
+    private static final class PendingDropVerification {
+        final int playerSlot;
+        final int beforeCount;
+        final int requestedCount;
+        final boolean wholeStack;
+        final String fingerprint;
+        final String userRequest;
+        final String conversationId;
+        final boolean phoneConversation;
+        int ticks;
+        PendingDropVerification(int playerSlot, int beforeCount, int requestedCount,
+                                boolean wholeStack, String fingerprint, String userRequest,
+                                String conversationId, boolean phoneConversation) {
+            this.playerSlot=playerSlot; this.beforeCount=beforeCount;
+            this.requestedCount=requestedCount; this.wholeStack=wholeStack;
+            this.fingerprint=fingerprint;
+            this.userRequest=userRequest == null ? "" : userRequest;
+            this.conversationId=conversationId == null ? "" : conversationId;
+            this.phoneConversation=phoneConversation;
+        }
+    }
+
+    private static final class PendingDropConfirmation {
+        final int playerSlot;
+        final int requestedCount;
+        final boolean wholeStack;
+        final String fingerprint;
+        final long createdAt;
+        PendingDropConfirmation(int playerSlot, int requestedCount, boolean wholeStack, String fingerprint) {
+            this.playerSlot=playerSlot; this.requestedCount=requestedCount;
+            this.wholeStack=wholeStack; this.fingerprint=fingerprint;
+            this.createdAt=System.currentTimeMillis();
+        }
+    }
+
+    private static final class PendingDropRetry {
+        final int playerSlot;
+        int targetCount;
+        final boolean wholeStack;
+        final String fingerprint;
+        final String userRequest;
+        final String conversationId;
+        final boolean phoneConversation;
+        int baselineCount;
+        int pressCount;
+        int ticks;
+        int nextActionTick;
+        int verifyAtTick;
+        PendingDropRetry(PendingDropConfirmation confirmation, int currentCount,
+                         String userRequest, String conversationId, boolean phoneConversation) {
+            this.playerSlot=confirmation.playerSlot;
+            this.targetCount=confirmation.requestedCount;
+            this.wholeStack=confirmation.wholeStack;
+            this.fingerprint=confirmation.fingerprint;
+            this.baselineCount=currentCount;
+            this.userRequest=userRequest;
+            this.conversationId=conversationId;
+            this.phoneConversation=phoneConversation;
         }
     }
 
     private GameAgent() {}
 
     public static boolean isBusy() {
-        return waiting || pendingBag != null;
+        return waiting || pendingBag != null || pendingDropVerification != null || pendingDropRetry != null;
     }
 
     public static boolean shouldRouteFromPhone(String request) {
-        return request != null && (GameActions.shouldHandleFromPhone(request)
+        if (request == null) return false;
+        // A pending confirmation belongs only to the immediately following answer.
+        // Any unrelated phone message invalidates it so a later "да" cannot drop items.
+        if (hasPendingDropConfirmation() && !isDropConfirmationReply(request)) {
+            pendingDropConfirmation = null;
+        }
+        return GameActions.shouldHandleFromPhone(request)
+                || VectorAutoEatManager.isEnableRequest(request)
+                || VectorAutoEatManager.isThresholdUpdateRequest(request)
+                || VectorAutoEatManager.isDisableRequest(request)
+                || !VectorPlayerAssist.classifyRequest(request).isBlank()
+                || isDropConfirmationReply(request) && hasPendingDropConfirmation()
                 || isSimpleInventoryOverviewRequest(request)
                 || isInventoryRelatedRequest(request)
-                || isSettingsRelatedRequest(request));
+                || isSettingsRelatedRequest(request);
+    }
+
+    public static boolean hasPendingDropConfirmation() {
+        if (pendingDropConfirmation == null) return false;
+        if (System.currentTimeMillis() - pendingDropConfirmation.createdAt > DROP_CONFIRMATION_TTL_MS) {
+            pendingDropConfirmation = null;
+            return false;
+        }
+        return true;
+    }
+
+    static boolean isDropConfirmationReply(String request) {
+        if (request == null) return false;
+        String value = request.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[!?.\\s]+", " ");
+        return value.equals("да") || value.equals("давай") || value.equals("подтверждаю")
+                || value.equals("согласен") || value.equals("согласна") || value.equals("выбрасывай")
+                || value.equals("повтори") || value.equals("всё равно") || value.equals("все равно")
+                || value.equals("да выбрасывай") || value.equals("да выкидывай")
+                || value.equals("да выкинь") || value.equals("выкидывай") || value.equals("выкинь")
+                || value.equals("да повтори") || value.equals("да конечно") || value.equals("да можно")
+                || value.equals("можно")
+                || value.equals("нет") || value.equals("не надо") || value.equals("отмена")
+                || value.equals("не выбрасывай") || value.equals("не нужно");
+    }
+
+    private static boolean isAffirmativeDropReply(String request) {
+        String value = request == null ? "" : request.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[!?.\\s]+", " ");
+        return value.equals("да") || value.equals("давай") || value.equals("подтверждаю")
+                || value.equals("согласен") || value.equals("согласна") || value.equals("выбрасывай")
+                || value.equals("повтори") || value.equals("всё равно") || value.equals("все равно")
+                || value.equals("да выбрасывай") || value.equals("да выкидывай")
+                || value.equals("да выкинь") || value.equals("выкидывай") || value.equals("выкинь")
+                || value.equals("да повтори") || value.equals("да конечно") || value.equals("да можно")
+                || value.equals("можно");
     }
 
     public static void start(MinecraftClient client, String request) {
         // The phone appends its user and assistant messages itself; voice requests are archived here.
         boolean phoneConversation = VectorPhoneScreen.isOpen();
         String conversationId = VectorConversationStore.activeConversationId();
+        if (pendingDropRetry != null) {
+            VectorHud.setResponse("VECTOR уже выполняет подтверждённую операцию выброса. Дождись её завершения.");
+            return;
+        }
+        if (hasPendingDropConfirmation()) {
+            if (isDropConfirmationReply(request)) {
+                VectorHud.setRequest(request);
+                handleDropConfirmation(client, request, conversationId, phoneConversation);
+                return;
+            }
+            // Voice requests enter GameAgent directly, so apply the same stale-confirmation
+            // protection as phone requests before processing anything else.
+            pendingDropConfirmation = null;
+        }
         if (VectorModuleRequestService.isModuleEditIntent(request)) {
             if (waiting) {
                 VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
@@ -146,6 +279,17 @@ public final class GameAgent {
                     + "Не выдумывай индексы слотов.";
         }
         if (settingsRelated) context += "\n\n" + settingsSnapshot(client);
+        boolean mayUseSavedConversation = "local".equalsIgnoreCase(VectorConfig.aiProvider)
+                || VectorConfig.shareConversationContext;
+        if (mayUseSavedConversation) {
+            String archiveOverview = VectorConversationStore.buildArchiveOverview(2200);
+            String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(request, 1800, 4);
+            if (!archiveOverview.isBlank()) context += "\n\n" + archiveOverview;
+            if (!relevantArchive.isBlank()) {
+                context += "\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (указано название исходного чата):\n"
+                        + relevantArchive;
+            }
+        }
         context += "\n\nОпредели: это разговор, разрешённое действие с инвентарём или изменение игровой настройки. "
                 + "Используй mode=chat, mode=inventory или mode=settings. Выполняй только разрешённые действия.";
         java.util.concurrent.atomic.AtomicReference<VoiceOutput.StreamingSession> speechSession =
@@ -155,11 +299,11 @@ public final class GameAgent {
                 partial -> {
                     // With TTS enabled, the HUD is driven by actual audio playback progress.
                     // Without TTS, keep the normal live text stream.
-                    if (!VectorConfig.ttsEnabled && partial != null && !partial.isBlank())
+                    if ((!VectorConfig.ttsEnabled || phoneConversation) && partial != null && !partial.isBlank())
                         MinecraftClient.getInstance().execute(() -> VectorHud.setStreamingResponse(partial));
                 },
                 partial -> {
-                    if (!VectorConfig.ttsEnabled || partial == null) return;
+                    if (!VectorConfig.ttsEnabled || phoneConversation || partial == null) return;
                     VoiceOutput.StreamingSession session = speechSession.get();
                     if (session == null) {
                         VoiceOutput.StreamingSession created = VoiceOutput.startStreaming();
@@ -182,13 +326,19 @@ public final class GameAgent {
                     waiting = false;
                     MinecraftClient mc = MinecraftClient.getInstance();
                     if (mc.player == null) return;
-                    String savedReply = extractAssistantMessage(answer);
-                    if (!phoneConversation && !savedReply.isBlank())
-                        recordTurnAsync(request, savedReply, conversationId, false);
                     try {
-                        acceptResponse(mc, answer);
+                        acceptResponse(mc, answer, request, conversationId, phoneConversation);
                     } catch (Exception ex) {
                         VectorHud.setResponse("Не удалось обработать ответ: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage()));
+                    }
+                    // Store the executor's real report rather than the model's optimistic
+                    // pre-action message. Drop operations persist after server verification.
+                    if (!phoneConversation && pendingDropVerification == null && pendingBag == null) {
+                        String completedReply = VectorHud.getCurrentMessage();
+                        if (completedReply == null || completedReply.isBlank())
+                            completedReply = extractAssistantMessage(answer);
+                        if (!completedReply.isBlank())
+                            recordTurnAsync(request, completedReply, conversationId, false);
                     }
                 }),
                 error -> MinecraftClient.getInstance().execute(() -> {
@@ -258,7 +408,8 @@ public final class GameAgent {
                 "инвентар", "предмет", "вещ", "слот", "хотбар", "сундук", "контейнер",
                 "шалкер", "сумк", "полож", "перелож", "перемест", "перенес", "достань",
                 "вытащи", "возьми", "убери", "сложи", "сортир", "экип", "надень",
-                "выброс", "держи", "в руку", "в руке", "стак", "брон"
+                "выброс", "выкин", "скинь", "брос", "урони", "дроп", "drop",
+                "держи", "в руку", "в руке", "стак", "брон"
         };
         for (String term : terms) if (value.contains(term)) return true;
         return false;
@@ -280,18 +431,36 @@ public final class GameAgent {
     private static boolean isSettingsRelatedRequest(String request) {
         if (request == null) return false;
         String value = request.toLowerCase(java.util.Locale.ROOT);
-        String[] terms = {"громк", "звук", "клавиш", "кнопк", "бинд", "назнач", "перспектив"};
+        String[] terms = {"громк", "звук", "клавиш", "кнопк", "бинд", "назнач", "перспектив",
+                "настройк", "график", "шейдер", "чанк", "прорисов", "симуляц", "fps", "fov",
+                "оптимиз", "производительн", "частиц", "облак", "яркост", "ярче", "чувствительн",
+                "субтит", "инверт", "автопрыж", "покачив", "масштаб интерфейса",
+                "персонализац", "настройки vector", "настройки вектора", "меню вектора",
+                "интерфейс", "панел", "шрифт", "размер текста", "увеличь текст", "сделай текст",
+                "жирн", "размер панели", "сделай панель", "размер телефона", "масштаб телефона",
+                "кнопку телефона", "язык меню", "имя помощника", "зови себя", "назови себя",
+                "обращение", "обращайся ко мне", "озвучиван", "голос озвучивания",
+                "сменить голос", "подбери голос", "говори другим голосом", "прозрачност",
+                "цвет меню", "цвет фона", "цвет рамки", "акцентный цвет", "громкость vector",
+                "звук клика",
+                "верни как было", "верни исходн", "восстанови настройки"};
         for (String term : terms) if (value.contains(term)) return true;
         return false;
     }
 
     private static String settingsSnapshot(MinecraftClient client) {
-        StringBuilder out = new StringBuilder("НАСТРОЙКИ ИГРЫ (можно менять только разрешённые параметры):\n");
+        StringBuilder out = new StringBuilder("ЛОКАЛЬНЫЕ НАСТРОЙКИ MINECRAFT:\n");
         out.append("master_volume=").append(client.options.getSoundVolume(SoundCategory.MASTER)).append('\n');
         out.append("sound_categories=MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE\n");
-        out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначенную клавишу, но не нажимать её):\n");
-        java.util.Set<String> allowedBindings = ALLOWED_GAME_BINDINGS;
-        for (KeyBinding binding : client.options.allKeys) if (allowedBindings.contains(binding.getTranslationKey())) out.append(binding.getTranslationKey()).append('=').append(binding.getBoundKeyLocalizedText().getString()).append('\n');
+        out.append(VectorGameSettings.snapshot(client)).append('\n');
+        out.append(VectorMenuSettings.snapshot()).append('\n');
+        out.append("РАЗРЕШЁННЫЕ БИНДЫ (можно менять назначение, но не нажимать клавиши):\n");
+        for (KeyBinding binding : client.options.allKeys) {
+            if (ALLOWED_GAME_BINDINGS.contains(binding.getTranslationKey()))
+                out.append(binding.getTranslationKey()).append('=')
+                        .append(binding.getBoundKeyLocalizedText().getString()).append('\n');
+        }
+        out.append("Для шейдеров не придумывай доступность: базовый Minecraft API не предоставляет их переключение.");
         return out.toString();
     }
 
@@ -435,7 +604,8 @@ public final class GameAgent {
         }
     }
 
-    private static void acceptResponse(MinecraftClient client, String raw) {
+    private static void acceptResponse(MinecraftClient client, String raw, String userRequest,
+                                       String conversationId, boolean phoneConversation) {
         String source = raw == null ? "" : raw.trim();
         if (source.isEmpty()) {
             VectorHud.setResponse("Нейросеть вернула пустой ответ. Попробуй ещё раз.");
@@ -518,12 +688,13 @@ public final class GameAgent {
             return;
         }
 
+        StringBuilder executionReport = new StringBuilder();
         try {
             for (JsonElement element : actions) {
                 if (!element.isJsonObject()) throw new IllegalArgumentException("Элемент команды имеет неверный формат.");
                 JsonObject action = element.getAsJsonObject();
                 if (settings) {
-                    applyGameSetting(client, action);
+                    appendReport(executionReport, applyGameSetting(client, action));
                     continue;
                 }
 
@@ -535,17 +706,23 @@ public final class GameAgent {
                     if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     int playerSlot = action.get("slot").getAsInt();
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
-                    if (!dropPlayerSlot(client, playerSlot, wholeStack)) throw new IllegalArgumentException("Слот личного инвентаря должен быть в диапазоне 0..35 и содержать предмет.");
+                    int count = action.has("count") ? action.get("count").getAsInt() : 1;
+                    appendReport(executionReport, beginDrop(client, playerSlot, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else if ("drop_hand".equals(type)) {
                     if (!VectorConfig.permissionDrop) throw new IllegalArgumentException("Выбрасывание предметов отключено в VECTOR → Доступ.");
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
-                    if (!dropPlayerSlot(client, client.player.getInventory().selectedSlot, wholeStack)) throw new IllegalArgumentException("В активной руке нет предмета.");
+                    int count = action.has("count") ? action.get("count").getAsInt() : 1;
+                    appendReport(executionReport, beginDrop(client,
+                            client.player.getInventory().selectedSlot, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else if ("open_bag".equals(type)) {
                     int bagSlot = action.get("bag_slot").getAsInt();
                     String itemName = action.get("item_name").getAsString();
                     boolean toHand = action.has("to_hand") && action.get("to_hand").getAsBoolean();
                     int targetSlot = action.has("target_slot") ? action.get("target_slot").getAsInt() : -1;
-                    beginBagTransfer(client, bagSlot, itemName, targetSlot, toHand);
+                    beginBagTransfer(client, bagSlot, itemName, targetSlot, toHand,
+                            userRequest, conversationId, phoneConversation);
                     return;
                 } else if ("select_slot".equals(type)) {
                     if (slot < 0 || slot > 8) throw new IllegalArgumentException("Индекс хотбара вне диапазона 0..8.");
@@ -599,13 +776,16 @@ public final class GameAgent {
                         throw new IllegalArgumentException("Выбрасывать можно только из личного инвентаря. Сумки и контейнеры не затрагиваются.");
                     }
                     boolean wholeStack = action.has("whole_stack") && action.get("whole_stack").getAsBoolean();
-                    int dropped = dropNamedItems(client, requestedName, wholeStack);
-                    if (dropped == 0) throw new IllegalArgumentException("Предмет с таким названием не найден в личном инвентаре или совпадение неоднозначно.");
+                    int count = action.has("count") ? action.get("count").getAsInt() : 1;
+                    appendReport(executionReport, dropNamedItems(client, requestedName, count, wholeStack,
+                            userRequest, conversationId, phoneConversation));
                 } else {
                     throw new IllegalArgumentException("Неизвестное действие: " + type);
                 }
             }
-            VectorHud.setResponse(message.isBlank() ? "Выполнено." : message);
+            String result = executionReport.length() > 0 ? executionReport.toString()
+                    : message.isBlank() ? "Выполнено." : message;
+            VectorHud.setResponse(result);
         } catch (Exception actionError) {
             VectorHud.setResponse("Не выполнено: " + (actionError.getMessage() == null
                     ? actionError.getClass().getSimpleName() : actionError.getMessage()));
@@ -628,38 +808,72 @@ public final class GameAgent {
                 || normalized.equals("сделано") || normalized.equals("успешно");
     }
 
-    private static void applyGameSetting(MinecraftClient client, JsonObject action) {
+    private static String applyGameSetting(MinecraftClient client, JsonObject action) {
+        if (!action.has("action") || !action.get("action").isJsonPrimitive())
+            throw new IllegalArgumentException("Не указан тип настройки.");
         String type = action.get("action").getAsString();
+        if ("set_game_option".equals(type)) {
+            String setting = action.has("setting") ? action.get("setting").getAsString() : "";
+            if (!action.has("value")) throw new IllegalArgumentException("Не задано новое значение настройки.");
+            return VectorGameSettings.setOption(client, setting, action.get("value"));
+        }
+        if ("set_vector_option".equals(type)) {
+            String setting = action.has("setting") ? action.get("setting").getAsString() : "";
+            if (!action.has("value")) throw new IllegalArgumentException("Не задано новое значение настройки VECTOR.");
+            return VectorMenuSettings.setOption(setting, action.get("value"));
+        }
+        if ("optimize_performance".equals(type)) {
+            return VectorGameSettings.optimizePerformance(client);
+        }
+        if ("restore_game_settings".equals(type)) {
+            String setting = action.has("setting") && action.get("setting").isJsonPrimitive()
+                    ? action.get("setting").getAsString() : null;
+            return VectorGameSettings.restore(client, setting);
+        }
         if ("set_sound_volume".equals(type)) {
             String categoryName = action.has("category") ? action.get("category").getAsString() : "MASTER";
             SoundCategory category;
             try { category = SoundCategory.valueOf(categoryName.toUpperCase(java.util.Locale.ROOT)); }
             catch (IllegalArgumentException ex) { throw new IllegalArgumentException("Неизвестная категория звука: " + categoryName); }
             double volume = action.get("volume").getAsDouble();
-            if (!Double.isFinite(volume) || volume < 0.0 || volume > 1.0) throw new IllegalArgumentException("Громкость должна быть от 0 до 1.");
+            if (!Double.isFinite(volume) || volume < 0.0 || volume > 1.0)
+                throw new IllegalArgumentException("Громкость должна быть от 0 до 1.");
+            double old = client.options.getSoundVolume(category);
             client.options.getSoundVolumeOption(category).setValue(volume);
             client.options.write();
-            return;
+            return "Громкость " + categoryName + ": " + Math.round(old * 100) + "% → "
+                    + Math.round(volume * 100) + "%.";
         }
         if ("set_keybind".equals(type)) {
             String bindingId = action.get("binding").getAsString();
             String keyName = action.get("key").getAsString().trim().toLowerCase(java.util.Locale.ROOT);
-            java.util.Set<String> allowed = ALLOWED_GAME_BINDINGS;
-            if (!allowed.contains(bindingId)) throw new IllegalArgumentException("Эту клавишу VECTOR менять не может: " + bindingId);
+            if (!ALLOWED_GAME_BINDINGS.contains(bindingId))
+                throw new IllegalArgumentException("Эту клавишу VECTOR менять не может: " + bindingId);
             java.util.Set<String> namedKeys = java.util.Set.of("space", "tab", "escape", "enter", "backspace", "left_shift", "right_shift", "left_control", "right_control", "left_alt", "right_alt", "caps_lock", "grave", "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash");
-            if (!keyName.matches("[a-z0-9]") && !keyName.matches("f([1-9]|1[0-2])") && !namedKeys.contains(keyName)) throw new IllegalArgumentException("Неизвестная клавиша: " + keyName);
+            if (!keyName.matches("[a-z0-9]") && !keyName.matches("f([1-9]|1[0-2])") && !namedKeys.contains(keyName))
+                throw new IllegalArgumentException("Неизвестная клавиша: " + keyName);
             KeyBinding target = null;
-            for (KeyBinding binding : client.options.allKeys) if (bindingId.equals(binding.getTranslationKey())) { target = binding; break; }
+            for (KeyBinding binding : client.options.allKeys) {
+                if (bindingId.equals(binding.getTranslationKey())) { target = binding; break; }
+            }
             if (target == null) throw new IllegalArgumentException("Бинд не найден в этой версии Minecraft.");
+            String old = target.getBoundKeyLocalizedText().getString();
             InputUtil.Key key = InputUtil.fromTranslationKey("key.keyboard." + keyName);
             if (key == InputUtil.UNKNOWN_KEY) throw new IllegalArgumentException("Не удалось распознать клавишу.");
             client.options.setKeyCode(target, key);
             KeyBinding.updateKeysByCode();
             client.options.write();
-            return;
+            return "Клавиша " + bindingId + ": " + old + " → " + target.getBoundKeyLocalizedText().getString() + ".";
         }
         throw new IllegalArgumentException("Недопустимая настройка: " + type);
     }
+
+    private static void appendReport(StringBuilder report, String value) {
+        if (value == null || value.isBlank()) return;
+        if (report.length() > 0) report.append(' ');
+        report.append(value);
+    }
+
     private static void requireOpenContainer(MinecraftClient client) {
         if (client.player.currentScreenHandler == client.player.playerScreenHandler)
             throw new IllegalArgumentException("Сначала самостоятельно открой контейнер.");
@@ -687,52 +901,239 @@ public final class GameAgent {
                 slot, button, type, client.player);
     }
 
-    private static boolean dropPlayerSlot(MinecraftClient client, int playerSlot, boolean wholeStack) {
-        if (playerSlot < 0 || playerSlot > 35) return false;
-        for (int screenSlot = 0; screenSlot < client.player.currentScreenHandler.slots.size(); screenSlot++) {
-            Slot slot = client.player.currentScreenHandler.slots.get(screenSlot);
-            if (slot.inventory == client.player.getInventory() && slot.getIndex() == playerSlot) {
-                if (slot.getStack().isEmpty()) return false;
-                click(client, screenSlot, wholeStack ? 1 : 0, SlotActionType.THROW);
-                return true;
-            }
+    private static String beginDrop(MinecraftClient client, int playerSlot, int requestedCount,
+                                    boolean wholeStack, String userRequest,
+                                    String conversationId, boolean phoneConversation) {
+        if (client == null || client.player == null || client.interactionManager == null)
+            throw new IllegalStateException("Инвентарь сейчас недоступен.");
+        if (playerSlot < 0 || playerSlot > 35)
+            throw new IllegalArgumentException("Слот личного инвентаря должен быть в диапазоне 0..35.");
+        if (pendingDropVerification != null || pendingDropRetry != null)
+            throw new IllegalStateException("VECTOR уже проверяет другой выброс.");
+        ItemStack stack = client.player.getInventory().getStack(playerSlot);
+        if (stack.isEmpty()) throw new IllegalArgumentException("В выбранном слоте нет предмета.");
+        if (requestedCount < 1) throw new IllegalArgumentException("Количество должно быть не меньше 1.");
+        int amount = wholeStack ? stack.getCount() : requestedCount;
+        if (amount > stack.getCount()) {
+            throw new IllegalArgumentException("В выбранном слоте только " + stack.getCount()
+                    + " предметов, а запрошено " + amount + ".");
         }
-        return false;
+        int screenSlot = findPlayerScreenSlot(client, playerSlot);
+        if (screenSlot < 0) throw new IllegalArgumentException("Не удалось найти выбранный слот в интерфейсе игрока.");
+        String fingerprint = dropFingerprint(stack);
+        int beforeCount = stack.getCount();
+        pendingDropConfirmation = null;
+        // Preserve the server-confirmation baseline before Minecraft predicts any local slot changes.
+        // Initial attempt: one normal drop action per requested item, or one whole-stack action.
+        for (int i = 0; i < (wholeStack ? 1 : amount); i++) {
+            click(client, screenSlot, wholeStack ? 1 : 0, SlotActionType.THROW);
+        }
+        pendingDropVerification = new PendingDropVerification(
+                playerSlot, beforeCount, amount, wholeStack, fingerprint,
+                userRequest, conversationId, phoneConversation);
+        return "Запросил выброс " + amount + " " + stack.getName().getString()
+                + ". Проверяю, принял ли действие сервер…";
     }
 
-    private static int dropNamedItems(MinecraftClient client, String requestedName, boolean wholeStack) {
+    private static String dropNamedItems(MinecraftClient client, String requestedName,
+                                         int requestedCount, boolean wholeStack, String userRequest,
+                                         String conversationId, boolean phoneConversation) {
         String wanted = normalizeItemName(requestedName);
-        if (wanted.isBlank()) return 0;
-
-        int exactSlot = -1;
-        int partialSlot = -1;
+        if (wanted.isBlank()) throw new IllegalArgumentException("Не указано название предмета.");
+        if (requestedCount < 1) throw new IllegalArgumentException("Количество должно быть не меньше 1.");
+        int exactPlayerSlot = -1;
+        int partialPlayerSlot = -1;
         int partialMatches = 0;
-        for (int i = 0; i < client.player.currentScreenHandler.slots.size(); i++) {
-            Slot slot = client.player.currentScreenHandler.slots.get(i);
+        for (int screenIndex = 0; screenIndex < client.player.currentScreenHandler.slots.size(); screenIndex++) {
+            Slot slot = client.player.currentScreenHandler.slots.get(screenIndex);
             if (slot.inventory != client.player.getInventory()) continue;
-            int inventoryIndex = slot.getIndex();
-            if (inventoryIndex < 0 || inventoryIndex > 35) continue;
+            int playerSlot = slot.getIndex();
+            if (playerSlot < 0 || playerSlot > 35) continue;
             ItemStack stack = slot.getStack();
             if (stack.isEmpty()) continue;
-
             String display = normalizeItemName(stack.getName().getString());
-            String custom = stack.hasCustomName()
-                    ? normalizeItemName(stack.getName().getString()) : "";
+            String custom = stack.hasCustomName() ? normalizeItemName(stack.getName().getString()) : "";
             String id = normalizeItemName(Registries.ITEM.getId(stack.getItem()).toString());
             if (wanted.equals(display) || wanted.equals(custom) || wanted.equals(id)) {
-                exactSlot = i;
+                exactPlayerSlot = playerSlot;
                 break;
             }
             if (wanted.length() >= 3 && display.contains(wanted)) {
-                partialSlot = i;
+                partialPlayerSlot = playerSlot;
                 partialMatches++;
             }
         }
+        int target = exactPlayerSlot >= 0 ? exactPlayerSlot : partialMatches == 1 ? partialPlayerSlot : -1;
+        if (target < 0) {
+            throw new IllegalArgumentException("Предмет с таким названием не найден в личном инвентаре или совпадение неоднозначно.");
+        }
+        return beginDrop(client, target, requestedCount, wholeStack,
+                userRequest, conversationId, phoneConversation);
+    }
 
-        int target = exactSlot >= 0 ? exactSlot : (partialMatches == 1 ? partialSlot : -1);
-        if (target < 0) return 0;
-        click(client, target, wholeStack ? 1 : 0, SlotActionType.THROW);
-        return 1;
+    private static String dropFingerprint(ItemStack stack) {
+        return Registries.ITEM.getId(stack.getItem()) + "|"
+                + (stack.hasCustomName() ? stack.getName().getString() : "") + "|"
+                + (stack.hasNbt() ? stack.getNbt().toString() : "");
+    }
+
+    private static int currentDropStackCount(MinecraftClient client, int playerSlot, String fingerprint) {
+        if (client == null || client.player == null || playerSlot < 0 || playerSlot > 35) return -1;
+        ItemStack stack = client.player.getInventory().getStack(playerSlot);
+        if (stack.isEmpty()) return 0;
+        return fingerprint.equals(dropFingerprint(stack)) ? stack.getCount() : -1;
+    }
+
+    private static void tickDropVerification(MinecraftClient client) {
+        PendingDropVerification pending = pendingDropVerification;
+        if (pending == null) return;
+        pending.ticks++;
+        int currentCount = currentDropStackCount(client, pending.playerSlot, pending.fingerprint);
+        if (currentCount < 0) {
+            pendingDropVerification = null;
+            finishInitialDropVerification(pending,
+                    "Содержимое выбранного слота изменилось до проверки. Повторный выброс отменён.");
+            return;
+        }
+        // Wait for the server correction window before trusting client-predicted slot changes.
+        if (pending.ticks < 10) return;
+        int dropped = Math.max(0, pending.beforeCount - currentCount);
+        if (dropped >= pending.requestedCount) {
+            pendingDropVerification = null;
+            finishInitialDropVerification(pending,
+                    "Подтверждено сервером: выброшено " + dropped + " предметов.");
+            return;
+        }
+
+        pendingDropVerification = null;
+        int remaining = pending.requestedCount - dropped;
+        pendingDropConfirmation = new PendingDropConfirmation(
+                pending.playerSlot, remaining, pending.wholeStack && dropped == 0, pending.fingerprint);
+        String partial = dropped > 0 ? " Удалось выбросить " + dropped + " из " + pending.requestedCount + "." : "";
+        finishInitialDropVerification(pending, partial
+                + "Предмет остался в инвентаре частично или полностью. Возможно, на сервере стоит защита от случайного выбрасывания (двойное нажатие Q). "
+                + "Повторить выброс двойным нажатием? Скажи «да» или «нет».");
+    }
+
+    private static void finishInitialDropVerification(PendingDropVerification pending, String message) {
+        VectorHud.setResponse(message);
+        if (pending != null && !pending.phoneConversation && !pending.userRequest.isBlank()
+                && !pending.conversationId.isBlank()) {
+            recordTurnAsync(pending.userRequest, message, pending.conversationId, false);
+        }
+    }
+
+    private static void handleDropConfirmation(MinecraftClient client, String request,
+                                               String conversationId, boolean phoneConversation) {
+        PendingDropConfirmation confirmation = pendingDropConfirmation;
+        pendingDropConfirmation = null;
+        if (!isAffirmativeDropReply(request)) {
+            VectorHud.setResponse("Хорошо, повторный выброс отменён. Предметы остались в инвентаре.");
+            if (!phoneConversation) recordTurnAsync(request, VectorHud.getCurrentMessage(), conversationId, false);
+            return;
+        }
+        if (!VectorConfig.permissionDrop) {
+            String message = "Выбрасывание предметов сейчас запрещено в VECTOR → Доступ. Повторный выброс отменён.";
+            VectorHud.setResponse(message);
+            if (!phoneConversation) recordTurnAsync(request, message, conversationId, false);
+            return;
+        }
+        int currentCount = currentDropStackCount(client, confirmation.playerSlot, confirmation.fingerprint);
+        if (currentCount < 0 || currentCount == 0) {
+            VectorHud.setResponse("Слот изменился или предмета больше нет. Повторный выброс отменён.");
+            if (!phoneConversation) recordTurnAsync(request, VectorHud.getCurrentMessage(), conversationId, false);
+            return;
+        }
+        int amount = confirmation.wholeStack ? currentCount : confirmation.requestedCount;
+        if (amount > currentCount) {
+            VectorHud.setResponse("В слоте осталось только " + currentCount + " предметов. Повторный выброс отменён.");
+            if (!phoneConversation) recordTurnAsync(request, VectorHud.getCurrentMessage(), conversationId, false);
+            return;
+        }
+        pendingDropRetry = new PendingDropRetry(confirmation, currentCount,
+                request, conversationId, phoneConversation);
+        VectorHud.setResponse("Подтверждение принято. Выполняю двойное нажатие для выброса "
+                + amount + " предметов…");
+    }
+
+    private static void tickDropRetry(MinecraftClient client) {
+        PendingDropRetry pending = pendingDropRetry;
+        if (pending == null) return;
+        pending.ticks++;
+        int currentCount = currentDropStackCount(client, pending.playerSlot, pending.fingerprint);
+        if (currentCount < 0) {
+            finishDropRetry(pending, "Слот или предмет изменился. Остановил повторный выброс.");
+            return;
+        }
+        // Do not trust an optimistic client-side empty slot until the action's
+        // server-sync window has elapsed.
+        if (pending.pressCount > 0 && pending.ticks < pending.nextActionTick) return;
+        if (pending.pressCount > 0) {
+            int droppedAfterPress = Math.max(0, pending.baselineCount - currentCount);
+            if (droppedAfterPress > 0) {
+                if (pending.wholeStack || currentCount == 0) {
+                    finishDropRetry(pending, pending.wholeStack
+                            ? "Сервер подтвердил выброс всего стека."
+                            : "Сервер подтвердил выброс предметов.");
+                    return;
+                }
+                if (droppedAfterPress >= pending.targetCount) {
+                    finishDropRetry(pending, "Сервер подтвердил выброс " + droppedAfterPress + " предметов.");
+                    return;
+                }
+                // A single action was already accepted. Do not send the second
+                // press into an unprotected server; continue only for the remainder.
+                pending.targetCount -= droppedAfterPress;
+                pending.baselineCount = currentCount;
+                pending.pressCount = 0;
+                pending.nextActionTick = pending.ticks + 1;
+                pending.verifyAtTick = 0;
+                return;
+            }
+        }
+        if (pending.pressCount < 2) {
+            if (pending.ticks >= pending.nextActionTick) {
+                int screenSlot = findPlayerScreenSlot(client, pending.playerSlot);
+                if (screenSlot < 0) {
+                    finishDropRetry(pending, "Не удалось повторно найти слот. Выброс остановлен.");
+                    return;
+                }
+                click(client, screenSlot, pending.wholeStack ? 1 : 0, SlotActionType.THROW);
+                pending.pressCount++;
+                pending.nextActionTick = pending.ticks + 5;
+                if (pending.pressCount == 2) pending.verifyAtTick = pending.ticks + 5;
+            }
+            return;
+        }
+        if (pending.ticks < pending.verifyAtTick) return;
+        int dropped = Math.max(0, pending.baselineCount - currentCount);
+        if (pending.wholeStack) {
+            finishDropRetry(pending, currentCount == 0
+                    ? "Сервер подтвердил выброс всего стека."
+                    : "Сервер всё ещё блокирует выброс. Предметы остались в инвентаре.");
+            return;
+        }
+        if (dropped <= 0) {
+            finishDropRetry(pending, "Сервер всё ещё блокирует выброс. Предметы остались в инвентаре.");
+            return;
+        }
+        if (dropped >= pending.targetCount) {
+            finishDropRetry(pending, "Сервер подтвердил выброс " + dropped + " предметов.");
+            return;
+        }
+        pending.targetCount -= dropped;
+        pending.baselineCount = currentCount;
+        pending.pressCount = 0;
+        pending.nextActionTick = pending.ticks + 1;
+        pending.verifyAtTick = 0;
+    }
+
+    private static void finishDropRetry(PendingDropRetry pending, String message) {
+        if (pendingDropRetry != pending) return;
+        pendingDropRetry = null;
+        VectorHud.setResponse(message);
+        if (!pending.phoneConversation) recordTurnAsync(pending.userRequest, message,
+                pending.conversationId, false);
     }
 
     private static String normalizeItemName(String value) {
@@ -756,7 +1157,9 @@ public final class GameAgent {
     }
 
     private static void beginBagTransfer(MinecraftClient client, int inventorySlot,
-                                         String itemName, int targetSlot, boolean toHand) {
+                                         String itemName, int targetSlot, boolean toHand,
+                                         String userRequest, String conversationId,
+                                         boolean phoneConversation) {
         if (pendingBag != null)
             throw new IllegalArgumentException("VECTOR уже выполняет операцию с контейнером.");
         if (client.player.currentScreenHandler != client.player.playerScreenHandler)
@@ -773,7 +1176,8 @@ public final class GameAgent {
         int hotbar = client.player.getInventory().selectedSlot;
         if (inventorySlot != hotbar) click(client, sourceScreenSlot, hotbar, SlotActionType.SWAP);
         client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
-        pendingBag = new PendingBagTransfer(itemName.trim(), targetSlot, toHand, inventorySlot, hotbar);
+        pendingBag = new PendingBagTransfer(itemName.trim(), targetSlot, toHand, inventorySlot, hotbar,
+                userRequest, conversationId, phoneConversation);
         VectorHud.setResponse("Открываю сумку через правый клик...");
     }
 
@@ -797,8 +1201,8 @@ public final class GameAgent {
         if (client.player.currentScreenHandler == client.player.playerScreenHandler) {
             if (++task.ticks > 40) {
                 restoreBagSlot(client, task);
-                pendingBag = null;
-                VectorHud.setResponse("Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
+                finishBagTransferTask(task,
+                        "Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
             }
             return;
         }
@@ -814,8 +1218,8 @@ public final class GameAgent {
             }
             restoreBagSlot(client, task);
             client.player.closeHandledScreen();
-            pendingBag = null;
-            VectorHud.setResponse("Перенос из сумки завершён. Обработано слотов: " + moved + ".");
+            finishBagTransferTask(task,
+                    "Перенос из сумки завершён. Обработано слотов: " + moved + ".");
             return;
         }
         String wanted = normalizeItemName(task.itemName);
@@ -838,8 +1242,8 @@ public final class GameAgent {
                 : partialBagMatches == 1 ? partialBagMatch : -1;
         if (sourceScreenSlot < 0) {
             restoreBagSlot(client, task);
-            client.player.closeHandledScreen(); pendingBag = null;
-            VectorHud.setResponse("Предмет с таким точным именем не найден в открытой сумке.");
+            client.player.closeHandledScreen();
+            finishBagTransferTask(task, "Предмет с таким точным именем не найден в открытой сумке.");
             return;
         }
         if (task.toHand) {
@@ -850,8 +1254,8 @@ public final class GameAgent {
                 for (int i=0;i<36;i++) if (i != hotbar && client.player.getInventory().getStack(i).isEmpty()) { spare=i; break; }
                 if (spare < 0) {
                     restoreBagSlot(client, task);
-                    client.player.closeHandledScreen(); pendingBag=null;
-                    VectorHud.setResponse("Нет свободного места, чтобы сохранить предмет из активной руки.");
+                    client.player.closeHandledScreen();
+                    finishBagTransferTask(task, "Нет свободного места, чтобы сохранить предмет из активной руки.");
                     return;
                 }
             }
@@ -873,8 +1277,8 @@ public final class GameAgent {
             if (destination < 0 || destination > 35 || destinationScreen < 0
                     || !client.player.currentScreenHandler.slots.get(destinationScreen).getStack().isEmpty()) {
                 restoreBagSlot(client, task);
-                client.player.closeHandledScreen(); pendingBag=null;
-                VectorHud.setResponse("Нет свободного или доступного целевого слота в инвентаре.");
+                client.player.closeHandledScreen();
+                finishBagTransferTask(task, "Нет свободного или доступного целевого слота в инвентаре.");
                 return;
             }
             click(client, sourceScreenSlot, 0, SlotActionType.PICKUP);
@@ -882,13 +1286,33 @@ public final class GameAgent {
         }
         restoreBagSlot(client, task);
         client.player.closeHandledScreen();
+        finishBagTransferTask(task,
+                "Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
+    }
+
+    private static void finishBagTransferTask(PendingBagTransfer task, String message) {
+        if (pendingBag != task) return;
         pendingBag = null;
-        VectorHud.setResponse("Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
+        VectorHud.setResponse(message);
+        if (!task.phoneConversation && !task.userRequest.isBlank() && !task.conversationId.isBlank()) {
+            recordTurnAsync(task.userRequest, message, task.conversationId, false);
+        }
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.interactionManager == null || pendingBag == null) return;
-        finishBagTransfer(client);
+        if (client.player == null || client.interactionManager == null) return;
+        if (pendingBag != null) finishBagTransfer(client);
+        if (pendingDropVerification != null) tickDropVerification(client);
+        if (pendingDropRetry != null) tickDropRetry(client);
+        hasPendingDropConfirmation(); // Expire stale confirmations.
+    }
+
+    public static void onSessionEnded() {
+        waiting = false;
+        pendingBag = null;
+        pendingDropVerification = null;
+        pendingDropConfirmation = null;
+        pendingDropRetry = null;
     }
 
     public static void cancel(MinecraftClient client) {

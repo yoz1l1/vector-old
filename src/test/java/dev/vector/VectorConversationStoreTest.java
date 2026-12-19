@@ -21,6 +21,95 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void searchesPhoneArchiveAcrossConversationsWithRussianInflections() {
+        VectorConversationStore.appendMessage("user", "Напоминай мне, если здоровье станет низким.");
+        VectorConversationStore.appendMessage("assistant", "Хорошо, предупрежу о низком здоровье.");
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", "Как настроить звук?");
+        VectorConversationStore.appendMessage("assistant", "Открой вкладку звуков.");
+
+        List<VectorConversationStore.HistoryHit> hits = VectorConversationStore.searchHistory(
+                "помнишь, я просил оповещать меня когда у меня мало здоровья?", 3);
+
+        assertEquals(1, hits.size());
+        assertEquals(2, hits.get(0).matchScore());
+        assertTrue(hits.get(0).user().contains("здоровье"));
+    }
+
+    @Test
+    void archiveOverviewAndRelevantMemoryKeepTheirOriginatingChat() {
+        VectorConversationStore.appendMessage("user", "Напоминай мне, если здоровье станет низким.");
+        VectorConversationStore.appendMessage("assistant", "Хорошо, предупрежу о низком здоровье.");
+        VectorConversationStore.Conversation first = VectorConversationStore.activeConversation();
+
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", "Как настроить звук?");
+        VectorConversationStore.appendMessage("assistant", "Открой вкладку звуков.");
+        for (int i = 0; i < 8; i++) {
+            VectorConversationStore.appendMessage("user", "Покажи текущее здоровье " + i);
+            VectorConversationStore.appendMessage("assistant", "Здоровье проверено " + i);
+        }
+
+        String overview = VectorConversationStore.buildArchiveOverview(4000);
+        String relevant = VectorConversationStore.buildRelevantHistoryContext(
+                "помнишь, я просил оповещать меня когда у меня мало здоровья?", 4000, 3);
+
+        assertTrue(overview.contains("Напоминай мне, если здоровье"));
+        assertTrue(relevant.contains(first.title()));
+        assertTrue(relevant.contains("Напоминай мне"));
+        assertTrue(relevant.contains("Хорошо, предупрежу"));
+    }
+
+    @Test
+    void migratesLegacyVoiceTurnsEvenWhenPhoneConversationsAlreadyExist() {
+        VectorConversationStore.appendMessage("user", "Сообщение в существующем чате телефона");
+        VectorConversationStore.appendMessage("assistant", "Ответ в чате телефона.");
+        VectorMemoryStore.recordTurn("Старый голосовой запрос: поменяй громкость.", 
+                "Громкость изменена на 40 процентов.");
+
+        VectorConversationStore.initialize(gameDirectory);
+
+        assertTrue(VectorConversationStore.recentConversations().stream()
+                .anyMatch(row -> row.title().equals("Архив прошлых разговоров")));
+        String archive = VectorConversationStore.buildArchiveOverview(4000);
+        assertTrue(archive.contains("Архив прошлых разговоров"));
+        assertTrue(VectorConversationStore.buildRelevantHistoryContext(
+                "громкость", 4000, 5).contains("Громкость изменена"));
+    }
+
+    @Test
+    void archiveSummaryDoesNotPairAnUnansweredRequestWithAnOlderReply() {
+        VectorConversationStore.appendMessage("user", "Первый запрос о настройках");
+        VectorConversationStore.appendMessage("assistant", "Ответ о настройках.");
+        VectorConversationStore.appendMessage("user", "Незавершённый новый вопрос");
+        VectorConversationStore.createNewConversation();
+
+        String overview = VectorConversationStore.buildArchiveOverview(4000);
+
+        assertTrue(overview.contains("Первый запрос о настройках"));
+        assertTrue(overview.contains("Ответ о настройках."));
+        assertFalse(overview.contains("Незавершённый новый вопрос"));
+    }
+
+    @Test
+    void localRecallSearchSkipsTheCurrentUnansweredPhonePrompt() {
+        String previousRequest = "Напоминай мне, когда здоровье станет низким.";
+        VectorConversationStore.appendMessage("user", previousRequest);
+        VectorConversationStore.appendMessage("assistant", "Хорошо, предупрежу о низком здоровье.");
+        String previousConversationId = VectorConversationStore.activeConversationId();
+
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", previousRequest);
+
+        List<VectorConversationStore.HistoryHit> hits =
+                VectorConversationStore.searchHistoryWithoutCurrentPendingMessage(previousRequest, 3);
+
+        assertEquals(1, hits.size());
+        assertEquals(previousConversationId, hits.get(0).conversationId());
+        assertEquals("Хорошо, предупрежу о низком здоровье.", hits.get(0).assistant());
+    }
+
+    @Test
     void createsAndPersistsOneConversationSharedByPhoneAndVoice() {
         assertTrue(VectorConversationStore.appendMessage("user", "Как работает история?"));
         assertTrue(VectorConversationStore.appendMessage("assistant", "Она сохраняется локально."));
