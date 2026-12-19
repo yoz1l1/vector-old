@@ -74,6 +74,20 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void archiveSummaryDoesNotPairAnUnansweredRequestWithAnOlderReply() {
+        VectorConversationStore.appendMessage("user", "Первый запрос о настройках");
+        VectorConversationStore.appendMessage("assistant", "Ответ о настройках.");
+        VectorConversationStore.appendMessage("user", "Незавершённый новый вопрос");
+        VectorConversationStore.createNewConversation();
+
+        String overview = VectorConversationStore.buildArchiveOverview(4000);
+
+        assertTrue(overview.contains("Первый запрос о настройках"));
+        assertTrue(overview.contains("Ответ о настройках."));
+        assertFalse(overview.contains("Незавершённый новый вопрос"));
+    }
+
+    @Test
     void localRecallSearchSkipsTheCurrentUnansweredPhonePrompt() {
         String previousRequest = "Напоминай мне, когда здоровье станет низким.";
         VectorConversationStore.appendMessage("user", previousRequest);
