@@ -642,7 +642,7 @@ public final class AIService {
         int availableHistory = maxChars - laws.length() - withoutHistory.length()
                 - historyHeader.length() - 3;
         String history = availableHistory > 0
-                ? limitText(selectedConversation, availableHistory) : "";
+                ? limitTextFromEnd(selectedConversation, availableHistory) : "";
         String dialogue = buildConversationContext(currentPrompt, history);
         String combined = laws + "\n\n" + dialogue;
         if (combined.length() <= maxChars) return combined;
@@ -836,6 +836,12 @@ public final class AIService {
         if (value == null) return "";
         String clean = value.trim();
         return clean.length() <= maxChars ? clean : clean.substring(0, maxChars);
+    }
+
+    private static String limitTextFromEnd(String value, int maxChars) {
+        if (value == null) return "";
+        String clean = value.trim();
+        return clean.length() <= maxChars ? clean : clean.substring(clean.length() - maxChars);
     }
 
     private static String apiKey(String provider) {

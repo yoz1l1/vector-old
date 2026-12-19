@@ -43,7 +43,8 @@ class AIServicePhoneChatTest {
     }
     @Test
     void lawPromptPreservesEvidenceAndCurrentRequestInsteadOfOldHistory() {
-        String history = "СТАРАЯ ИСТОРИЯ. ".repeat(1200);
+        String history = "OLD_HISTORY_MARKER " + "СТАРАЯ ИСТОРИЯ. ".repeat(1200)
+                + "MOST_RECENT_HISTORY_MARKER";
         String laws = "ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM\n[Конституция штата RPM — Статья 11]\n"
                 + "Апелляция подаётся в течение трёх дней.";
         String prompt = AIService.buildPromptWithLawContext(
@@ -53,7 +54,8 @@ class AIServicePhoneChatTest {
         assertTrue(prompt.contains("ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM"));
         assertTrue(prompt.contains("Статья 11"));
         assertTrue(prompt.contains("ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?"));
-        assertTrue(prompt.contains("СТАРАЯ ИСТОРИЯ."));
+        assertTrue(prompt.contains("MOST_RECENT_HISTORY_MARKER"));
+        assertFalse(prompt.contains("OLD_HISTORY_MARKER"));
         assertFalse(prompt.contains(history));
     }
 
