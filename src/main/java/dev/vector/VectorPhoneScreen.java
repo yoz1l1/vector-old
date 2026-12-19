@@ -850,8 +850,9 @@ public final class VectorPhoneScreen extends Screen {
                 VectorConversationStore.searchHistoryWithoutCurrentPendingMessage(query, 3);
         if (!phoneTurns.isEmpty() && phoneTurns.get(0).matchScore() >= 2) {
             VectorConversationStore.HistoryHit hit = phoneTurns.get(0);
-            StringBuilder reply = new StringBuilder("Да. Нашёл это в сохранённой истории диалогов: ты просил «")
-                    .append(clipContextText(hit.user(), 420)).append("».");
+            StringBuilder reply = new StringBuilder("Да. Нашёл это в чате «")
+                    .append(clipContextText(hit.conversationTitle(), 64))
+                    .append("»: ты просил «").append(clipContextText(hit.user(), 420)).append("».");
             if (!hit.assistant().isBlank()) {
                 reply.append(" Тогда я ответил: «").append(clipContextText(hit.assistant(), 320)).append("».");
             }
