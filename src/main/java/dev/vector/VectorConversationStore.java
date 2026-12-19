@@ -266,9 +266,9 @@ public final class VectorConversationStore {
                     if (!assistant.isBlank()) break;
                 }
             }
-            String row = "• Чат «" + conversation.title() + "» (" + conversation.messageCount()
-                    + " сообщений). Последний запрос: " + shortText(user, 180)
-                    + ". Ответ VECTOR: " + shortText(assistant, 180) + ".\n";
+            String row = "• «" + shortText(conversation.title(), 32) + "» ("
+                    + conversation.messageCount() + "): " + shortText(user, 40)
+                    + " → " + shortText(assistant, 28) + "\n";
             if (out.length() + row.length() > maxChars) {
                 int remaining = maxChars - out.length();
                 if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
