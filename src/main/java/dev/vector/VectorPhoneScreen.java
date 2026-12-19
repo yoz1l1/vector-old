@@ -709,13 +709,14 @@ public final class VectorPhoneScreen extends Screen {
         if (!currentSession.isBlank()) {
             context.append("\n\nНЕДАВНИЙ ГОЛОСОВОЙ ДИАЛОГ ЭТОЙ СЕССИИ:\n").append(currentSession);
         }
-        List<VectorConversationStore.HistoryHit> phoneHistory = VectorConversationStore.searchHistory(query, 3);
-        if (!phoneHistory.isEmpty()) {
-            context.append("\n\nНАЙДЕННЫЕ ПРЕЖНИЕ РЕПЛИКИ ИЗ АРХИВА ТЕЛЕФОННЫХ ДИАЛОГОВ:");
-            for (VectorConversationStore.HistoryHit turn : phoneHistory) {
-                context.append("\nИгрок: ").append(clipContextText(turn.user(), 400))
-                        .append("\nVECTOR: ").append(clipContextText(turn.assistant(), 400));
-            }
+        String archiveOverview = VectorConversationStore.buildArchiveOverview(1200);
+        if (!archiveOverview.isBlank()) {
+            context.append("\n\n").append(archiveOverview);
+        }
+        String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(query, 2200, 4);
+        if (!relevantArchive.isBlank()) {
+            context.append("\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (название чата указано):\n")
+                    .append(relevantArchive);
         }
         List<com.google.gson.JsonObject> relevantHistory = VectorMemoryStore.searchHistory(query, 3);
         if (!relevantHistory.isEmpty()) {
