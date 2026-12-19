@@ -23,6 +23,7 @@ public final class VectorPlayerAssist {
         String value = spokenText.toLowerCase(Locale.ROOT);
         if (containsAny(value, "координат", "где я нахожусь", "где я сейчас", "моя позиция",
                 "мою позицию", "местополож", "в каком месте я")) return "position";
+        if (!isStatusQuery(value)) return "";
         if (containsAny(value, "биом")) return "biome";
         if (containsAny(value, "погод", "дожд", "гроз", "снег")) return "weather";
         if (containsAny(value, "игровое время", "время в игре", "время суток",
@@ -36,6 +37,20 @@ public final class VectorPlayerAssist {
         if (containsAny(value, "блок под ног", "что под ногами", "подо мной", "блок подо мной",
                 "свет под ногами", "блок прямо под ногами", "под ногами")) return "ground";
         return "";
+    }
+
+    static boolean isStatusQuery(String spokenText) {
+        if (spokenText == null || spokenText.isBlank()) return false;
+        String value = spokenText.toLowerCase(Locale.ROOT);
+        if (containsAny(value, "напомин", "оповещ", "предупреж", "следи", "следить",
+                "контролируй", "отслеживай", "просил", "попросил", "договаривались",
+                "как улучш", "как повыс", "как восстанов", "как леч", "что делать",
+                "сделай", "измени", "поменяй", "увелич", "уменьш")) return false;
+        return containsAny(value, "сколько", "покажи", "проверь", "посмотри", "текущ",
+                "сейчас", "насколько", "какой", "какая", "какое", "каком", "есть ли",
+                "идёт ли", "идет ли", "где я", "где нахожусь", "моя позиция", "мою позицию",
+                "местополож", "в каком месте я", "что под ногами", "подо мной",
+                "блок под ногами", "назови", "определи");
     }
 
     static boolean isHungerStatusQuestion(String spokenText) {
