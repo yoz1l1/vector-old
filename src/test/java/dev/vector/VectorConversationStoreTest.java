@@ -45,6 +45,10 @@ class VectorConversationStoreTest {
         VectorConversationStore.createNewConversation();
         VectorConversationStore.appendMessage("user", "Как настроить звук?");
         VectorConversationStore.appendMessage("assistant", "Открой вкладку звуков.");
+        for (int i = 0; i < 8; i++) {
+            VectorConversationStore.appendMessage("user", "Покажи текущее здоровье " + i);
+            VectorConversationStore.appendMessage("assistant", "Здоровье проверено " + i);
+        }
 
         String overview = VectorConversationStore.buildArchiveOverview(4000);
         String relevant = VectorConversationStore.buildRelevantHistoryContext(
