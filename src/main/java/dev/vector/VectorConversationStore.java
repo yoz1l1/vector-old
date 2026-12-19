@@ -73,6 +73,10 @@ public final class VectorConversationStore {
         } else if (find(activeConversationId) == null) {
             activeConversationId = newestFirst().get(0).id();
         }
+        // Older versions kept voice turns only in the global memory journal.
+        // Import those turns as a separately selectable thread even when a phone
+        // conversations file already exists; the title guard makes this one-time.
+        importLegacyVoiceArchiveIfNeeded();
         persistCurrent();
     }
 
@@ -401,6 +405,28 @@ public final class VectorConversationStore {
                     messages.size()));
         }
         return new Conversation(id, created, updated, title, messages);
+    }
+
+    private static void importLegacyVoiceArchiveIfNeeded() {
+        if (conversations.stream().anyMatch(row -> "Архив прошлых разговоров".equals(row.title()))) return;
+        List<com.google.gson.JsonObject> legacyTurns = VectorMemoryStore.recentHistory(80);
+        if (legacyTurns.isEmpty()) return;
+
+        Conversation voice = newConversation("Архив прошлых разговоров");
+        List<Message> messages = new ArrayList<>();
+        for (com.google.gson.JsonObject turn : legacyTurns) {
+            String user = string(turn, "user", "");
+            String assistant = string(turn, "assistant", "");
+            long timestamp = number(turn, "timestamp", System.currentTimeMillis());
+            if (!user.isBlank()) messages.add(new Message(timestamp, "user", sanitize(user)));
+            if (!assistant.isBlank()) messages.add(new Message(timestamp, "assistant", sanitize(assistant)));
+        }
+        if (messages.isEmpty()) return;
+
+        List<Conversation> updated = new ArrayList<>(conversations);
+        updated.add(withMessages(voice, voice.title(), messages, System.currentTimeMillis()));
+        updated = trimConversationList(updated);
+        if (persist(updated, activeConversationId)) conversations = List.copyOf(updated);
     }
 
     private static void importLegacyHistory() {
