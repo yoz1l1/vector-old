@@ -425,7 +425,13 @@ public final class VectorConversationStore {
 
         List<Conversation> updated = new ArrayList<>(conversations);
         updated.add(withMessages(voice, voice.title(), messages, System.currentTimeMillis()));
-        updated = trimConversationList(updated);
+        updated.sort(Comparator.comparingLong(Conversation::updatedAt));
+        while (updated.size() > MAX_CONVERSATIONS) {
+            // A one-time migration must not evict the thread the player currently has open.
+            int removeIndex = !updated.isEmpty()
+                    && updated.get(0).id().equals(activeConversationId) ? 1 : 0;
+            updated.remove(removeIndex);
+        }
         if (persist(updated, activeConversationId)) conversations = List.copyOf(updated);
     }
 
