@@ -74,6 +74,24 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void localRecallSearchSkipsTheCurrentUnansweredPhonePrompt() {
+        String previousRequest = "Напоминай мне, когда здоровье станет низким.";
+        VectorConversationStore.appendMessage("user", previousRequest);
+        VectorConversationStore.appendMessage("assistant", "Хорошо, предупрежу о низком здоровье.");
+        String previousConversationId = VectorConversationStore.activeConversationId();
+
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", previousRequest);
+
+        List<VectorConversationStore.HistoryHit> hits =
+                VectorConversationStore.searchHistoryWithoutCurrentPendingMessage(previousRequest, 3);
+
+        assertEquals(1, hits.size());
+        assertEquals(previousConversationId, hits.get(0).conversationId());
+        assertEquals("Хорошо, предупрежу о низком здоровье.", hits.get(0).assistant());
+    }
+
+    @Test
     void createsAndPersistsOneConversationSharedByPhoneAndVoice() {
         assertTrue(VectorConversationStore.appendMessage("user", "Как работает история?"));
         assertTrue(VectorConversationStore.appendMessage("assistant", "Она сохраняется локально."));
