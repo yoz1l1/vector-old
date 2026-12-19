@@ -50,7 +50,7 @@ class VectorConversationStoreTest {
         String relevant = VectorConversationStore.buildRelevantHistoryContext(
                 "помнишь, я просил оповещать меня когда у меня мало здоровья?", 4000, 3);
 
-        assertTrue(overview.contains(first.title()));
+        assertTrue(overview.contains("Напоминай мне, если здоровье"));
         assertTrue(relevant.contains(first.title()));
         assertTrue(relevant.contains("Напоминай мне"));
         assertTrue(relevant.contains("Хорошо, предупрежу"));
