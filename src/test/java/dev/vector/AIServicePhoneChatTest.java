@@ -37,7 +37,7 @@ class AIServicePhoneChatTest {
         assertTrue(system.contains("не JSON"));
         assertTrue(system.contains("отдельному игровому исполнителю"));
         assertTrue(system.contains("не утверждай, что он выполнен"));
-        assertTrue(system.contains("не отправляй"));
+        assertTrue(system.contains("отправлять сообщения в Minecraft-чат"));
         assertTrue(system.contains("нельзя управлять перемещением"));
         assertFalse(system.contains("этот телефонный чат предназначен для общения, а не для управления игрой"));
     }
