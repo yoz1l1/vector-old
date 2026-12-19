@@ -227,7 +227,7 @@ public final class VectorConversationStore {
      */
     public static synchronized String buildArchiveOverview(int maxChars) {
         if (maxChars <= 0) return "";
-        StringBuilder out = new StringBuilder("АРХИВ ДРУГИХ ДИАЛОГОВ (каждый пункт — отдельный чат):\\n");
+        StringBuilder out = new StringBuilder("АРХИВ ДРУГИХ ДИАЛОГОВ (каждый пункт — отдельный чат):\n");
         for (Conversation conversation : newestFirst()) {
             if (conversation.id().equals(activeConversationId) || conversation.messages().isEmpty()) continue;
             String user = "";
@@ -243,7 +243,7 @@ public final class VectorConversationStore {
             }
             String row = "• Чат «" + conversation.title() + "» (" + conversation.messageCount()
                     + " сообщений). Последний запрос: " + shortText(user, 180)
-                    + ". Ответ VECTOR: " + shortText(assistant, 180) + ".\\n";
+                    + ". Ответ VECTOR: " + shortText(assistant, 180) + ".\n";
             if (out.length() + row.length() > maxChars) {
                 int remaining = maxChars - out.length();
                 if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
@@ -264,9 +264,9 @@ public final class VectorConversationStore {
         StringBuilder out = new StringBuilder();
         for (HistoryHit hit : searchHistory(query, limit)) {
             if (hit.conversationId().equals(activeConversationId)) continue;
-            String row = "Чат «" + hit.conversationTitle() + "»:\\n"
-                    + "Пользователь: " + shortText(hit.user(), 420) + "\\n"
-                    + "VECTOR: " + shortText(hit.assistant(), 420) + "\\n";
+            String row = "Чат «" + hit.conversationTitle() + "»:\n"
+                    + "Пользователь: " + shortText(hit.user(), 420) + "\n"
+                    + "VECTOR: " + shortText(hit.assistant(), 420) + "\n";
             if (out.length() + row.length() > maxChars) {
                 int remaining = maxChars - out.length();
                 if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
@@ -278,7 +278,7 @@ public final class VectorConversationStore {
     }
 
     private static String shortText(String value, int maximum) {
-        String clean = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        String clean = value == null ? "" : value.replaceAll("\s+", " ").trim();
         if (clean.length() <= maximum) return clean;
         return clean.substring(0, Math.max(0, maximum - 1)) + "…";
     }
