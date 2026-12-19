@@ -258,12 +258,28 @@ public final class VectorConversationStore {
             String user = "";
             String assistant = "";
             List<Message> messages = conversation.messages();
+            int latestAssistantIndex = -1;
             for (int i = messages.size() - 1; i >= 0; i--) {
-                Message message = messages.get(i);
-                if (assistant.isBlank() && "assistant".equals(message.role())) assistant = message.text();
-                else if ("user".equals(message.role()) && user.isBlank()) {
-                    user = message.text();
-                    if (!assistant.isBlank()) break;
+                if ("assistant".equals(messages.get(i).role())) {
+                    assistant = messages.get(i).text();
+                    latestAssistantIndex = i;
+                    break;
+                }
+            }
+            if (latestAssistantIndex >= 0) {
+                for (int i = latestAssistantIndex - 1; i >= 0; i--) {
+                    if ("user".equals(messages.get(i).role())) {
+                        user = messages.get(i).text();
+                        break;
+                    }
+                }
+            } else {
+                // A chat may contain an unanswered request; do not pair it with an older reply.
+                for (int i = messages.size() - 1; i >= 0; i--) {
+                    if ("user".equals(messages.get(i).role())) {
+                        user = messages.get(i).text();
+                        break;
+                    }
                 }
             }
             String row = "• «" + shortText(conversation.title(), 32) + "» ("
