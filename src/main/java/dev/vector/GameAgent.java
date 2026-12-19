@@ -282,8 +282,8 @@ public final class GameAgent {
         boolean mayUseSavedConversation = "local".equalsIgnoreCase(VectorConfig.aiProvider)
                 || VectorConfig.shareConversationContext;
         if (mayUseSavedConversation) {
-            String archiveOverview = VectorConversationStore.buildArchiveOverview(1400);
-            String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(request, 2200, 4);
+            String archiveOverview = VectorConversationStore.buildArchiveOverview(2200);
+            String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(request, 1800, 4);
             if (!archiveOverview.isBlank()) context += "\n\n" + archiveOverview;
             if (!relevantArchive.isBlank()) {
                 context += "\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (указано название исходного чата):\n"
