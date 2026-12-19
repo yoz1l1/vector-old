@@ -57,6 +57,23 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void migratesLegacyVoiceTurnsEvenWhenPhoneConversationsAlreadyExist() {
+        VectorConversationStore.appendMessage("user", "Сообщение в существующем чате телефона");
+        VectorConversationStore.appendMessage("assistant", "Ответ в чате телефона.");
+        VectorMemoryStore.recordTurn("Старый голосовой запрос: поменяй громкость.", 
+                "Громкость изменена на 40 процентов.");
+
+        VectorConversationStore.initialize(gameDirectory);
+
+        assertTrue(VectorConversationStore.recentConversations().stream()
+                .anyMatch(row -> row.title().equals("Архив прошлых разговоров")));
+        String archive = VectorConversationStore.buildArchiveOverview(4000);
+        assertTrue(archive.contains("Архив прошлых разговоров"));
+        assertTrue(VectorConversationStore.buildRelevantHistoryContext(
+                "громкость", 4000, 5).contains("Громкость изменена"));
+    }
+
+    @Test
     void createsAndPersistsOneConversationSharedByPhoneAndVoice() {
         assertTrue(VectorConversationStore.appendMessage("user", "Как работает история?"));
         assertTrue(VectorConversationStore.appendMessage("assistant", "Она сохраняется локально."));
