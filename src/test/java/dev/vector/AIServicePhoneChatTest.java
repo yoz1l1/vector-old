@@ -38,7 +38,7 @@ class AIServicePhoneChatTest {
         assertTrue(system.contains("отдельному игровому исполнителю"));
         assertTrue(system.contains("не утверждай, что он выполнен"));
         assertTrue(system.contains("не отправляй"));
-        assertTrue(system.contains("не управляй перемещением"));
+        assertTrue(system.contains("нельзя управлять перемещением"));
         assertFalse(system.contains("этот телефонный чат предназначен для общения, а не для управления игрой"));
     }
     @Test
