@@ -30,6 +30,7 @@ class GameAgentDropConfirmationTest {
         assertTrue(GameAgent.shouldRouteFromPhone("Включи автопоедание"));
         assertTrue(GameAgent.shouldRouteFromPhone("Сколько у меня здоровья?"));
         assertFalse(GameAgent.shouldRouteFromPhone("Напоминай мне, когда здоровье будет низким"));
+        assertFalse(GameAgent.shouldRouteFromPhone("Расскажи про скин персонажа"));
         assertFalse(GameAgent.shouldRouteFromPhone("Привет, как дела?"));
         assertEquals("", VectorPlayerAssist.classifyRequest(
                 "Помнишь, я просил оповещать меня, когда здоровье станет низким?"));
