@@ -53,7 +53,8 @@ class AIServicePhoneChatTest {
         assertTrue(prompt.contains("ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM"));
         assertTrue(prompt.contains("Статья 11"));
         assertTrue(prompt.contains("ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?"));
-        assertFalse(prompt.contains("СТАРАЯ ИСТОРИЯ. ".repeat(100)));
+        assertTrue(prompt.contains("СТАРАЯ ИСТОРИЯ."));
+        assertFalse(prompt.contains(history));
     }
 
     @Test
