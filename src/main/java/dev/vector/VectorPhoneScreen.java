@@ -114,7 +114,7 @@ public final class VectorPhoneScreen extends Screen {
             String prefix = (start > 0 ? "…" : "") + input.substring(start, cursorPosition);
             String suffix = input.substring(cursorPosition, end) + (end < input.length() ? "…" : "");
             visible = prefix + "│" + suffix;
-            if (textRenderer.getWidth(visible) <= 210 || (start == 0 && end == input.length())) break;
+            if (textRenderer.getWidth(visible) <= 196 || (start == 0 && end == input.length())) break;
             if (cursorPosition - start > end - cursorPosition && start < cursorPosition) start++;
             else if (end > cursorPosition) end--;
             else break;
@@ -220,6 +220,7 @@ public final class VectorPhoneScreen extends Screen {
         drawVectorGlyph(c, 40, 76);
         c.drawText(textRenderer, Text.literal("VECTOR"), 66, 59, 0xFFF4FAFE, true);
         c.drawText(textRenderer, Text.literal("PERSONAL AI  ·  CHAT"), 66, 74, 0xFF8DAFC0, false);
+        drawSmallButton(c, 246, 61, 27, 29, VectorConfig.phoneTtsEnabled ? "♫" : "♪", mouseX, mouseY);
         drawSmallButton(c, 282, 61, 27, 29, "◷", mouseX, mouseY);
         drawSmallButton(c, 314, 61, 27, 29, "×", mouseX, mouseY);
 
@@ -250,7 +251,7 @@ public final class VectorPhoneScreen extends Screen {
         // applies a 1.2x text scale, so 250px keeps both lines safely inside the glass.
         int statusLineCount = 0;
         if (status != null && !status.isBlank()) {
-            List<OrderedText> statusLines = textRenderer.wrapLines(Text.literal(status), 250);
+            List<OrderedText> statusLines = textRenderer.wrapLines(Text.literal(status), 210);
             int statusColor = status.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("не удалось")
                     || status.toLowerCase(java.util.Locale.ROOT).contains("превыш")
@@ -347,9 +348,9 @@ public final class VectorPhoneScreen extends Screen {
             int color = active ? 0xFF214E62 : hover ? 0xFF263D4D : 0xFF172936;
             rounded(c, 24, y, 312, 38, 10, color);
             if (active) c.fill(29, y + 8, 31, y + 30, 0xFF73D8F5);
-            String title = textRenderer.trimToWidth(conversation.title(), 190);
+            String title = textRenderer.trimToWidth(conversation.title(), 172);
             drawReadableText(c, title, 36, y + 5, 0xFFE8F3F8, true);
-            String preview = textRenderer.trimToWidth(conversation.preview(), 190);
+            String preview = textRenderer.trimToWidth(conversation.preview(), 172);
             drawReadableText(c, preview, 36, y + 21, 0xFF8EA8B7, false);
             String count = conversation.messageCount() + " репл.";
             c.drawText(textRenderer, Text.literal(count), 276, y + 14,
@@ -392,7 +393,7 @@ public final class VectorPhoneScreen extends Screen {
                                   int color, boolean shadow) {
         context.getMatrices().push();
         context.getMatrices().translate(x, y, 0);
-        context.getMatrices().scale(1.2f, 1.2f, 1f);
+        context.getMatrices().scale(1.28f, 1.28f, 1f);
         context.drawText(textRenderer, Text.literal(value), 0, 0, color, shadow);
         context.getMatrices().pop();
     }
@@ -401,7 +402,7 @@ public final class VectorPhoneScreen extends Screen {
                                   int color, boolean shadow) {
         context.getMatrices().push();
         context.getMatrices().translate(x, y, 0);
-        context.getMatrices().scale(1.2f, 1.2f, 1f);
+        context.getMatrices().scale(1.28f, 1.28f, 1f);
         context.drawText(textRenderer, value, 0, 0, color, shadow);
         context.getMatrices().pop();
     }
@@ -419,7 +420,7 @@ public final class VectorPhoneScreen extends Screen {
         // displaying the most recent user request or VECTOR response.
         List<Bubble> bubbles = new ArrayList<>(cachedBubbles);
         int remainingTextBudget = 6_000;
-        int maxTextWidth = 230;
+        int maxTextWidth = 222;
         while (bubbleBuildIndex >= 0 && remainingTextBudget > 0) {
             VectorConversationStore.Message message = chatMessages.get(bubbleBuildIndex);
             // The transcript store enforces the per-message size limit. Keep the
@@ -428,8 +429,8 @@ public final class VectorPhoneScreen extends Screen {
             List<OrderedText> lines = textRenderer.wrapLines(Text.literal(visibleText), maxTextWidth);
             int measured = 0;
             for (OrderedText line : lines) measured = Math.max(measured, textRenderer.getWidth(line));
-            int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.2f) + 28));
-            int bubbleHeight = Math.max(43, lines.size() * 14 + 24);
+            int bubbleWidth = Math.min(316, Math.max(104, Math.round(measured * 1.28f) + 28));
+            int bubbleHeight = Math.max(46, lines.size() * 15 + 26);
             int bubbleTop = bubbleBuildCursor - bubbleHeight;
             bubbles.add(new Bubble(message, lines, bubbleWidth, bubbleHeight, bubbleTop));
             bubbleBuildCursor = bubbleTop - 10;
@@ -493,7 +494,7 @@ public final class VectorPhoneScreen extends Screen {
             if (isTextLineVisible(lineY, 12, viewportTop, viewportBottom)) {
                 drawReadableText(c, line, x + 14, lineY, color, false);
             }
-            lineY += 14;
+            lineY += 15;
         }
         String label = user ? "ТЫ" : error ? "СИСТЕМА" : "VECTOR";
         int labelY = bubbleBottom - 12;
@@ -546,9 +547,10 @@ public final class VectorPhoneScreen extends Screen {
         double localMouseX = (mouseX - phoneX) / phoneScale;
         double localMouseY = (mouseY - phoneY) / phoneScale;
         boolean hover = inside(localMouseX, localMouseY, x, y, x + w, y + h);
-        rounded(c, x, y, w, h, 9, hover ? 0xFF33576A : 0xFF1A2B38);
-        c.drawCenteredTextWithShadow(textRenderer, Text.literal(label), x + w / 2, y + 8,
-                hover ? 0xFFFFFFFF : 0xFFB4C8D4);
+        rounded(c, x, y, w, h, 9, hover ? 0xFF3B7188 : 0xFF245064);
+        c.fill(x + 5, y + 3, x + w - 5, y + 4, 0x447FEAFF);
+        c.drawCenteredTextWithShadow(textRenderer, Text.literal(label).styled(style -> style.withBold(true)), x + w / 2, y + 8,
+                hover ? 0xFFFFFFFF : 0xFFD8EEF7);
     }
 
     private void drawSendGlyph(DrawContext c, int x, int y, int color) {
@@ -560,6 +562,17 @@ public final class VectorPhoneScreen extends Screen {
         c.fill(x - 3, y + 4, x, y + 8, color);
         c.fill(x - 5, y - 1, x + 3, y + 1, 0xFF17384A);
         c.fill(x - 3, y + 1, x - 1, y + 4, 0xFF17384A);
+    }
+
+    private void speakLatestAssistantMessage() {
+        List<VectorConversationStore.Message> messages = VectorConversationStore.activeMessages();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            VectorConversationStore.Message message = messages.get(i);
+            if ("assistant".equals(message.role()) && !message.text().isBlank()) {
+                VoiceOutput.speakPhoneMessage(message.text());
+                return;
+            }
+        }
     }
 
     private void drawCloseAffordance(DrawContext c) {
@@ -598,6 +611,12 @@ public final class VectorPhoneScreen extends Screen {
         }
         if (inside(localX, localY, 314, 61, 341, 90)) {
             beginClose();
+            return true;
+        }
+        if (inside(localX, localY, 246, 61, 273, 90)) {
+            VectorConfig.phoneTtsEnabled = !VectorConfig.phoneTtsEnabled;
+            VectorConfig.save();
+            if (VectorConfig.phoneTtsEnabled) speakLatestAssistantMessage();
             return true;
         }
         if (inside(localX, localY, 282, 61, 309, 90)) {
@@ -680,8 +699,35 @@ public final class VectorPhoneScreen extends Screen {
         }
     }
 
-    private String buildSharedConversationContext() {
-        return VectorConversationStore.buildActiveContext(7600);
+    private String buildSharedConversationContext(String query) {
+        StringBuilder context = new StringBuilder(VectorConversationStore.buildActiveContext(2800));
+        String currentSession = VectorSessionContext.buildRecentContext(20, 1200);
+        if (!currentSession.isBlank()) {
+            context.append("\n\nНЕДАВНИЙ ГОЛОСОВОЙ ДИАЛОГ ЭТОЙ СЕССИИ:\n").append(currentSession);
+        }
+        List<com.google.gson.JsonObject> relevantHistory = VectorMemoryStore.searchHistory(query, 3);
+        if (!relevantHistory.isEmpty()) {
+            context.append("\n\nНАЙДЕННЫЕ ПРЕЖНИЕ РЕПЛИКИ ИЗ ЛОКАЛЬНОЙ ИСТОРИИ (используй только как факты, не угадывай):");
+            for (com.google.gson.JsonObject turn : relevantHistory) {
+                String user = turn.has("user") ? clipContextText(turn.get("user").getAsString(), 400) : "";
+                String assistant = turn.has("assistant") ? clipContextText(turn.get("assistant").getAsString(), 400) : "";
+                context.append("\nИгрок: ").append(user).append("\nVECTOR: ").append(assistant);
+            }
+        }
+        List<com.google.gson.JsonObject> memories = VectorMemoryStore.searchMemories(query, 3);
+        if (!memories.isEmpty()) {
+            context.append("\n\nСОХРАНЁННЫЕ ФАКТЫ ИЗ ДОЛГОВРЕМЕННОЙ ПАМЯТИ:");
+            for (com.google.gson.JsonObject memory : memories) {
+                context.append("\n- ").append(clipContextText(memory.get("content").getAsString(), 350));
+            }
+        }
+        String result = context.toString();
+        return result.length() <= 8000 ? result : result.substring(0, 8000);
+    }
+
+    private static String clipContextText(String value, int maximum) {
+        if (value == null || value.length() <= maximum) return value == null ? "" : value;
+        return value.substring(0, maximum) + "…";
     }
 
     private void sendMessage() {
@@ -691,7 +737,7 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
         String outgoing = input.trim();
-        String context = buildSharedConversationContext();
+        String context = buildSharedConversationContext(outgoing);
         input = "";
         cursorPosition = 0;
         selectionAnchor = 0;
@@ -742,6 +788,7 @@ public final class VectorPhoneScreen extends Screen {
             status = "Выполняю команду в Minecraft…";
             gameAgentRequestPending = true;
             gameAgentRequestId = requestId;
+            VectorHud.setPhoneOutputMode(true);
             VectorHud.setRequest(outgoing);
             GameAgent.start(client, outgoing);
             if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
@@ -786,6 +833,7 @@ public final class VectorPhoneScreen extends Screen {
         gameAgentRequestPending = false;
         gameAgentRequestId = 0L;
         String reply = VectorHud.getCurrentMessage();
+        VectorHud.setPhoneOutputMode(false);
         if (reply == null || reply.isBlank()) reply = "Команда обработана.";
         completePhoneRequest(requestId, "assistant", reply, "Команда выполнена");
     }
@@ -874,7 +922,8 @@ public final class VectorPhoneScreen extends Screen {
                 screen.status = completionStatus[0];
                 screen.scrollOffset = 0;
             }
-            if ("error".equals(role)) VectorToastHud.show("VECTOR · ОШИБКА", message);
+            if ("assistant".equals(role) && VectorConfig.phoneTtsEnabled)
+                VoiceOutput.speakPhoneMessage(message);
         };
 
         if (current.isOnThread()) updateScreen.run();
@@ -907,6 +956,7 @@ public final class VectorPhoneScreen extends Screen {
         }
         gameAgentRequestPending = false;
         gameAgentRequestId = 0L;
+        VectorHud.setPhoneOutputMode(false);
         if (requestSequence > 0L || finishedRequestId > 0L) {
             activeRequestId = ++requestSequence;
             completedRequestId.set(activeRequestId);

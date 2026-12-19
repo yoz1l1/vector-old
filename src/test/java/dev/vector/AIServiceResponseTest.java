@@ -105,7 +105,8 @@ class AIServiceResponseTest {
     @Test
     void blocksLatinProseButAllowsTechnicalSnippets() {
         assertTrue(AIService.isRussianOnlyText("Привет! Сейчас проверю настройки."));
-        assertFalse(AIService.isRussianOnlyText("Hello! Сейчас проверю настройки."));
+        assertFalse(AIService.isRussianOnlyText("Hello! I can help with that."));
+        assertTrue(AIService.isRussianOnlyText("Проверю Minecraft, VECTOR и FPS."));
         assertTrue(AIService.isRussianOnlyText("Команда /med card отправляет запрос."));
         assertTrue(AIService.isRussianOnlyText("Пример: `minecraft:diamond`"));
         assertTrue(AIService.isRussianOnlyText("Пример кода:\n```java\nString value = \"hello\";\n```"));

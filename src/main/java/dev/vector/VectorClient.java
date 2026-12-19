@@ -48,8 +48,21 @@ public final class VectorClient implements ClientModInitializer {
         return phoneKey == null ? "P" : phoneKey.getBoundKeyLocalizedText().getString();
     }
 
+    public static String getPushToTalkKeyLabel() {
+        return pushToTalkKey == null ? "V" : pushToTalkKey.getBoundKeyLocalizedText().getString();
+    }
+
     public static String getMenuKeyLabel() {
         return menuKey == null ? "K" : menuKey.getBoundKeyLocalizedText().getString();
+    }
+
+    public static void rebindPhone(int keyCode) {
+        VectorConfig.phoneKey = keyCode;
+        if (phoneKey != null) {
+            phoneKey.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(keyCode));
+            KeyBinding.updateKeysByCode();
+        }
+        VectorConfig.save();
     }
 
     @Override
@@ -131,6 +144,7 @@ public final class VectorClient implements ClientModInitializer {
             VectorSessionContext.beginSession();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            GameAgent.onSessionEnded();
             VectorAutomationRuntime.onSessionEnded();
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();
@@ -183,6 +197,7 @@ public final class VectorClient implements ClientModInitializer {
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            GameAgent.onSessionEnded();
             VectorAutomationRuntime.onSessionEnded();
             VectorPhoneScreen.onSessionEnded();
             VectorAutoEatManager.onSessionEnded();

@@ -131,6 +131,6 @@ public final class GameActions {
 
     private static void feedback(MinecraftClient client, String message) {
         VectorHud.setResponse(message);
-        VectorToastHud.show("VECTOR", message);
+        if (!VectorHud.isPhoneOutputMode()) VectorToastHud.show("VECTOR", message);
     }
 }

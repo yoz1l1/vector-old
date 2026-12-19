@@ -202,6 +202,83 @@ public final class VectorMemoryStore {
         return result;
     }
 
+    /** Finds relevant previous voice/session turns so the phone can answer memory questions precisely. */
+    public static synchronized List<JsonObject> searchHistory(String query, int limit) {
+        List<JsonObject> matches = new ArrayList<>();
+        if (!isInitialized() || query == null || query.isBlank() || limit <= 0) return matches;
+        java.util.Set<String> terms = new java.util.LinkedHashSet<>();
+        for (String token : limitText(query, 4096).toLowerCase(Locale.ROOT)
+                .split("[^\\p{L}\\p{N}_]+")) {
+            String term = normalizeHistoryTerm(token);
+            if (term.length() >= 4 && terms.size() < 32) terms.add(term);
+        }
+        terms.removeAll(java.util.Set.of("помн", "пожалуйст", "мен", "теб", "когд", "мал", "мне",
+                "чтоб", "просил", "сказ", "сдел", "ответ", "вектор", "попросил"));
+        if (terms.isEmpty()) return matches;
+        int boundedLimit = Math.min(limit, 12);
+        PriorityQueue<JsonObject> best = new PriorityQueue<>(boundedLimit,
+                Comparator.comparingInt(item -> numericIntProperty(item, "_matchScore", 0)));
+        for (JsonObject entry : recentHistory(MAX_HISTORY_TURNS)) {
+            String user = stringProperty(entry, "user");
+            String assistant = stringProperty(entry, "assistant");
+            String text = ((user == null ? "" : user) + " " + (assistant == null ? "" : assistant))
+                    .toLowerCase(Locale.ROOT);
+            java.util.Set<String> contentTerms = new java.util.HashSet<>();
+            for (String token : text.split("[^\\p{L}\\p{N}_]+")) {
+                String normalized = normalizeHistoryTerm(token);
+                if (normalized.length() >= 3) contentTerms.add(normalized);
+            }
+            int score = 0;
+            for (String term : terms) if (contentTerms.contains(term)) score++;
+            if (score > 0) {
+                JsonObject copy = entry.deepCopy();
+                copy.addProperty("_matchScore", score);
+                if (best.size() < boundedLimit) best.add(copy);
+                else if (score > numericIntProperty(best.peek(), "_matchScore", 0)) {
+                    best.poll();
+                    best.add(copy);
+                }
+            }
+        }
+        matches.addAll(best);
+        matches.sort(Comparator
+                .comparingInt((JsonObject item) -> numericIntProperty(item, "_matchScore", 0)).reversed()
+                .thenComparing(Comparator.comparingLong(
+                        (JsonObject item) -> numericLongProperty(item, "timestamp", 0L)).reversed()));
+        return matches;
+    }
+
+    /** Light stemming for common Russian inflections; exact-token semantics are retained after stemming. */
+    static String normalizeHistoryTerm(String token) {
+        if (token == null || token.isBlank()) return "";
+        String value = token.toLowerCase(Locale.ROOT);
+        if (value.startsWith("здоров")) return "health";
+        if (value.startsWith("оповещ") || value.startsWith("напомин")
+                || value.startsWith("предупреж") || value.startsWith("предупред")
+                || value.startsWith("уведом") || value.startsWith("сообщ")) return "notify";
+        String[] suffixes = {
+                "иями", "ями", "ами", "иями", "ого", "ему", "ыми", "ими",
+                "ать", "ять", "ить", "еть", "уть", "ыть", "ишь", "ешь", "уют", "ай", "яй", "уй",
+                "ала", "яла", "али", "яли", "ает", "яет", "ают", "яют",
+                "ая", "яя", "ое", "ее", "ые", "ие", "ый", "ий", "ой", "ей",
+                "ого", "ему", "ому", "ых", "их", "ам", "ям", "ом", "ем", "ах", "ях",
+                "ов", "ев", "ей", "ью", "ия", "ья", "ье", "ь", "а", "я", "ы", "и", "е", "о", "у", "ю"
+        };
+        String stem = value;
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (String suffix : suffixes) {
+                if (stem.length() >= suffix.length() + 3 && stem.endsWith(suffix)) {
+                    stem = stem.substring(0, stem.length() - suffix.length());
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        return stem;
+    }
+
     /** Returns the newest saved facts, newest first, with bounded result memory. */
     public static synchronized List<JsonObject> recentMemories(int limit) {
         List<JsonObject> result = new ArrayList<>();
@@ -242,7 +319,8 @@ public final class VectorMemoryStore {
         java.util.Set<String> terms = new java.util.LinkedHashSet<>();
         for (String term : limitText(query, 4096).toLowerCase(Locale.ROOT)
                 .split("[^\\p{L}\\p{N}_]+")) {
-            if (term.codePointCount(0, term.length()) >= 3 && terms.size() < 32) terms.add(term);
+            String normalized = normalizeHistoryTerm(term);
+            if (normalized.codePointCount(0, normalized.length()) >= 3 && terms.size() < 32) terms.add(normalized);
         }
         if (terms.isEmpty()) return matches;
 
@@ -261,7 +339,8 @@ public final class VectorMemoryStore {
                     java.util.Set<String> contentTerms = new java.util.HashSet<>();
                     for (String token : savedContent.toLowerCase(Locale.ROOT)
                             .split("[^\\p{L}\\p{N}_]+")) {
-                        if (!token.isEmpty()) contentTerms.add(token);
+                        String normalized = normalizeHistoryTerm(token);
+                        if (!normalized.isEmpty()) contentTerms.add(normalized);
                     }
                     int score = 0;
                     for (String term : terms) {
