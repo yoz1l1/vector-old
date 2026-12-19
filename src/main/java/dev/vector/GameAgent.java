@@ -37,10 +37,17 @@ public final class GameAgent {
     }
 
     private static final class PendingBagTransfer {
-        final String itemName; final int targetSlot; final boolean toHand; final int originalSlot; final int hotbarSlot; int ticks;
-        PendingBagTransfer(String itemName, int targetSlot, boolean toHand, int originalSlot, int hotbarSlot) {
+        final String itemName; final int targetSlot; final boolean toHand;
+        final int originalSlot; final int hotbarSlot;
+        final String userRequest; final String conversationId; final boolean phoneConversation;
+        int ticks;
+        PendingBagTransfer(String itemName, int targetSlot, boolean toHand, int originalSlot, int hotbarSlot,
+                           String userRequest, String conversationId, boolean phoneConversation) {
             this.itemName=itemName; this.targetSlot=targetSlot; this.toHand=toHand;
             this.originalSlot=originalSlot; this.hotbarSlot=hotbarSlot;
+            this.userRequest=userRequest == null ? "" : userRequest;
+            this.conversationId=conversationId == null ? "" : conversationId;
+            this.phoneConversation=phoneConversation;
         }
     }
 
@@ -326,7 +333,7 @@ public final class GameAgent {
                     }
                     // Store the executor's real report rather than the model's optimistic
                     // pre-action message. Drop operations persist after server verification.
-                    if (!phoneConversation && pendingDropVerification == null) {
+                    if (!phoneConversation && pendingDropVerification == null && pendingBag == null) {
                         String completedReply = VectorHud.getCurrentMessage();
                         if (completedReply == null || completedReply.isBlank())
                             completedReply = extractAssistantMessage(answer);
@@ -714,7 +721,8 @@ public final class GameAgent {
                     String itemName = action.get("item_name").getAsString();
                     boolean toHand = action.has("to_hand") && action.get("to_hand").getAsBoolean();
                     int targetSlot = action.has("target_slot") ? action.get("target_slot").getAsInt() : -1;
-                    beginBagTransfer(client, bagSlot, itemName, targetSlot, toHand);
+                    beginBagTransfer(client, bagSlot, itemName, targetSlot, toHand,
+                            userRequest, conversationId, phoneConversation);
                     return;
                 } else if ("select_slot".equals(type)) {
                     if (slot < 0 || slot > 8) throw new IllegalArgumentException("Индекс хотбара вне диапазона 0..8.");
@@ -1149,7 +1157,9 @@ public final class GameAgent {
     }
 
     private static void beginBagTransfer(MinecraftClient client, int inventorySlot,
-                                         String itemName, int targetSlot, boolean toHand) {
+                                         String itemName, int targetSlot, boolean toHand,
+                                         String userRequest, String conversationId,
+                                         boolean phoneConversation) {
         if (pendingBag != null)
             throw new IllegalArgumentException("VECTOR уже выполняет операцию с контейнером.");
         if (client.player.currentScreenHandler != client.player.playerScreenHandler)
@@ -1166,7 +1176,8 @@ public final class GameAgent {
         int hotbar = client.player.getInventory().selectedSlot;
         if (inventorySlot != hotbar) click(client, sourceScreenSlot, hotbar, SlotActionType.SWAP);
         client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
-        pendingBag = new PendingBagTransfer(itemName.trim(), targetSlot, toHand, inventorySlot, hotbar);
+        pendingBag = new PendingBagTransfer(itemName.trim(), targetSlot, toHand, inventorySlot, hotbar,
+                userRequest, conversationId, phoneConversation);
         VectorHud.setResponse("Открываю сумку через правый клик...");
     }
 
@@ -1190,8 +1201,8 @@ public final class GameAgent {
         if (client.player.currentScreenHandler == client.player.playerScreenHandler) {
             if (++task.ticks > 40) {
                 restoreBagSlot(client, task);
-                pendingBag = null;
-                VectorHud.setResponse("Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
+                finishBagTransferTask(task,
+                        "Сервер не открыл интерфейс сумки. Сумка возвращена в исходный слот.");
             }
             return;
         }
@@ -1207,8 +1218,8 @@ public final class GameAgent {
             }
             restoreBagSlot(client, task);
             client.player.closeHandledScreen();
-            pendingBag = null;
-            VectorHud.setResponse("Перенос из сумки завершён. Обработано слотов: " + moved + ".");
+            finishBagTransferTask(task,
+                    "Перенос из сумки завершён. Обработано слотов: " + moved + ".");
             return;
         }
         String wanted = normalizeItemName(task.itemName);
@@ -1231,8 +1242,8 @@ public final class GameAgent {
                 : partialBagMatches == 1 ? partialBagMatch : -1;
         if (sourceScreenSlot < 0) {
             restoreBagSlot(client, task);
-            client.player.closeHandledScreen(); pendingBag = null;
-            VectorHud.setResponse("Предмет с таким точным именем не найден в открытой сумке.");
+            client.player.closeHandledScreen();
+            finishBagTransferTask(task, "Предмет с таким точным именем не найден в открытой сумке.");
             return;
         }
         if (task.toHand) {
@@ -1243,8 +1254,8 @@ public final class GameAgent {
                 for (int i=0;i<36;i++) if (i != hotbar && client.player.getInventory().getStack(i).isEmpty()) { spare=i; break; }
                 if (spare < 0) {
                     restoreBagSlot(client, task);
-                    client.player.closeHandledScreen(); pendingBag=null;
-                    VectorHud.setResponse("Нет свободного места, чтобы сохранить предмет из активной руки.");
+                    client.player.closeHandledScreen();
+                    finishBagTransferTask(task, "Нет свободного места, чтобы сохранить предмет из активной руки.");
                     return;
                 }
             }
@@ -1266,8 +1277,8 @@ public final class GameAgent {
             if (destination < 0 || destination > 35 || destinationScreen < 0
                     || !client.player.currentScreenHandler.slots.get(destinationScreen).getStack().isEmpty()) {
                 restoreBagSlot(client, task);
-                client.player.closeHandledScreen(); pendingBag=null;
-                VectorHud.setResponse("Нет свободного или доступного целевого слота в инвентаре.");
+                client.player.closeHandledScreen();
+                finishBagTransferTask(task, "Нет свободного или доступного целевого слота в инвентаре.");
                 return;
             }
             click(client, sourceScreenSlot, 0, SlotActionType.PICKUP);
@@ -1275,8 +1286,17 @@ public final class GameAgent {
         }
         restoreBagSlot(client, task);
         client.player.closeHandledScreen();
+        finishBagTransferTask(task,
+                "Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
+    }
+
+    private static void finishBagTransferTask(PendingBagTransfer task, String message) {
+        if (pendingBag != task) return;
         pendingBag = null;
-        VectorHud.setResponse("Предмет извлечён из сумки. Сама сумка осталась в исходном слоте.");
+        VectorHud.setResponse(message);
+        if (!task.phoneConversation && !task.userRequest.isBlank() && !task.conversationId.isBlank()) {
+            recordTurnAsync(task.userRequest, message, task.conversationId, false);
+        }
     }
 
     public static void tick(MinecraftClient client) {
