@@ -208,6 +208,27 @@ public final class VectorConversationStore {
         return List.copyOf(matches.subList(0, Math.min(Math.min(limit, 12), matches.size())));
     }
 
+    /**
+     * Searches past turns but excludes the selected thread's last unanswered
+     * user message. The phone writes the current prompt before local recall runs,
+     * so without this guard the new question could be mistaken for an old memory.
+     */
+    public static synchronized List<HistoryHit> searchHistoryWithoutCurrentPendingMessage(
+            String query, int limit) {
+        if (limit <= 0) return List.of();
+        List<HistoryHit> matches = new ArrayList<>(searchHistory(query, 12));
+        List<Message> active = activeMessages();
+        if (!active.isEmpty()) {
+            Message last = active.get(active.size() - 1);
+            if ("user".equals(last.role())) {
+                String pendingText = last.text();
+                matches.removeIf(hit -> activeConversationId.equals(hit.conversationId())
+                        && hit.assistant().isBlank() && pendingText.equals(hit.user()));
+            }
+        }
+        return List.copyOf(matches.subList(0, Math.min(Math.min(limit, 12), matches.size())));
+    }
+
     private static void addHistoryHit(List<HistoryHit> matches, Set<String> terms,
                                       long timestamp, String user, String assistant,
                                       String conversationId, String conversationTitle) {
