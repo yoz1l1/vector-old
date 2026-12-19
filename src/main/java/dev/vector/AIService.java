@@ -713,7 +713,7 @@ public final class AIService {
         String prose = text
                 .replaceAll("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60", " ")
                 .replaceAll("(?s)\\x60[^\\x60]*\\x60", " ")
-                .replaceAll("(?i)\\b(?:minecraft|vector|fps|qwen|groq|gemini|piper|iris|optifine|java|fabric|api|json|gpu|cpu)\\b", " ")
+                .replaceAll("(?i)\\b(?:minecraft|vector|fps|qwen|groq|gemini|piper|iris|optifine|sodium|lithium|starlight|modmenu|forgemod|forge|quilt|modrinth|replaymod|labymod|xaero|jei|jade|emi|rei|java|fabric|api|json|gpu|cpu|discord|wi-fi)\\b", " ")
                 .replaceAll("(?i)\\b(?:https?://|www\\.)\\S+", " ")
                 .replaceAll("(?i)\\b[a-z0-9_.-]+:[a-z0-9_./-]+\\b", " ")
                 .replaceAll("(?m)(?<!\\S)/[A-Za-z][A-Za-z0-9_-]*(?:\\s+[A-Za-z][A-Za-z0-9_-]*)?", " ");
@@ -721,7 +721,7 @@ public final class AIService {
                 && Character.UnicodeScript.of(cp) == Character.UnicodeScript.CYRILLIC).count();
         long latin = prose.codePoints().filter(cp -> Character.isLetter(cp)
                 && Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN).count();
-        return russian == 0 ? latin == 0 : latin <= Math.max(12L, russian / 3L);
+        return russian == 0 ? latin == 0 : latin <= Math.max(4L, russian / 12L);
     }
 
     /** Validates the user-facing message in the structured voice/game response. */

@@ -128,11 +128,12 @@ public final class GameAgent {
         return value.equals("да") || value.equals("давай") || value.equals("подтверждаю")
                 || value.equals("согласен") || value.equals("согласна") || value.equals("выбрасывай")
                 || value.equals("повтори") || value.equals("всё равно") || value.equals("все равно")
-                || value.equals("да выбрасывай") || value.equals("давай выбрасывай")
+                || value.equals("да выбрасывай") || value.equals("да выкидывай")
+                || value.equals("да выкинь") || value.equals("выкидывай") || value.equals("выкинь")
                 || value.equals("да повтори") || value.equals("да конечно") || value.equals("да можно")
+                || value.equals("можно")
                 || value.equals("нет") || value.equals("не надо") || value.equals("отмена")
-                || value.equals("не выбрасывай") || value.equals("не нужно")
-                || value.equals("нет не надо") || value.equals("нет отмена");
+                || value.equals("не выбрасывай") || value.equals("не нужно");
     }
 
     private static boolean isAffirmativeDropReply(String request) {
@@ -141,8 +142,10 @@ public final class GameAgent {
         return value.equals("да") || value.equals("давай") || value.equals("подтверждаю")
                 || value.equals("согласен") || value.equals("согласна") || value.equals("выбрасывай")
                 || value.equals("повтори") || value.equals("всё равно") || value.equals("все равно")
-                || value.equals("да выбрасывай") || value.equals("давай выбрасывай")
-                || value.equals("да повтори") || value.equals("да конечно") || value.equals("да можно");
+                || value.equals("да выбрасывай") || value.equals("да выкидывай")
+                || value.equals("да выкинь") || value.equals("выкидывай") || value.equals("выкинь")
+                || value.equals("да повтори") || value.equals("да конечно") || value.equals("да можно")
+                || value.equals("можно");
     }
 
     public static void start(MinecraftClient client, String request) {
@@ -386,9 +389,13 @@ public final class GameAgent {
                 "оптимиз", "производительн", "частиц", "облак", "яркост", "ярче", "чувствительн",
                 "субтит", "инверт", "автопрыж", "покачив", "масштаб интерфейса",
                 "персонализац", "настройки vector", "настройки вектора", "меню вектора",
-                "интерфейс", "панел", "шрифт", "размер телефона", "масштаб телефона",
-                "озвучиван", "голос озвучивания", "сменить голос", "прозрачност",
-                "цвет меню", "звук клика",
+                "интерфейс", "панел", "шрифт", "размер текста", "увеличь текст", "сделай текст",
+                "жирн", "размер панели", "сделай панель", "размер телефона", "масштаб телефона",
+                "кнопку телефона", "язык меню", "имя помощника", "зови себя", "назови себя",
+                "обращение", "обращайся ко мне", "озвучиван", "голос озвучивания",
+                "сменить голос", "подбери голос", "говори другим голосом", "прозрачност",
+                "цвет меню", "цвет фона", "цвет рамки", "акцентный цвет", "громкость vector",
+                "звук клика",
                 "верни как было", "верни исходн", "восстанови настройки"};
         for (String term : terms) if (value.contains(term)) return true;
         return false;
@@ -931,13 +938,14 @@ public final class GameAgent {
             VectorHud.setResponse("Содержимое выбранного слота изменилось до проверки. Повторный выброс отменён.");
             return;
         }
+        // Wait for the server correction window before trusting client-predicted slot changes.
+        if (pending.ticks < 10) return;
         int dropped = Math.max(0, pending.beforeCount - currentCount);
         if (dropped >= pending.requestedCount) {
             pendingDropVerification = null;
             VectorHud.setResponse("Подтверждено сервером: выброшено " + dropped + " предметов.");
             return;
         }
-        if (pending.ticks < 10) return;
 
         pendingDropVerification = null;
         int remaining = pending.requestedCount - dropped;
@@ -984,16 +992,16 @@ public final class GameAgent {
             finishDropRetry(pending, "Слот или предмет изменился. Остановил повторный выброс.");
             return;
         }
-        if (currentCount == 0) {
-            finishDropRetry(pending, "Сервер подтвердил выброс предметов.");
-            return;
-        }
+        // Do not trust an optimistic client-side empty slot until the action's
+        // server-sync window has elapsed.
         if (pending.pressCount > 0 && pending.ticks < pending.nextActionTick) return;
         if (pending.pressCount > 0) {
             int droppedAfterPress = Math.max(0, pending.baselineCount - currentCount);
             if (droppedAfterPress > 0) {
-                if (pending.wholeStack) {
-                    finishDropRetry(pending, "Сервер подтвердил выброс всего стека.");
+                if (pending.wholeStack || currentCount == 0) {
+                    finishDropRetry(pending, pending.wholeStack
+                            ? "Сервер подтвердил выброс всего стека."
+                            : "Сервер подтвердил выброс предметов.");
                     return;
                 }
                 if (droppedAfterPress >= pending.targetCount) {

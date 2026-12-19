@@ -28,6 +28,8 @@ public final class VectorToastHud {
 
     public static void show(String title, String message) {
         if (message == null || message.isBlank()) return;
+        // A phone-originated request must never leak its reply or error into a side toast.
+        if (VectorHud.isPhoneOutputMode() || VectorPhoneScreen.isOpen()) return;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null) return;
         if (!client.isOnThread()) {

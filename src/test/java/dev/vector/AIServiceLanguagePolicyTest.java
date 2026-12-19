@@ -10,10 +10,12 @@ class AIServiceLanguagePolicyTest {
     void acceptsRussianWithTechnicalNamesAndNumbers() {
         assertTrue(AIService.isPredominantlyRussian("Здоровье: 0.7 сердец."));
         assertTrue(AIService.isPredominantlyRussian("Проверю настройки Minecraft, VECTOR и FPS."));
+        assertTrue(AIService.isPredominantlyRussian("Проверю настройки Sodium и ModMenu."));
     }
 
     @Test
     void rejectsPredominantlyEnglishProse() {
         assertFalse(AIService.isPredominantlyRussian("Your health is low, please be careful."));
+        assertFalse(AIService.isPredominantlyRussian("Hello world. Да."));
     }
 }

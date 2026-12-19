@@ -700,10 +700,22 @@ public final class VectorPhoneScreen extends Screen {
     }
 
     private String buildSharedConversationContext(String query) {
+        boolean localProvider = "local".equalsIgnoreCase(VectorConfig.aiProvider);
+        if (!localProvider && !VectorConfig.shareConversationContext) {
+            return "ПРИВАТНОСТЬ: локальная история и сохранённые факты не переданы облачному провайдеру, поскольку разрешение на общий контекст выключено. Ты не видел предыдущие сообщения и не должен утверждать, что помнишь их. Для таких вопросов честно скажи, что сейчас не можешь проверить прежнюю просьбу.";
+        }
         StringBuilder context = new StringBuilder(VectorConversationStore.buildActiveContext(2800));
         String currentSession = VectorSessionContext.buildRecentContext(20, 1200);
         if (!currentSession.isBlank()) {
             context.append("\n\nНЕДАВНИЙ ГОЛОСОВОЙ ДИАЛОГ ЭТОЙ СЕССИИ:\n").append(currentSession);
+        }
+        List<VectorConversationStore.HistoryHit> phoneHistory = VectorConversationStore.searchHistory(query, 3);
+        if (!phoneHistory.isEmpty()) {
+            context.append("\n\nНАЙДЕННЫЕ ПРЕЖНИЕ РЕПЛИКИ ИЗ АРХИВА ТЕЛЕФОННЫХ ДИАЛОГОВ:");
+            for (VectorConversationStore.HistoryHit turn : phoneHistory) {
+                context.append("\nИгрок: ").append(clipContextText(turn.user(), 400))
+                        .append("\nVECTOR: ").append(clipContextText(turn.assistant(), 400));
+            }
         }
         List<com.google.gson.JsonObject> relevantHistory = VectorMemoryStore.searchHistory(query, 3);
         if (!relevantHistory.isEmpty()) {
@@ -753,6 +765,7 @@ public final class VectorPhoneScreen extends Screen {
         requestPending = true;
         long requestId = ++requestSequence;
         activeRequestId = requestId;
+        VectorHud.setPhoneOutputMode(true);
         status = "";
         scrollOffset = 0;
 
@@ -778,6 +791,12 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
 
+        String recalledAnswer = answerFromLocalHistory(outgoing);
+        if (recalledAnswer != null) {
+            completePhoneRequest(requestId, "assistant", recalledAnswer, "Ответ найден в локальной истории");
+            return;
+        }
+
         if (GameAgent.shouldRouteFromPhone(outgoing)) {
             if (GameAgent.isBusy()) {
                 completePhoneRequest(requestId, "error",
@@ -788,7 +807,6 @@ public final class VectorPhoneScreen extends Screen {
             status = "Выполняю команду в Minecraft…";
             gameAgentRequestPending = true;
             gameAgentRequestId = requestId;
-            VectorHud.setPhoneOutputMode(true);
             VectorHud.setRequest(outgoing);
             GameAgent.start(client, outgoing);
             if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
@@ -825,6 +843,59 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
         if (!GameAgent.isBusy()) finishGameAgentPhoneRequest();
+    }
+
+    private static String answerFromLocalHistory(String query) {
+        if (query == null) return null;
+        String normalized = query.toLowerCase(java.util.Locale.ROOT);
+        boolean recallIntent = normalized.contains("помнишь") || normalized.contains("просил")
+                || normalized.contains("просила") || normalized.contains("договарив")
+                || normalized.contains("напомин") || normalized.contains("оповещ")
+                || normalized.contains("предупреждал");
+        if (!recallIntent) return null;
+
+        List<VectorConversationStore.HistoryHit> phoneTurns =
+                VectorConversationStore.searchHistory(query, 3);
+        if (!phoneTurns.isEmpty() && phoneTurns.get(0).matchScore() >= 2) {
+            VectorConversationStore.HistoryHit hit = phoneTurns.get(0);
+            StringBuilder reply = new StringBuilder("Да. Нашёл это в локальной истории телефона: ты просил «")
+                    .append(clipContextText(hit.user(), 420)).append("».");
+            if (!hit.assistant().isBlank()) {
+                reply.append(" Тогда я ответил: «").append(clipContextText(hit.assistant(), 320)).append("».");
+            }
+            return reply.toString();
+        }
+
+        List<com.google.gson.JsonObject> turns = VectorMemoryStore.searchHistory(query, 3);
+        if (!turns.isEmpty()) {
+            com.google.gson.JsonObject best = turns.get(0);
+            int score = best.has("_matchScore") && best.get("_matchScore").isJsonPrimitive()
+                    ? best.get("_matchScore").getAsInt() : 0;
+            if (score >= 2) {
+                String user = best.has("user") ? best.get("user").getAsString() : "";
+                String assistant = best.has("assistant") ? best.get("assistant").getAsString() : "";
+                if (!user.isBlank()) {
+                    StringBuilder reply = new StringBuilder("Да. Нашёл это в локальной истории: ты просил «")
+                            .append(clipContextText(user, 420)).append("».");
+                    if (!assistant.isBlank()) {
+                        reply.append(" Тогда я ответил: «").append(clipContextText(assistant, 320)).append("».");
+                    }
+                    return reply.toString();
+                }
+            }
+        }
+
+        List<com.google.gson.JsonObject> memories = VectorMemoryStore.searchMemories(query, 3);
+        if (!memories.isEmpty()) {
+            com.google.gson.JsonObject best = memories.get(0);
+            int score = best.has("_matchScore") && best.get("_matchScore").isJsonPrimitive()
+                    ? best.get("_matchScore").getAsInt() : 0;
+            if (score >= 2 && best.has("content")) {
+                return "Нашёл сохранённое напоминание: «"
+                        + clipContextText(best.get("content").getAsString(), 480) + "».";
+            }
+        }
+        return null;
     }
 
     private static void finishGameAgentPhoneRequest() {
@@ -917,6 +988,7 @@ public final class VectorPhoneScreen extends Screen {
         if (current == null) return;
         Runnable updateScreen = () -> {
             if (activeRequestId != requestId) return;
+            VectorHud.setPhoneOutputMode(false);
             if (current.currentScreen instanceof VectorPhoneScreen screen) {
                 screen.syncSessionMessages();
                 screen.status = completionStatus[0];

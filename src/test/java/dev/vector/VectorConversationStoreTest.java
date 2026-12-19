@@ -21,6 +21,22 @@ class VectorConversationStoreTest {
     }
 
     @Test
+    void searchesPhoneArchiveAcrossConversationsWithRussianInflections() {
+        VectorConversationStore.appendMessage("user", "Напоминай мне, если здоровье станет низким.");
+        VectorConversationStore.appendMessage("assistant", "Хорошо, предупрежу о низком здоровье.");
+        VectorConversationStore.createNewConversation();
+        VectorConversationStore.appendMessage("user", "Как настроить звук?");
+        VectorConversationStore.appendMessage("assistant", "Открой вкладку звуков.");
+
+        List<VectorConversationStore.HistoryHit> hits = VectorConversationStore.searchHistory(
+                "помнишь, я просил оповещать меня когда у меня мало здоровья?", 3);
+
+        assertEquals(1, hits.size());
+        assertEquals(2, hits.get(0).matchScore());
+        assertTrue(hits.get(0).user().contains("здоровье"));
+    }
+
+    @Test
     void createsAndPersistsOneConversationSharedByPhoneAndVoice() {
         assertTrue(VectorConversationStore.appendMessage("user", "Как работает история?"));
         assertTrue(VectorConversationStore.appendMessage("assistant", "Она сохраняется локально."));

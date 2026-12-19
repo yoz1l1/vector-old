@@ -35,6 +35,7 @@ public final class VectorConversationStore {
     private static String activeConversationId = "";
 
     public record Message(long timestamp, String role, String text) {}
+    public record HistoryHit(long timestamp, String user, String assistant, int matchScore) {}
     public record Conversation(String id, long createdAt, long updatedAt, String title,
                                List<Message> messages) {
         public Conversation {
@@ -162,6 +163,57 @@ public final class VectorConversationStore {
     }
 
     /** Builds chronological context from only the active conversation, never other threads. */
+    /** Searches all retained phone conversations by normalized Russian terms, newest/best first. */
+    public static synchronized List<HistoryHit> searchHistory(String query, int limit) {
+        if (query == null || query.isBlank() || limit <= 0) return List.of();
+        Set<String> terms = new HashSet<>();
+        for (String token : query.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
+            String normalized = VectorMemoryStore.normalizeHistoryTerm(token);
+            if (normalized.length() >= 3 && terms.size() < 32) terms.add(normalized);
+        }
+        terms.removeAll(Set.of("помн", "пожалуйст", "мен", "теб", "когд", "мал", "мне",
+                "чтоб", "просил", "сказ", "сдел", "ответ", "вектор", "попросил"));
+        if (terms.isEmpty()) return List.of();
+
+        List<HistoryHit> matches = new ArrayList<>();
+        for (Conversation conversation : newestFirst()) {
+            String pendingUser = "";
+            long pendingTimestamp = 0L;
+            for (Message message : conversation.messages()) {
+                if ("user".equals(message.role())) {
+                    // A second user message before an assistant reply closes the previous pair.
+                    if (!pendingUser.isBlank()) {
+                        addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "");
+                    }
+                    pendingUser = message.text();
+                    pendingTimestamp = message.timestamp();
+                } else if ("assistant".equals(message.role()) && !pendingUser.isBlank()) {
+                    addHistoryHit(matches, terms, pendingTimestamp, pendingUser, message.text());
+                    pendingUser = "";
+                    pendingTimestamp = 0L;
+                }
+            }
+            if (!pendingUser.isBlank()) addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "");
+        }
+        matches.sort(Comparator.comparingInt(HistoryHit::matchScore).reversed()
+                .thenComparing(Comparator.comparingLong(HistoryHit::timestamp).reversed()));
+        return List.copyOf(matches.subList(0, Math.min(Math.min(limit, 12), matches.size())));
+    }
+
+    private static void addHistoryHit(List<HistoryHit> matches, Set<String> terms,
+                                      long timestamp, String user, String assistant) {
+        Set<String> contentTerms = new HashSet<>();
+        String combined = (user == null ? "" : user) + " " + (assistant == null ? "" : assistant);
+        for (String token : combined.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
+            String normalized = VectorMemoryStore.normalizeHistoryTerm(token);
+            if (!normalized.isEmpty()) contentTerms.add(normalized);
+        }
+        int score = 0;
+        for (String term : terms) if (contentTerms.contains(term)) score++;
+        if (score > 0) matches.add(new HistoryHit(timestamp,
+                user == null ? "" : user, assistant == null ? "" : assistant, score));
+    }
+
     public static synchronized String buildActiveContext(int maxChars) {
         return buildActiveContext(maxChars, false);
     }
