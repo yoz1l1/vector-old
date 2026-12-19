@@ -35,7 +35,8 @@ public final class VectorConversationStore {
     private static String activeConversationId = "";
 
     public record Message(long timestamp, String role, String text) {}
-    public record HistoryHit(long timestamp, String user, String assistant, int matchScore) {}
+    public record HistoryHit(long timestamp, String user, String assistant, int matchScore,
+                             String conversationId, String conversationTitle) {}
     public record Conversation(String id, long createdAt, long updatedAt, String title,
                                List<Message> messages) {
         public Conversation {
@@ -183,17 +184,20 @@ public final class VectorConversationStore {
                 if ("user".equals(message.role())) {
                     // A second user message before an assistant reply closes the previous pair.
                     if (!pendingUser.isBlank()) {
-                        addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "");
+                        addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
+                                conversation.id(), conversation.title());
                     }
                     pendingUser = message.text();
                     pendingTimestamp = message.timestamp();
                 } else if ("assistant".equals(message.role()) && !pendingUser.isBlank()) {
-                    addHistoryHit(matches, terms, pendingTimestamp, pendingUser, message.text());
+                    addHistoryHit(matches, terms, pendingTimestamp, pendingUser, message.text(),
+                            conversation.id(), conversation.title());
                     pendingUser = "";
                     pendingTimestamp = 0L;
                 }
             }
-            if (!pendingUser.isBlank()) addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "");
+            if (!pendingUser.isBlank()) addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
+                    conversation.id(), conversation.title());
         }
         matches.sort(Comparator.comparingInt(HistoryHit::matchScore).reversed()
                 .thenComparing(Comparator.comparingLong(HistoryHit::timestamp).reversed()));
@@ -201,7 +205,8 @@ public final class VectorConversationStore {
     }
 
     private static void addHistoryHit(List<HistoryHit> matches, Set<String> terms,
-                                      long timestamp, String user, String assistant) {
+                                      long timestamp, String user, String assistant,
+                                      String conversationId, String conversationTitle) {
         Set<String> contentTerms = new HashSet<>();
         String combined = (user == null ? "" : user) + " " + (assistant == null ? "" : assistant);
         for (String token : combined.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
@@ -211,7 +216,71 @@ public final class VectorConversationStore {
         int score = 0;
         for (String term : terms) if (contentTerms.contains(term)) score++;
         if (score > 0) matches.add(new HistoryHit(timestamp,
-                user == null ? "" : user, assistant == null ? "" : assistant, score));
+                user == null ? "" : user, assistant == null ? "" : assistant, score,
+                conversationId == null ? "" : conversationId,
+                conversationTitle == null ? "Без названия" : conversationTitle));
+    }
+
+    /**
+     * Builds a compact index of every retained thread except the selected one.
+     * Each row includes the thread title and its latest completed exchange.
+     */
+    public static synchronized String buildArchiveOverview(int maxChars) {
+        if (maxChars <= 0) return "";
+        StringBuilder out = new StringBuilder("АРХИВ ДРУГИХ ДИАЛОГОВ (каждый пункт — отдельный чат):\\n");
+        for (Conversation conversation : newestFirst()) {
+            if (conversation.id().equals(activeConversationId) || conversation.messages().isEmpty()) continue;
+            String user = "";
+            String assistant = "";
+            List<Message> messages = conversation.messages();
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                Message message = messages.get(i);
+                if (assistant.isBlank() && "assistant".equals(message.role())) assistant = message.text();
+                else if ("user".equals(message.role())) {
+                    user = message.text();
+                    if (!assistant.isBlank()) break;
+                }
+            }
+            String row = "• Чат «" + conversation.title() + "» (" + conversation.messageCount()
+                    + " сообщений). Последний запрос: " + shortText(user, 180)
+                    + ". Ответ VECTOR: " + shortText(assistant, 180) + ".\\n";
+            if (out.length() + row.length() > maxChars) {
+                int remaining = maxChars - out.length();
+                if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
+                break;
+            }
+            out.append(row);
+        }
+        return out.length() <= maxChars ? out.toString() : out.substring(0, maxChars);
+    }
+
+    /**
+     * Searches every retained conversation and returns matching exchanges with
+     * their originating chat title. The active thread is omitted because callers
+     * already supply its chronological transcript separately.
+     */
+    public static synchronized String buildRelevantHistoryContext(String query, int maxChars, int limit) {
+        if (maxChars <= 0) return "";
+        StringBuilder out = new StringBuilder();
+        for (HistoryHit hit : searchHistory(query, limit)) {
+            if (hit.conversationId().equals(activeConversationId)) continue;
+            String row = "Чат «" + hit.conversationTitle() + "»:\\n"
+                    + "Пользователь: " + shortText(hit.user(), 420) + "\\n"
+                    + "VECTOR: " + shortText(hit.assistant(), 420) + "\\n";
+            if (out.length() + row.length() > maxChars) {
+                int remaining = maxChars - out.length();
+                if (remaining > 24) out.append(row, 0, Math.min(remaining, row.length()));
+                break;
+            }
+            out.append(row);
+        }
+        return out.toString();
+    }
+
+    private static String shortText(String value, int maximum) {
+        String clean = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        if (clean.length() <= maximum) return clean;
+        return clean.substring(0, Math.max(0, maximum - 1)) + "…";
     }
 
     public static synchronized String buildActiveContext(int maxChars) {
