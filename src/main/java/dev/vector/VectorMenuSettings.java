@@ -49,7 +49,9 @@ public final class VectorMenuSettings {
             Map.entry("permission_chat_send", "отправка сообщений в чат")
     );
     private static final java.util.Set<String> SOUNDS = java.util.Set.of(
-            "soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple"
+            "soft", "ping", "glass", "pulse", "sonar", "bloom", "ripple",
+            "bell", "chime", "harp", "xylophone", "flute", "bit", "cowbell",
+            "guitar", "iron_xylophone", "banjo"
     );
 
     private VectorMenuSettings() {}
