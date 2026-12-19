@@ -105,11 +105,17 @@ public final class GameAgent {
     }
 
     public static boolean shouldRouteFromPhone(String request) {
-        return request != null && (GameActions.shouldHandleFromPhone(request)
+        if (request == null) return false;
+        // A pending confirmation belongs only to the immediately following answer.
+        // Any unrelated phone message invalidates it so a later "да" cannot drop items.
+        if (hasPendingDropConfirmation() && !isDropConfirmationReply(request)) {
+            pendingDropConfirmation = null;
+        }
+        return GameActions.shouldHandleFromPhone(request)
                 || isDropConfirmationReply(request) && hasPendingDropConfirmation()
                 || isSimpleInventoryOverviewRequest(request)
                 || isInventoryRelatedRequest(request)
-                || isSettingsRelatedRequest(request));
+                || isSettingsRelatedRequest(request);
     }
 
     public static boolean hasPendingDropConfirmation() {
@@ -121,7 +127,7 @@ public final class GameAgent {
         return true;
     }
 
-    private static boolean isDropConfirmationReply(String request) {
+    static boolean isDropConfirmationReply(String request) {
         if (request == null) return false;
         String value = request.trim().toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("[!?.\\s]+", " ");
@@ -156,10 +162,15 @@ public final class GameAgent {
             VectorHud.setResponse("VECTOR уже выполняет подтверждённую операцию выброса. Дождись её завершения.");
             return;
         }
-        if (hasPendingDropConfirmation() && isDropConfirmationReply(request)) {
-            VectorHud.setRequest(request);
-            handleDropConfirmation(client, request, conversationId, phoneConversation);
-            return;
+        if (hasPendingDropConfirmation()) {
+            if (isDropConfirmationReply(request)) {
+                VectorHud.setRequest(request);
+                handleDropConfirmation(client, request, conversationId, phoneConversation);
+                return;
+            }
+            // Voice requests enter GameAgent directly, so apply the same stale-confirmation
+            // protection as phone requests before processing anything else.
+            pendingDropConfirmation = null;
         }
         if (VectorModuleRequestService.isModuleEditIntent(request)) {
             if (waiting) {
@@ -963,6 +974,12 @@ public final class GameAgent {
         if (!isAffirmativeDropReply(request)) {
             VectorHud.setResponse("Хорошо, повторный выброс отменён. Предметы остались в инвентаре.");
             if (!phoneConversation) recordTurnAsync(request, VectorHud.getCurrentMessage(), conversationId, false);
+            return;
+        }
+        if (!VectorConfig.permissionDrop) {
+            String message = "Выбрасывание предметов сейчас запрещено в VECTOR → Доступ. Повторный выброс отменён.";
+            VectorHud.setResponse(message);
+            if (!phoneConversation) recordTurnAsync(request, message, conversationId, false);
             return;
         }
         int currentCount = currentDropStackCount(client, confirmation.playerSlot, confirmation.fingerprint);
