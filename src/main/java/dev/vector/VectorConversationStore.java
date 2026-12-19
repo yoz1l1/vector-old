@@ -236,7 +236,7 @@ public final class VectorConversationStore {
             for (int i = messages.size() - 1; i >= 0; i--) {
                 Message message = messages.get(i);
                 if (assistant.isBlank() && "assistant".equals(message.role())) assistant = message.text();
-                else if ("user".equals(message.role())) {
+                else if ("user".equals(message.role()) && user.isBlank()) {
                     user = message.text();
                     if (!assistant.isBlank()) break;
                 }
@@ -278,7 +278,7 @@ public final class VectorConversationStore {
     }
 
     private static String shortText(String value, int maximum) {
-        String clean = value == null ? "" : value.replaceAll("\s+", " ").trim();
+        String clean = value == null ? "" : value.replaceAll("\\s+", " ").trim();
         if (clean.length() <= maximum) return clean;
         return clean.substring(0, Math.max(0, maximum - 1)) + "…";
     }
