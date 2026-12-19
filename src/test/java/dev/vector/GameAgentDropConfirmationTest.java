@@ -19,4 +19,16 @@ class GameAgentDropConfirmationTest {
         assertFalse(GameAgent.isDropConfirmationReply("как дела?"));
         assertFalse(GameAgent.isDropConfirmationReply("помнишь мою просьбу?"));
     }
+
+    @Test
+    void routesSupportedPhoneInventorySettingsAndPlayerRequestsToTheExecutor() {
+        GameAgent.onSessionEnded();
+        assertTrue(GameAgent.shouldRouteFromPhone("Выкинь 5 алмазов"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Скинь весь стак камня"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Выброси предмет из инвентаря"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Поменяй графику на быструю"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Включи автопоедание"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Сколько у меня здоровья?"));
+        assertFalse(GameAgent.shouldRouteFromPhone("Привет, как дела?"));
+    }
 }
