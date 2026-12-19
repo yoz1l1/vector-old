@@ -983,7 +983,8 @@ public final class GameAgent {
         int currentCount = currentDropStackCount(client, pending.playerSlot, pending.fingerprint);
         if (currentCount < 0) {
             pendingDropVerification = null;
-            VectorHud.setResponse("Содержимое выбранного слота изменилось до проверки. Повторный выброс отменён.");
+            finishInitialDropVerification(pending,
+                    "Содержимое выбранного слота изменилось до проверки. Повторный выброс отменён.");
             return;
         }
         // Wait for the server correction window before trusting client-predicted slot changes.
@@ -991,7 +992,8 @@ public final class GameAgent {
         int dropped = Math.max(0, pending.beforeCount - currentCount);
         if (dropped >= pending.requestedCount) {
             pendingDropVerification = null;
-            VectorHud.setResponse("Подтверждено сервером: выброшено " + dropped + " предметов.");
+            finishInitialDropVerification(pending,
+                    "Подтверждено сервером: выброшено " + dropped + " предметов.");
             return;
         }
 
@@ -1000,8 +1002,17 @@ public final class GameAgent {
         pendingDropConfirmation = new PendingDropConfirmation(
                 pending.playerSlot, remaining, pending.wholeStack && dropped == 0, pending.fingerprint);
         String partial = dropped > 0 ? " Удалось выбросить " + dropped + " из " + pending.requestedCount + "." : "";
-        VectorHud.setResponse(partial + "Предмет остался в инвентаре частично или полностью. Возможно, на сервере стоит защита от случайного выбрасывания (двойное нажатие Q). "
+        finishInitialDropVerification(pending, partial
+                + "Предмет остался в инвентаре частично или полностью. Возможно, на сервере стоит защита от случайного выбрасывания (двойное нажатие Q). "
                 + "Повторить выброс двойным нажатием? Скажи «да» или «нет».");
+    }
+
+    private static void finishInitialDropVerification(PendingDropVerification pending, String message) {
+        VectorHud.setResponse(message);
+        if (pending != null && !pending.phoneConversation && !pending.userRequest.isBlank()
+                && !pending.conversationId.isBlank()) {
+            recordTurnAsync(pending.userRequest, message, pending.conversationId, false);
+        }
     }
 
     private static void handleDropConfirmation(MinecraftClient client, String request,
