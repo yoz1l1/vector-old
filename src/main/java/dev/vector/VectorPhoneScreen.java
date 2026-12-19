@@ -766,6 +766,10 @@ public final class VectorPhoneScreen extends Screen {
         long requestId = ++requestSequence;
         activeRequestId = requestId;
         VectorHud.setPhoneOutputMode(true);
+        // Inspect every new phone message before any special-case return path. This
+        // invalidates a stale drop confirmation even when the message is answered
+        // locally from memory or routed to the module editor.
+        boolean routeFromPhone = GameAgent.shouldRouteFromPhone(outgoing);
         status = "";
         scrollOffset = 0;
 
@@ -797,7 +801,7 @@ public final class VectorPhoneScreen extends Screen {
             return;
         }
 
-        if (GameAgent.shouldRouteFromPhone(outgoing)) {
+        if (routeFromPhone) {
             if (GameAgent.isBusy()) {
                 completePhoneRequest(requestId, "error",
                         "Сейчас уже выполняется другая игровая команда. Дождись её завершения.",
