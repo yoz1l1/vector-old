@@ -705,11 +705,11 @@ public final class VectorPhoneScreen extends Screen {
             return "ПРИВАТНОСТЬ: локальная история и сохранённые факты не переданы облачному провайдеру, поскольку разрешение на общий контекст выключено. Ты не видел предыдущие сообщения и не должен утверждать, что помнишь их. Для таких вопросов честно скажи, что сейчас не можешь проверить прежнюю просьбу.";
         }
         StringBuilder context = new StringBuilder(VectorConversationStore.buildActiveContext(2800));
-        String archiveOverview = VectorConversationStore.buildArchiveOverview(1200);
+        String archiveOverview = VectorConversationStore.buildArchiveOverview(2200);
         if (!archiveOverview.isBlank()) {
             context.append("\n\n").append(archiveOverview);
         }
-        String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(query, 2200, 4);
+        String relevantArchive = VectorConversationStore.buildRelevantHistoryContext(query, 1800, 4);
         if (!relevantArchive.isBlank()) {
             context.append("\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (название чата указано):\n")
                     .append(relevantArchive);
