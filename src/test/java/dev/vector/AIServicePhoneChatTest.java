@@ -31,13 +31,15 @@ class AIServicePhoneChatTest {
     }
 
     @Test
-    void phoneSystemPromptIsPlainChatAndExplicitlyForbidsGameActions() {
+    void phoneSystemPromptKeepsChatPlainAndDelegatesSupportedActionsToTheExecutor() {
         String system = AIService.buildPhoneChatSystemPrompt();
-        assertTrue(system.contains("обычный текст"));
+        assertTrue(system.contains("обычным текстом"));
         assertTrue(system.contains("не JSON"));
-        assertTrue(system.contains("не выполняй игровые"));
-        assertTrue(system.contains("не отправляй сообщения в Minecraft-чат"));
-        assertTrue(system.contains("не управляй"));
+        assertTrue(system.contains("отдельному игровому исполнителю"));
+        assertTrue(system.contains("не утверждай, что он выполнен"));
+        assertTrue(system.contains("не отправляй"));
+        assertTrue(system.contains("не управляй перемещением"));
+        assertFalse(system.contains("этот телефонный чат предназначен для общения, а не для управления игрой"));
     }
     @Test
     void cancellingPhoneRequestDisconnectsItsActiveProviderConnection() throws Exception {
