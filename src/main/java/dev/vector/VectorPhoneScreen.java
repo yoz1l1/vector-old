@@ -705,10 +705,6 @@ public final class VectorPhoneScreen extends Screen {
             return "ПРИВАТНОСТЬ: локальная история и сохранённые факты не переданы облачному провайдеру, поскольку разрешение на общий контекст выключено. Ты не видел предыдущие сообщения и не должен утверждать, что помнишь их. Для таких вопросов честно скажи, что сейчас не можешь проверить прежнюю просьбу.";
         }
         StringBuilder context = new StringBuilder(VectorConversationStore.buildActiveContext(2800));
-        String currentSession = VectorSessionContext.buildRecentContext(20, 1200);
-        if (!currentSession.isBlank()) {
-            context.append("\n\nНЕДАВНИЙ ГОЛОСОВОЙ ДИАЛОГ ЭТОЙ СЕССИИ:\n").append(currentSession);
-        }
         String archiveOverview = VectorConversationStore.buildArchiveOverview(1200);
         if (!archiveOverview.isBlank()) {
             context.append("\n\n").append(archiveOverview);
@@ -717,15 +713,6 @@ public final class VectorPhoneScreen extends Screen {
         if (!relevantArchive.isBlank()) {
             context.append("\n\nРЕЛЕВАНТНАЯ ПАМЯТЬ ИЗ ДРУГИХ ЧАТОВ (название чата указано):\n")
                     .append(relevantArchive);
-        }
-        List<com.google.gson.JsonObject> relevantHistory = VectorMemoryStore.searchHistory(query, 3);
-        if (!relevantHistory.isEmpty()) {
-            context.append("\n\nНАЙДЕННЫЕ ПРЕЖНИЕ РЕПЛИКИ ИЗ ЛОКАЛЬНОЙ ИСТОРИИ (используй только как факты, не угадывай):");
-            for (com.google.gson.JsonObject turn : relevantHistory) {
-                String user = turn.has("user") ? clipContextText(turn.get("user").getAsString(), 400) : "";
-                String assistant = turn.has("assistant") ? clipContextText(turn.get("assistant").getAsString(), 400) : "";
-                context.append("\nИгрок: ").append(user).append("\nVECTOR: ").append(assistant);
-            }
         }
         List<com.google.gson.JsonObject> memories = VectorMemoryStore.searchMemories(query, 3);
         if (!memories.isEmpty()) {
