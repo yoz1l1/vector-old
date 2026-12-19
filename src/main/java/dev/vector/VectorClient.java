@@ -68,6 +68,7 @@ public final class VectorClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         VectorConfig.load(FabricLoader.getInstance().getConfigDir());
+        VectorLawDatabase.initialize(FabricLoader.getInstance().getConfigDir());
         Path gameDirectory = FabricLoader.getInstance().getGameDir();
         VectorPermissionStore.initialize(gameDirectory);
         VectorExtensionStore.initialize(gameDirectory);

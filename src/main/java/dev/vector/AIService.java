@@ -157,7 +157,10 @@ public final class AIService {
                 // receive it only after the explicit privacy opt-in in VECTOR settings.
                 String permittedContext = shouldIncludeConversationContext(local, shareCloudContext)
                         ? recentContext : "";
-                String prompt = buildPhoneChatPrompt(permittedContext, question);
+                String lawContext = VectorLawDatabase.buildRelevantContext(question, 4300);
+                String phoneHistory = lawContext.isBlank() ? permittedContext : limitText(permittedContext, 3200);
+                String prompt = buildPhoneChatPrompt(phoneHistory, question);
+                if (!lawContext.isBlank()) prompt = limitText(prompt, 7600) + "\n\n" + lawContext;
                 String provider = local ? "local"
                         : "gemini".equalsIgnoreCase(configuredProvider) ? "gemini" : "groq";
                 if (!local && apiKey(provider).isBlank()) {
@@ -240,9 +243,10 @@ public final class AIService {
         String memoryRule = "\nКОНТЕКСТ ДИАЛОГА: история, переданная вместе с запросом, принадлежит выбранному пользователем разговору. "
                 + "Продолжай именно его, связывай местоимения и короткие уточнения с предыдущими репликами. "
                 + "Не придумывай прошлые сообщения и не переноси темы из других разговоров.";
-        if (custom.isBlank()) return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule;
+        if (custom.isBlank()) return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule + VectorLawDatabase.systemRules();
         return PHONE_CHAT_SYSTEM_PROMPT + address + memoryRule + "\nПользовательские предпочтения по стилю: "
-                + custom + ". Они не добавляют игровых возможностей и не отменяют правила выше.";
+                + custom + ". Они не добавляют игровых возможностей и не отменяют правила выше."
+                + VectorLawDatabase.systemRules();
     }
 
     private static String requestPhoneChat(String provider, String prompt, PhoneChatRequest task) throws Exception {
@@ -319,7 +323,7 @@ public final class AIService {
                 + "Не подменяй вопрос непрошеной сводкой состояния игрока. Например, упоминание голода "
                 + "в вопросе о способах его изменения не означает просьбу сообщить текущую шкалу голода. "
                 + "Если пользователь просит ответить на предыдущий вопрос, найди его в истории текущей сессии; "
-                + "не проси повторить вопрос, если он там есть.";
+                + "не проси повторить вопрос, если он там есть." + VectorLawDatabase.systemRules();
     }
 
     public static void ask(String userText, Consumer<String> onSuccess,
@@ -348,6 +352,11 @@ public final class AIService {
                 if (!VectorConfig.aiEnabled || (localSelected && !VectorConfig.localAiEnabled))
                     throw new IllegalStateException("ИИ отключён. Включи его в меню VECTOR.");
                 String contextualPrompt = buildConversationContext(userText, selectedConversationContext);
+                String lawContext = VectorLawDatabase.buildRelevantContext(
+                        VectorLawDatabase.extractQuestion(userText), 4300);
+                if (!lawContext.isBlank()) {
+                    contextualPrompt = limitText(contextualPrompt, 5400) + "\n\n" + lawContext;
+                }
                 if (localSelected) {
                     String answer = askLocal(contextualPrompt,
                             partial -> { if (onProgress != null && isRussianOnlyText(partial)) onProgress.accept(partial); },
@@ -541,12 +550,13 @@ public final class AIService {
 
     private static String askLocal(String prompt, Consumer<String> onProgress, Consumer<String> onSpeechProgress) throws Exception {
         boolean deepMode = isComplexLocalRequest(prompt);
+        boolean hasLawContext = VectorLawDatabase.hasLawContext(prompt);
         boolean hasGameContext = prompt != null && (prompt.contains("ИНВЕНТАРЬ")
-                || prompt.contains("НАСТРОЙКИ ИГРЫ"));
+                || prompt.contains("НАСТРОЙКИ ИГРЫ") || hasLawContext);
         JsonObject body = new JsonObject();
         body.addProperty("model", "qwen-local");
         body.addProperty("temperature", deepMode ? 0.25 : 0.2);
-        body.addProperty("max_tokens", deepMode ? 256 : (hasGameContext ? 160 : 96));
+        body.addProperty("max_tokens", deepMode ? 256 : (hasLawContext ? 420 : (hasGameContext ? 160 : 96)));
         body.addProperty("stream", true);
         // Keep Qwen3's hidden reasoning disabled: the extended mode uses a larger
         // answer budget and explicit planning instructions without exposing chain-of-thought.
@@ -563,6 +573,7 @@ public final class AIService {
         String systemText = custom.isBlank() ? basePrompt
                 : "Пользовательские предпочтения по стилю (не расширяют разрешения): " + custom
                 + "\n\n" + basePrompt;
+        systemText += VectorLawDatabase.systemRules();
         if (deepMode) {
             systemText += "\n\nРЕЖИМ СОСТАВНОЙ ЗАДАЧИ: проверь только необходимые условия и зависимости. "
                     + "Не генерируй длинные рассуждения и не раскрывай внутренний ход мыслей. "
