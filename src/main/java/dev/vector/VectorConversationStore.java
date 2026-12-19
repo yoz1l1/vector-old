@@ -170,6 +170,13 @@ public final class VectorConversationStore {
     /** Builds chronological context from only the active conversation, never other threads. */
     /** Searches all retained phone conversations by normalized Russian terms, newest/best first. */
     public static synchronized List<HistoryHit> searchHistory(String query, int limit) {
+        return searchHistoryInternal(query, limit, null, null, null);
+    }
+
+    private static List<HistoryHit> searchHistoryInternal(String query, int limit,
+                                                           String excludedConversationId,
+                                                           String pendingConversationId,
+                                                           String pendingUserText) {
         if (query == null || query.isBlank() || limit <= 0) return List.of();
         Set<String> terms = new HashSet<>();
         for (String token : query.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}_]+")) {
@@ -182,12 +189,15 @@ public final class VectorConversationStore {
 
         List<HistoryHit> matches = new ArrayList<>();
         for (Conversation conversation : newestFirst()) {
+            if (excludedConversationId != null && excludedConversationId.equals(conversation.id())) continue;
             String pendingUser = "";
             long pendingTimestamp = 0L;
             for (Message message : conversation.messages()) {
                 if ("user".equals(message.role())) {
                     // A second user message before an assistant reply closes the previous pair.
-                    if (!pendingUser.isBlank()) {
+                    if (!pendingUser.isBlank()
+                            && !(conversation.id().equals(pendingConversationId)
+                            && pendingUser.equals(pendingUserText))) {
                         addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
                                 conversation.id(), conversation.title());
                     }
@@ -200,8 +210,12 @@ public final class VectorConversationStore {
                     pendingTimestamp = 0L;
                 }
             }
-            if (!pendingUser.isBlank()) addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
-                    conversation.id(), conversation.title());
+            if (!pendingUser.isBlank()
+                    && !(conversation.id().equals(pendingConversationId)
+                    && pendingUser.equals(pendingUserText))) {
+                addHistoryHit(matches, terms, pendingTimestamp, pendingUser, "",
+                        conversation.id(), conversation.title());
+            }
         }
         matches.sort(Comparator.comparingInt(HistoryHit::matchScore).reversed()
                 .thenComparing(Comparator.comparingLong(HistoryHit::timestamp).reversed()));
@@ -216,17 +230,17 @@ public final class VectorConversationStore {
     public static synchronized List<HistoryHit> searchHistoryWithoutCurrentPendingMessage(
             String query, int limit) {
         if (limit <= 0) return List.of();
-        List<HistoryHit> matches = new ArrayList<>(searchHistory(query, 12));
         List<Message> active = activeMessages();
+        String pendingText = null;
+        String pendingConversationId = null;
         if (!active.isEmpty()) {
             Message last = active.get(active.size() - 1);
             if ("user".equals(last.role())) {
-                String pendingText = last.text();
-                matches.removeIf(hit -> activeConversationId.equals(hit.conversationId())
-                        && hit.assistant().isBlank() && pendingText.equals(hit.user()));
+                pendingText = last.text();
+                pendingConversationId = activeConversationId;
             }
         }
-        return List.copyOf(matches.subList(0, Math.min(Math.min(limit, 12), matches.size())));
+        return searchHistoryInternal(query, limit, null, pendingConversationId, pendingText);
     }
 
     private static void addHistoryHit(List<HistoryHit> matches, Set<String> terms,
@@ -303,8 +317,8 @@ public final class VectorConversationStore {
     public static synchronized String buildRelevantHistoryContext(String query, int maxChars, int limit) {
         if (maxChars <= 0) return "";
         StringBuilder out = new StringBuilder();
-        for (HistoryHit hit : searchHistory(query, limit)) {
-            if (hit.conversationId().equals(activeConversationId)) continue;
+        for (HistoryHit hit : searchHistoryInternal(query, limit,
+                activeConversationId, null, null)) {
             String row = "Чат «" + hit.conversationTitle() + "»:\n"
                     + "Пользователь: " + shortText(hit.user(), 420) + "\n"
                     + "VECTOR: " + shortText(hit.assistant(), 420) + "\n";
