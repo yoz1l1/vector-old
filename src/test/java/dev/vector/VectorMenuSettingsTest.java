@@ -48,6 +48,22 @@ class VectorMenuSettingsTest {
     }
 
     @Test
+    void acceptsEverySoundAvailableInTheMenu() throws Exception {
+        Path configDir = temporaryDirectory.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+        VectorConfig.load(temporaryDirectory);
+
+        for (String sound : java.util.List.of("soft", "ping", "glass", "pulse", "sonar",
+                "bloom", "ripple", "bell", "chime", "harp", "xylophone", "flute",
+                "bit", "cowbell", "guitar", "iron_xylophone", "banjo")) {
+            VectorMenuSettings.setOption("response_sound", JsonParser.parseString(
+                    new com.google.gson.Gson().toJson(sound)));
+            assertEquals(sound, VectorConfig.responseSound);
+        }
+    }
+
+    @Test
     void acceptsLetterAndFunctionKeyNamesForMenuBindings() throws Exception {
         Path configDir = temporaryDirectory.resolve("vector");
         Files.createDirectories(configDir);
