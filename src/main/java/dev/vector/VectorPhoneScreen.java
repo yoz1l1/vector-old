@@ -847,10 +847,10 @@ public final class VectorPhoneScreen extends Screen {
         if (!recallIntent) return null;
 
         List<VectorConversationStore.HistoryHit> phoneTurns =
-                VectorConversationStore.searchHistory(query, 3);
+                VectorConversationStore.searchHistoryWithoutCurrentPendingMessage(query, 3);
         if (!phoneTurns.isEmpty() && phoneTurns.get(0).matchScore() >= 2) {
             VectorConversationStore.HistoryHit hit = phoneTurns.get(0);
-            StringBuilder reply = new StringBuilder("Да. Нашёл это в локальной истории телефона: ты просил «")
+            StringBuilder reply = new StringBuilder("Да. Нашёл это в сохранённой истории диалогов: ты просил «")
                     .append(clipContextText(hit.user(), 420)).append("».");
             if (!hit.assistant().isBlank()) {
                 reply.append(" Тогда я ответил: «").append(clipContextText(hit.assistant(), 320)).append("».");
