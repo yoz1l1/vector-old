@@ -49,6 +49,19 @@ class VectorMemoryStoreTest {
     }
 
     @Test
+    void historySearchMatchesInflectedRussianTermsForRememberRequests() throws Exception {
+        VectorMemoryStore.initialize(temporaryDirectory);
+        VectorMemoryStore.recordTurn(
+                "Напоминай мне, если здоровье станет низким.",
+                "Хорошо, предупрежу о низком здоровье.");
+
+        List<JsonObject> found = VectorMemoryStore.searchHistory(
+                "помнишь, я просил оповещать меня когда у меня мало здоровья?", 4);
+
+        assertEquals(1, found.size());
+    }
+
+    @Test
     void appendRepairsInterruptedTrailingRecordBeforeWritingNewTurn() throws Exception {
         VectorMemoryStore.initialize(temporaryDirectory);
         Path history = VectorMemoryStore.getRoot().resolve("history.jsonl");

@@ -374,6 +374,12 @@ public final class VoiceOutput {
         else if (onFinished != null) onFinished.run();
     }
 
+    /** Speaks a phone-chat reply with the voice currently selected in VECTOR settings, without touching the HUD. */
+    public static void speakPhoneMessage(String text) {
+        if (text == null || text.isBlank()) return;
+        speakWithVoice(text, VectorConfig.ttsVoice, null, false);
+    }
+
     /** Speaks without rendering transcript text or an error fallback on the HUD. */
     public static void speakVoiceOnly(String text) {
         speakVoiceOnly(text, null);

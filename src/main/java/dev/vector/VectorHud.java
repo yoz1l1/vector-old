@@ -22,13 +22,41 @@ public final class VectorHud {
     private static volatile String providerNotice = "";
     private static volatile long responseToken;
     private static volatile boolean speechStartedForRequest;
+    private static volatile boolean phoneOutputMode;
     private static volatile long lastStreamingUpdateAt;
     private static float scrollPosition;
 
     private VectorHud() {}
 
+    /** Redirects the shared game-agent response channel into the phone transcript only. */
+    public static boolean isPhoneOutputMode() { return phoneOutputMode; }
+
+    public static void setPhoneOutputMode(boolean enabled) {
+        phoneOutputMode = enabled;
+        if (enabled) {
+            responseToken++;
+            request = "";
+            response = "";
+            currentMessage = "";
+            providerNotice = "";
+            visibleUntil = 0L;
+            shownAt = 0L;
+            lastStreamingUpdateAt = 0L;
+            speechStartedForRequest = false;
+        } else {
+            clear();
+        }
+    }
+
     public static void setRequest(String value) {
         responseToken++;
+        if (phoneOutputMode) {
+            request = "";
+            response = "";
+            currentMessage = "";
+            visibleUntil = 0L;
+            return;
+        }
         speechStartedForRequest = false;
         scrollPosition = 0f;
         request = value == null ? "" : value;
@@ -41,11 +69,13 @@ public final class VectorHud {
 
     /** Prevents finalization from starting a second TTS pass after streamed speech began. */
     public static void markSpeechStarted() {
+        if (phoneOutputMode) return;
         speechStartedForRequest = true;
     }
 
     /** Called after the streamed audio queue has fully drained. */
     public static void markSpeechFinished() {
+        if (phoneOutputMode) return;
         // Always end the live panel, including text-only streams and cancelled TTS.
         visibleUntil = System.currentTimeMillis() + 4_000L;
         lastStreamingUpdateAt = 0L;
@@ -57,6 +87,7 @@ public final class VectorHud {
 
     public static void setStreamingResponse(String value) {
         currentMessage = value == null ? "" : value;
+        if (phoneOutputMode) return;
         response = value == null ? "" : value;
         lastStreamingUpdateAt = System.currentTimeMillis();
         visibleUntil = Long.MAX_VALUE;
@@ -64,6 +95,7 @@ public final class VectorHud {
 
     public static void setResponse(String value) {
         currentMessage = value == null ? "" : value;
+        if (phoneOutputMode) return;
         boolean errorReply = value != null && (value.startsWith("Ошибка")
                 || value.startsWith("Не удалось") || value.startsWith("Нейросеть"));
         // The streamed text is already visible. Finalization must not replace it
@@ -98,6 +130,7 @@ public final class VectorHud {
     }
 
     public static void playVoiceStart() {
+        if (phoneOutputMode) return;
         if (!VectorConfig.voiceSounds || MinecraftClient.getInstance().player == null) return;
         MinecraftClient client = MinecraftClient.getInstance();
         Identifier startEvent = soundEvent(VectorConfig.voiceStartSound);
@@ -169,6 +202,7 @@ public final class VectorHud {
     }
 
     public static void render(DrawContext context) {
+        if (phoneOutputMode) return;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.options == null || client.options.hudHidden) return;
 

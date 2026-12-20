@@ -56,6 +56,8 @@ public final class VectorConfig {
     public static boolean voiceSounds = true;
     public static float soundVolume = 0.65f;
     public static boolean ttsEnabled = true;
+    /** Reads assistant replies aloud inside the phone chat, using the currently selected Piper voice. */
+    public static boolean phoneTtsEnabled = false;
     public static String ttsVoice = "ru_RU-irina-medium";
     public static float ttsVolume = 0.85f;
     /** soft, ping, glass, pulse, sonar, bloom, ripple */
@@ -160,6 +162,7 @@ public final class VectorConfig {
         voiceSounds = true;
         soundVolume = 0.65f;
         ttsEnabled = true;
+        phoneTtsEnabled = false;
         ttsVoice = "ru_RU-irina-medium";
         ttsVolume = 0.85f;
         clickSound = "soft";
@@ -243,6 +246,7 @@ public final class VectorConfig {
             voiceSounds = getBoolean(json, "voiceSounds", true);
             soundVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "soundVolume", 0.65f)));
             ttsEnabled = getBoolean(json, "ttsEnabled", true);
+            phoneTtsEnabled = getBoolean(json, "phoneTtsEnabled", false);
             ttsVoice = getString(json, "ttsVoice", "ru_RU-irina-medium", 128);
             ttsVolume = Math.max(0.0f, Math.min(1.0f, getFloat(json, "ttsVolume", 0.85f)));
             clickSound = normalizeSound(getString(json, "clickSound", "soft"), "soft");
@@ -325,6 +329,7 @@ public final class VectorConfig {
         json.addProperty("voiceSounds", voiceSounds);
         json.addProperty("soundVolume", soundVolume);
         json.addProperty("ttsEnabled", ttsEnabled);
+        json.addProperty("phoneTtsEnabled", phoneTtsEnabled);
         json.addProperty("ttsVoice", ttsVoice);
         json.addProperty("ttsVolume", ttsVolume);
         json.addProperty("clickSound", clickSound);

@@ -31,14 +31,34 @@ class AIServicePhoneChatTest {
     }
 
     @Test
-    void phoneSystemPromptIsPlainChatAndExplicitlyForbidsGameActions() {
+    void phoneSystemPromptKeepsChatPlainAndDelegatesSupportedActionsToTheExecutor() {
         String system = AIService.buildPhoneChatSystemPrompt();
-        assertTrue(system.contains("обычный текст"));
+        assertTrue(system.contains("обычным текстом"));
         assertTrue(system.contains("не JSON"));
-        assertTrue(system.contains("не выполняй игровые"));
-        assertTrue(system.contains("не отправляй сообщения в Minecraft-чат"));
-        assertTrue(system.contains("не управляй"));
+        assertTrue(system.contains("отдельному игровому исполнителю"));
+        assertTrue(system.contains("не утверждай, что он выполнен"));
+        assertTrue(system.contains("отправлять сообщения в Minecraft-чат"));
+        assertTrue(system.contains("Нельзя управлять перемещением"));
+        assertFalse(system.contains("этот телефонный чат предназначен для общения, а не для управления игрой"));
     }
+    @Test
+    void lawPromptPreservesEvidenceAndCurrentRequestInsteadOfOldHistory() {
+        String history = "OLD_HISTORY_MARKER " + "СТАРАЯ ИСТОРИЯ. ".repeat(1200)
+                + "MOST_RECENT_HISTORY_MARKER";
+        String laws = "ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM\n[Конституция штата RPM — Статья 11]\n"
+                + "Апелляция подаётся в течение трёх дней.";
+        String prompt = AIService.buildPromptWithLawContext(
+                "ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?", history, laws, 6500);
+
+        assertTrue(prompt.length() <= 6500);
+        assertTrue(prompt.contains("ВЫДЕРЖКИ ИЗ БАЗЫ ЗАКОНОВ RPM"));
+        assertTrue(prompt.contains("Статья 11"));
+        assertTrue(prompt.contains("ЗАПРОС ИГРОКА: В какой срок подаётся апелляция?"));
+        assertTrue(prompt.contains("MOST_RECENT_HISTORY_MARKER"));
+        assertFalse(prompt.contains("OLD_HISTORY_MARKER"));
+        assertFalse(prompt.contains(history));
+    }
+
     @Test
     void cancellingPhoneRequestDisconnectsItsActiveProviderConnection() throws Exception {
         AIService.PhoneChatRequest request = new AIService.PhoneChatRequest();

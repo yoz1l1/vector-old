@@ -43,6 +43,7 @@ public final class VectorScreen extends Screen {
     private String promptDraft = VectorConfig.customPrompt == null ? "" : VectorConfig.customPrompt;
     private String bindingAction;
     private String sliderTarget;
+    private float sliderDragUiScale = Float.NaN;
     private String colorTarget = "background";
     private float pickerHue, pickerSaturation = 0.65f, pickerBrightness = 0.75f;
     private float cachedColorFieldHue = Float.NaN;
@@ -137,14 +138,18 @@ public final class VectorScreen extends Screen {
         return Math.max(baseStep, (int)Math.ceil(baseStep * effectiveUiTextScale()));
     }
 
+    private int remainingUiContentHeight(int y) {
+        return Math.max(1, panelY + panelHeight - 30 - y);
+    }
+
     private void drawUiText(DrawContext c, Text value, int x, int y, int color, boolean shadow) {
         int available = Math.max(1, panelX + panelWidth - 18 - x);
-        drawUiText(c, value, x, y, color, shadow, available);
+        drawUiTextBounded(c, value, x, y, color, shadow, available, remainingUiContentHeight(y));
     }
 
     private void drawUiText(DrawContext c, Text value, int x, int y, int color,
                             boolean shadow, int maxWidth) {
-        drawUiTextBounded(c, value, x, y, color, shadow, maxWidth, Integer.MAX_VALUE);
+        drawUiTextBounded(c, value, x, y, color, shadow, maxWidth, remainingUiContentHeight(y));
     }
 
     private void drawUiTextBounded(DrawContext c, Text value, int x, int y, int color,
@@ -166,7 +171,7 @@ public final class VectorScreen extends Screen {
 
     private void drawUiText(DrawContext c, net.minecraft.text.OrderedText value,
                             int x, int y, int color, boolean shadow, int maxWidth) {
-        float scale = effectiveUiTextScale();
+        float scale = uiTextScaleForHeight(effectiveUiTextScale(), remainingUiContentHeight(y));
         c.getMatrices().push();
         c.getMatrices().translate(x, y, 0);
         c.getMatrices().scale(scale, scale, 1f);
@@ -199,7 +204,10 @@ public final class VectorScreen extends Screen {
 
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
-        float uiScale = fitUiScale(VectorConfig.uiScale, width, height);
+        // Keep the entire canvas transform fixed while the panel-size slider is dragged.
+        // The new size is applied on release, avoiding a moving pointer/scale feedback loop.
+        float uiScale = Float.isFinite(sliderDragUiScale) ? sliderDragUiScale
+                : fitUiScale(VectorConfig.uiScale, width, height);
         mouseX = Math.round((mouseX - width / 2.0f) / uiScale + width / 2.0f);
         mouseY = Math.round((mouseY - height / 2.0f) / uiScale + height / 2.0f);
         pointerX = mouseX;
@@ -1792,7 +1800,7 @@ public final class VectorScreen extends Screen {
             if (inside(mx,my,x,y+214,x+240,y+226)) { sliderTarget="hue"; updatePicker(mx,my,true); return true; }
             int controlsX = x + 315;
             if (inside(mx,my,controlsX,y+8,controlsX+190,y+35)) { sliderTarget="opacity"; setSliderValue(mx); VectorConfig.save(); return true; }
-            if (inside(mx,my,controlsX,y+43,controlsX+190,y+70)) { sliderTarget="uiscale"; setSliderValue(mx); VectorConfig.save(); return true; }
+            if (inside(mx,my,controlsX,y+43,controlsX+190,y+70)) { sliderTarget="uiscale"; sliderDragUiScale=uiScale; setSliderValue(mx); return true; }
             if (inside(mx,my,controlsX,y+78,controlsX+190,y+105)) { sliderTarget="textscale"; setSliderValue(mx); VectorConfig.save(); return true; }
             if (inside(mx,my,controlsX,y+111,controlsX+190,y+138)) {
                 VectorConfig.uiTextBold = !VectorConfig.uiTextBold;
@@ -1806,9 +1814,9 @@ public final class VectorScreen extends Screen {
             else if (inside(mx,my,x+155,y+12,x+300,y+42)) VectorConfig.voiceSounds=!VectorConfig.voiceSounds;
             else if (inside(mx,my,x,y+73,x+240,y+103)) VectorConfig.clickSound=nextSound(VectorConfig.clickSound);
             else if (inside(mx,my,x+250,y+73,x+300,y+103)) { playPreviewClickSound(); return true; }
-            else if (inside(mx,my,x,y+114,x+240,y+144)) VectorConfig.voiceStartSound=nextResponseSound(VectorConfig.voiceStartSound);
+            else if (inside(mx,my,x,y+114,x+240,y+144)) { VectorConfig.voiceStartSound=nextResponseSound(VectorConfig.voiceStartSound); playPreviewStartSound(); }
             else if (inside(mx,my,x+250,y+114,x+300,y+144)) { playPreviewStartSound(); return true; }
-            else if (inside(mx,my,x,y+155,x+240,y+185)) VectorConfig.responseSound=nextResponseSound(VectorConfig.responseSound);
+            else if (inside(mx,my,x,y+155,x+240,y+185)) { VectorConfig.responseSound=nextResponseSound(VectorConfig.responseSound); playPreviewSound(); }
             else if (inside(mx,my,x+250,y+155,x+300,y+185)) { playPreviewSound(); return true; }
             else if (inside(mx,my,x,y+205,x+300,y+227)) { sliderTarget="sound"; setSliderValue(mx); VectorConfig.save(); return true; }
             else return super.mouseClicked(mx,my,button);
@@ -1841,7 +1849,8 @@ public final class VectorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        float uiScale = fitUiScale(VectorConfig.uiScale, width, height);
+        float uiScale = Float.isFinite(sliderDragUiScale) ? sliderDragUiScale
+                : fitUiScale(VectorConfig.uiScale, width, height);
         mouseX = (mouseX - width / 2.0f) / uiScale + width / 2.0f;
         mouseY = (mouseY - height / 2.0f) / uiScale + height / 2.0f;
         if (button == 0 && sliderTarget != null) {
@@ -1863,6 +1872,7 @@ public final class VectorScreen extends Screen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0 && sliderTarget != null) {
             sliderTarget = null;
+            sliderDragUiScale = Float.NaN;
             VectorConfig.save();
             return true;
         }

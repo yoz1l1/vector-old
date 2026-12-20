@@ -302,6 +302,23 @@ class VectorConfigTest {
     }
 
     @Test
+    void phoneTtsSettingDefaultsOffAndPersists() throws Exception {
+        Path configDir = tempDir.resolve("vector");
+        Files.createDirectories(configDir);
+        Files.writeString(configDir.resolve("config.json"), "{}", StandardCharsets.UTF_8);
+
+        VectorConfig.load(tempDir);
+        assertFalse(VectorConfig.phoneTtsEnabled);
+
+        VectorConfig.phoneTtsEnabled = true;
+        VectorConfig.save();
+        VectorConfig.phoneTtsEnabled = false;
+        VectorConfig.load(tempDir);
+
+        assertTrue(VectorConfig.phoneTtsEnabled);
+    }
+
+    @Test
     void invalidPhoneSettingsUseBoundedDefaults() throws Exception {
         Path configDir = tempDir.resolve("vector");
         Files.createDirectories(configDir);

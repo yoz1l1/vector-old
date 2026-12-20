@@ -54,6 +54,8 @@ public final class VectorAutoEatManager {
             VectorConfig.save();
             String reply = "Контроль голода выключен.";
             VectorSessionContext.recordTurn(spokenText, reply);
+            VectorHud.setRequest(spokenText);
+            VectorHud.setResponse(reply);
             VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
             return true;
         }
@@ -66,13 +68,23 @@ public final class VectorAutoEatManager {
                 String reply = "Порог автопоедания установлен на " + VectorConfig.autoEatThreshold
                         + "/20. Автопоедание " + (VectorConfig.autoEatEnabled ? "включено." : "пока выключено.");
                 VectorSessionContext.recordTurn(spokenText, reply);
+                VectorHud.setRequest(spokenText);
+                VectorHud.setResponse(reply);
+                VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
+            } else {
+                String reply = "Укажи порог голода числом от 1 до 20, например: «установи порог голода 8».";
+                VectorHud.setRequest(spokenText);
+                VectorHud.setResponse(reply);
                 VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
             }
             return true;
         }
 
         if (!VectorConfig.permissionInventory) {
-            VectorToastHud.show("VECTOR · ДОСТУП", "Автопоедание требует разрешения на работу с инвентарём.");
+            String reply = "Автопоедание требует разрешения на работу с инвентарём. Включи его в VECTOR → Доступ.";
+            VectorHud.setRequest(spokenText);
+            VectorHud.setResponse(reply);
+            VectorToastHud.show("VECTOR · ДОСТУП", reply);
             return true;
         }
 
@@ -81,7 +93,10 @@ public final class VectorAutoEatManager {
             try {
                 VectorConfig.autoEatThreshold = clampThreshold(Integer.parseInt(matcher.group(1)));
             } catch (NumberFormatException ignored) {
-                VectorToastHud.show("VECTOR", "Порог голода должен быть числом от 1 до 20.");
+                String reply = "Порог голода должен быть числом от 1 до 20.";
+                VectorHud.setRequest(spokenText);
+                VectorHud.setResponse(reply);
+                VectorToastHud.show("VECTOR", reply);
                 return true;
             }
         }
@@ -91,6 +106,8 @@ public final class VectorAutoEatManager {
         String reply = "Включено: еда при голоде ниже " + VectorConfig.autoEatThreshold
                 + "/20, до полного насыщения.";
         VectorSessionContext.recordTurn(spokenText, reply);
+        VectorHud.setRequest(spokenText);
+        VectorHud.setResponse(reply);
         VectorToastHud.show("VECTOR · АВТОПОЕДАНИЕ", reply);
         return true;
     }
