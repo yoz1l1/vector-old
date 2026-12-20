@@ -1321,6 +1321,10 @@ public final class GameAgent {
 
     private static String stemItemWord(String word) {
         String value = word == null ? "" : word;
+        // Common Russian genitive alternation: "камня" ↔ "камень".
+        if (value.endsWith("ень") && value.length() >= 5) {
+            return value.substring(0, value.length() - 3) + "н";
+        }
         String[] endings = {"иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими",
                 "ых", "их", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю",
                 "ов", "ев", "ей", "ам", "ям", "ах", "ях", "ом", "ем", "ой",

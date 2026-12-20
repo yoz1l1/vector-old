@@ -49,7 +49,11 @@ class VectorLawDatabaseTest {
         assertTrue(context.contains("Уголовный кодекс штата RPM"));
         assertTrue(context.contains("5.1"));
         assertTrue(context.contains("2 года лишения свободы"));
-        assertTrue(context.contains("5.2"));
+
+        String multiple = VectorLawDatabase.buildRelevantContext(
+                "Если я убью двоих людей, что мне за это будет?", 4000);
+        assertTrue(multiple.contains("5.2"));
+        assertTrue(multiple.contains("3 года лишения свободы"));
     }
 
     @Test
