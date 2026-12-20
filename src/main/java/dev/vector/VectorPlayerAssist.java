@@ -1,11 +1,18 @@
 package dev.vector;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LightType;
+import net.minecraft.world.RaycastContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +30,10 @@ public final class VectorPlayerAssist {
         String value = spokenText.toLowerCase(Locale.ROOT);
         if (containsAny(value, "координат", "где я нахожусь", "где я сейчас", "моя позиция",
                 "мою позицию", "местополож", "в каком месте я")) return "position";
+        if (containsAny(value, "кто передо мной", "кто стоит передо мной", "кто перед прицелом",
+                "кто у прицела", "кто на прицеле", "кто рядом с курсором",
+                "игрок передо мной", "игрок у прицела", "кто это передо мной",
+                "какой ник у игрока передо мной", "распознай игрока передо мной")) return "nearby_player";
         if (!isStatusQuery(value)) return "";
         if (containsAny(value, "биом")) return "biome";
         if (containsAny(value, "погод", "дожд", "гроз", "снег")) return "weather";
@@ -89,6 +100,7 @@ public final class VectorPlayerAssist {
             case "effects" -> effects(client);
             case "durability" -> durability(client);
             case "ground" -> ground(client);
+            case "nearby_player" -> nearbyPlayer(client);
             default -> "";
         };
         if (answer.isBlank()) return false;
@@ -186,6 +198,48 @@ public final class VectorPlayerAssist {
         int skyLight = client.world.getLightLevel(LightType.SKY, below);
         return "Под ногами: " + block + ". Освещённость: блок " + blockLight
                 + " из 15, небо " + skyLight + " из 15.";
+    }
+
+    /**
+     * Reads only a player intersecting the crosshair ray (with a small hitbox margin).
+     * A block raycast is checked independently, so a player behind a wall is never returned.
+     */
+    private static String nearbyPlayer(MinecraftClient client) {
+        PlayerEntity viewer = client.player;
+        Vec3d start = viewer.getCameraPosVec(1.0F);
+        Vec3d direction = viewer.getRotationVec(1.0F).normalize();
+        Vec3d end = start.add(direction.multiply(5.0));
+
+        BlockHitResult blockHit = client.world.raycast(new RaycastContext(
+                start, end, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, viewer));
+        double visibleDistance = blockHit.getType() == HitResult.Type.BLOCK
+                ? start.distanceTo(blockHit.getPos()) : 5.0;
+
+        Box searchArea = new Box(start, end).expand(0.4);
+        PlayerEntity nearest = null;
+        double nearestHitDistance = Double.MAX_VALUE;
+        for (Entity entity : client.world.getOtherEntities(viewer, searchArea,
+                candidate -> candidate instanceof PlayerEntity && candidate.isAlive()
+                        && !candidate.isSpectator())) {
+            PlayerEntity candidate = (PlayerEntity) entity;
+            var intersection = candidate.getBoundingBox().expand(0.35).raycast(start, end);
+            if (intersection.isEmpty()) continue;
+            double hitDistance = start.distanceTo(intersection.get());
+            if (hitDistance > 5.0 || hitDistance >= visibleDistance - 0.03) continue;
+            if (hitDistance < nearestHitDistance) {
+                nearest = candidate;
+                nearestHitDistance = hitDistance;
+            }
+        }
+
+        if (nearest == null) {
+            return "В пределах пяти блоков по направлению прицела видимых игроков не обнаружено. "
+                    + "Через стены я игроков не определяю.";
+        }
+        return String.format(Locale.ROOT,
+                "В прицеле виден игрок «%s», расстояние примерно %.1f блока. Прямая видимость есть.",
+                nearest.getName().getString(), nearestHitDistance);
     }
 
     private static boolean containsAny(String value, String... terms) {

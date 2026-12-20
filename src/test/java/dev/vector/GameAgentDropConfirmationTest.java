@@ -8,6 +8,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameAgentDropConfirmationTest {
     @Test
+    void deterministicPhoneCommandsRecognizeOptimizationFollowupsAndNamedDrops() {
+        assertTrue(GameAgent.isPerformanceOptimizationRequest("Оптимизируй мои настройки игры ты"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Оптимизируй мои настройки игры ты"));
+        assertTrue(GameAgent.isSettingsChangeRecallRequest("Что именно ты изменил?"));
+        assertTrue(GameAgent.shouldRouteFromPhone("Что именно ты изменил?"));
+
+        GameAgent.ParsedDropRequest numbered = GameAgent.parseDirectDropRequest(
+                "Выкинь 5 алмазов из инвентаря");
+        assertNotNull(numbered);
+        assertEquals("алмазов", numbered.itemName);
+        assertEquals(5, numbered.count);
+        assertFalse(numbered.wholeStack);
+
+        GameAgent.ParsedDropRequest stack = GameAgent.parseDirectDropRequest(
+                "Скинь весь стак камня");
+        assertNotNull(stack);
+        assertEquals("камня", stack.itemName);
+        assertTrue(stack.wholeStack);
+
+        GameAgent.ParsedDropRequest wordCount = GameAgent.parseDirectDropRequest(
+                "Выброси три золотых яблока");
+        assertNotNull(wordCount);
+        assertEquals(3, wordCount.count);
+        assertEquals("золотых яблока", wordCount.itemName);
+
+        assertNull(GameAgent.parseDirectDropRequest("Скинь ссылку на сервер"));
+    }
+
+    @Test
     void recognizesExplicitPositiveAndNegativeDropReplies() {
         assertTrue(GameAgent.isDropConfirmationReply("да"));
         assertTrue(GameAgent.isDropConfirmationReply("подтверждаю"));

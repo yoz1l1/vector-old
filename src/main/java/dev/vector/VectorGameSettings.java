@@ -230,6 +230,48 @@ public final class VectorGameSettings {
         }
     }
 
+    /** Reports real current-vs-baseline changes without changing any option. */
+    public static String describeChanges(MinecraftClient client) {
+        if (client == null || client.options == null) {
+            throw new IllegalStateException("Настройки Minecraft сейчас недоступны.");
+        }
+        Path path = backupPath();
+        if (!Files.isRegularFile(path)) {
+            return "У VECTOR нет сохранённой резервной копии игровых настроек, поэтому я не могу достоверно перечислить свои прошлые изменения.";
+        }
+
+        JsonObject backup;
+        try {
+            if (Files.size(path) > 64L * 1024L) throw new IOException("резервная копия слишком большая");
+            backup = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Exception exception) {
+            throw new IllegalStateException("Не удалось прочитать резервную копию настроек: " + exception.getMessage());
+        }
+        JsonObject values = backup.has("settings") && backup.get("settings").isJsonObject()
+                ? backup.getAsJsonObject("settings") : new JsonObject();
+        if (values.size() == 0) return "В резервной копии нет сохранённых исходных значений.";
+
+        List<String> differences = new ArrayList<>();
+        for (String id : values.keySet()) {
+            try {
+                SimpleOption<?> target = option(client, id);
+                Object current = target.getValue();
+                Object original = parseValue(current, values.get(id), id);
+                if (!java.util.Objects.equals(current, original)) {
+                    differences.add(LABELS.getOrDefault(id, id) + ": "
+                            + format(original) + " → " + format(current));
+                }
+            } catch (RuntimeException ignored) {
+                // A setting unsupported by this Minecraft build cannot be compared.
+            }
+        }
+        if (differences.isEmpty()) {
+            return "По сравнению с сохранённой исходной копией сейчас нет отличающихся игровых настроек.";
+        }
+        return "Проверил текущие значения Minecraft. По сравнению с сохранённой исходной копией изменено: "
+                + String.join("; ", differences) + ".";
+    }
+
     public static String restore(MinecraftClient client, String rawIdOrNull) {
         Path path = backupPath();
         if (!Files.isRegularFile(path)) {

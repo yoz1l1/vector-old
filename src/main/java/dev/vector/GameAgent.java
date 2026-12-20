@@ -18,7 +18,18 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.sound.SoundCategory;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public final class GameAgent {
+    private static final Pattern DROP_VERB = Pattern.compile(
+            "(?iu)\\b(?:выкинь|выкиньте|выкинуть|выброси|выбросьте|выбросить|скинь|скиньте|скинуть|сбрось|сбросьте|сбросить|урони|уроните|уронить|дропни|дропните|дропнуть)\\b");
+    private static final Pattern DROP_NUMBER = Pattern.compile("(?<![\\p{L}\\p{N}])(\\d{1,2})(?![\\p{L}\\p{N}])");
     private static boolean waiting;
     private static PendingBagTransfer pendingBag;
     private static PendingDropVerification pendingDropVerification;
@@ -86,6 +97,18 @@ public final class GameAgent {
         }
     }
 
+    static final class ParsedDropRequest {
+        final String itemName;
+        final int count;
+        final boolean wholeStack;
+
+        ParsedDropRequest(String itemName, int count, boolean wholeStack) {
+            this.itemName = itemName;
+            this.count = count;
+            this.wholeStack = wholeStack;
+        }
+    }
+
     private static final class PendingDropRetry {
         final int playerSlot;
         int targetCount;
@@ -133,7 +156,9 @@ public final class GameAgent {
                 || isDropConfirmationReply(request) && hasPendingDropConfirmation()
                 || isSimpleInventoryOverviewRequest(request)
                 || isInventoryRelatedRequest(request)
-                || isSettingsRelatedRequest(request);
+                || isSettingsRelatedRequest(request)
+                || isSettingsChangeRecallRequest(request)
+                || isPerformanceOptimizationRequest(request);
     }
 
     public static boolean hasPendingDropConfirmation() {
@@ -247,6 +272,55 @@ public final class GameAgent {
             VectorHud.setResponse("Предыдущий запрос ещё обрабатывается. Подожди его завершения.");
             return;
         }
+
+        if (isSettingsChangeRecallRequest(request)) {
+            try {
+                String report = VectorGameSettings.describeChanges(client);
+                VectorHud.setResponse(report);
+                if (!phoneConversation) recordTurnAsync(request, report, conversationId, false);
+            } catch (RuntimeException exception) {
+                VectorHud.setResponse("Не удалось проверить сохранённые изменения настроек: "
+                        + safeError(exception));
+            }
+            return;
+        }
+
+        if (isPerformanceOptimizationRequest(request)) {
+            if (!VectorConfig.permissionSettings) {
+                VectorHud.setResponse("Изменение настроек игры запрещено в VECTOR → Доступ.");
+                return;
+            }
+            try {
+                String report = VectorGameSettings.optimizePerformance(client);
+                VectorHud.setResponse(report);
+                if (!phoneConversation) recordTurnAsync(request, report, conversationId, false);
+            } catch (RuntimeException exception) {
+                VectorHud.setResponse("Не удалось применить профиль производительности: "
+                        + safeError(exception));
+            }
+            return;
+        }
+
+        ParsedDropRequest directDrop = parseDirectDropRequest(request);
+        if (directDrop != null) {
+            if (!VectorConfig.permissionDrop) {
+                VectorHud.setResponse("Выбрасывание предметов запрещено в VECTOR → Доступ.");
+                return;
+            }
+            if (directDrop.itemName.isBlank()) {
+                VectorHud.setResponse("Назови предмет, который нужно выбросить. Например: «выкинь 5 алмазов».");
+                return;
+            }
+            try {
+                String report = dropNamedItems(client, directDrop.itemName, directDrop.count,
+                        directDrop.wholeStack, request, conversationId, phoneConversation);
+                VectorHud.setResponse(report);
+            } catch (RuntimeException exception) {
+                VectorHud.setResponse(safeError(exception));
+            }
+            return;
+        }
+
         waiting = true;
         VectorHud.setRequest(request);
         if (isSimpleInventoryOverviewRequest(request) && VectorConfig.permissionInventory) {
@@ -428,8 +502,89 @@ public final class GameAgent {
         return false;
     }
 
+    static boolean isPerformanceOptimizationRequest(String request) {
+        if (request == null || request.isBlank()) return false;
+        String value = request.toLowerCase(Locale.ROOT);
+        boolean optimizationIntent = value.contains("оптимиз")
+                || value.contains("подними фпс") || value.contains("повысить фпс")
+                || value.contains("сделай игру плавнее") || value.contains("уменьши лаги");
+        boolean gameContext = value.contains("настройк") || value.contains("игр")
+                || value.contains("производитель") || value.contains("fps")
+                || value.contains("фпс") || value.contains("лаг");
+        return optimizationIntent && gameContext;
+    }
+
+    static boolean isSettingsChangeRecallRequest(String request) {
+        if (request == null || request.isBlank()) return false;
+        String value = request.toLowerCase(Locale.ROOT);
+        boolean asksForChanges = value.contains("что именно") || value.contains("что конкретно")
+                || value.contains("какие настройки") || value.contains("какие параметры")
+                || value.contains("перечисли изменения") || value.contains("что ты")
+                || value.contains("что поменялось");
+        boolean refersToChanges = value.contains("измен") || value.contains("помен")
+                || value.contains("настро") || value.contains("сделал") || value.contains("трогал");
+        return asksForChanges && refersToChanges;
+    }
+
+    static ParsedDropRequest parseDirectDropRequest(String request) {
+        if (request == null || request.isBlank()) return null;
+        Matcher verb = DROP_VERB.matcher(request);
+        if (!verb.find()) return null;
+
+        String remainder = request.substring(verb.end()).toLowerCase(Locale.ROOT).trim();
+        boolean wholeStack = containsAny(remainder, "весь стак", "полный стак", "всю стопку",
+                "весь стек", "целиком", "весь стек предметов");
+        int count = 1;
+        Matcher numeric = DROP_NUMBER.matcher(remainder);
+        if (numeric.find()) {
+            count = Integer.parseInt(numeric.group(1));
+            remainder = numeric.replaceFirst(" ");
+        } else {
+            String[][] numberWords = {
+                    {"один", "1"}, {"одна", "1"}, {"одну", "1"},
+                    {"два", "2"}, {"две", "2"}, {"три", "3"}, {"четыре", "4"},
+                    {"пять", "5"}, {"шесть", "6"}, {"семь", "7"}, {"восемь", "8"},
+                    {"девять", "9"}, {"десять", "10"}
+            };
+            for (String[] number : numberWords) {
+                Pattern word = Pattern.compile("(?iu)\\b" + number[0] + "\\b");
+                Matcher match = word.matcher(remainder);
+                if (match.find()) {
+                    count = Integer.parseInt(number[1]);
+                    remainder = word.matcher(remainder).replaceFirst(" ");
+                    break;
+                }
+            }
+        }
+        if (count < 1 || count > 64) count = 1;
+        if (wholeStack) count = 1;
+
+        remainder = remainder
+                .replaceAll("(?iu)\\b(?:весь|всю|полный|полную|стак|стека|стаке|стопку|стопка|стек|целиком)\\b", " ")
+                .replaceAll("(?iu)\\b(?:из|моего|моей|личного|личном|инвентаря|инвентаре|инвентарь|инвентарём|инвентарем)\\b", " ")
+                .replaceAll("(?iu)\\b(?:пожалуйста|мне|предмет|предмета|предметы|предметов|штук|штуки|штуку|шт)\\b", " ")
+                .replaceAll("[,.;:!?]+", " ")
+                .replaceAll("\\s+", " ").trim();
+
+        if (containsAny(remainder, "ссылку", "фото", "картинку", "сообщение", "текст", "команду")) {
+            return null;
+        }
+        return new ParsedDropRequest(remainder, count, wholeStack);
+    }
+
+    private static String safeError(RuntimeException exception) {
+        return exception.getMessage() == null || exception.getMessage().isBlank()
+                ? exception.getClass().getSimpleName() : exception.getMessage();
+    }
+
+    private static boolean containsAny(String value, String... fragments) {
+        for (String fragment : fragments) if (value.contains(fragment)) return true;
+        return false;
+    }
+
     private static boolean isSettingsRelatedRequest(String request) {
         if (request == null) return false;
+        if (isSettingsChangeRecallRequest(request) || isPerformanceOptimizationRequest(request)) return true;
         String value = request.toLowerCase(java.util.Locale.ROOT);
         String[] terms = {"громк", "звук", "клавиш", "кнопк", "бинд", "назнач", "перспектив",
                 "настройк", "график", "шейдер", "чанк", "прорисов", "симуляц", "fps", "fov",
@@ -954,11 +1109,12 @@ public final class GameAgent {
             String display = normalizeItemName(stack.getName().getString());
             String custom = stack.hasCustomName() ? normalizeItemName(stack.getName().getString()) : "";
             String id = normalizeItemName(Registries.ITEM.getId(stack.getItem()).toString());
-            if (wanted.equals(display) || wanted.equals(custom) || wanted.equals(id)) {
+            if (wanted.equals(display) || wanted.equals(custom) || wanted.equals(id)
+                    || display.contains(wanted) || id.contains(wanted)) {
                 exactPlayerSlot = playerSlot;
                 break;
             }
-            if (wanted.length() >= 3 && display.contains(wanted)) {
+            if (wanted.length() >= 3 && matchesItemName(wanted, stack)) {
                 partialPlayerSlot = playerSlot;
                 partialMatches++;
             }
@@ -1140,9 +1296,41 @@ public final class GameAgent {
         if (value == null) return "";
         return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
                 .replaceAll("§.", "")
-                .toLowerCase(java.util.Locale.ROOT)
+                .toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}:_ ]", " ")
                 .replaceAll("\\s+", " ").trim();
+    }
+
+    private static boolean matchesItemName(String wanted, ItemStack stack) {
+        String normalizedName = normalizeItemName(stack.getName().getString());
+        String normalizedId = normalizeItemName(Registries.ITEM.getId(stack.getItem()).toString());
+        if (normalizedName.equals(wanted) || normalizedId.equals(wanted)
+                || normalizedName.contains(wanted) || normalizedId.contains(wanted)) return true;
+
+        Set<String> candidateWords = new HashSet<>();
+        for (String token : (normalizedName + " " + normalizedId).split("[\\s:_]+")) {
+            if (!token.isBlank()) candidateWords.add(stemItemWord(token));
+        }
+        List<String> wantedWords = new ArrayList<>();
+        for (String token : wanted.split("[\\s:_]+")) {
+            String stem = stemItemWord(token);
+            if (stem.length() >= 2 && !wantedWords.contains(stem)) wantedWords.add(stem);
+        }
+        return !wantedWords.isEmpty() && wantedWords.stream().allMatch(candidateWords::contains);
+    }
+
+    private static String stemItemWord(String word) {
+        String value = word == null ? "" : word;
+        String[] endings = {"иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими",
+                "ых", "их", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю",
+                "ов", "ев", "ей", "ам", "ям", "ах", "ях", "ом", "ем", "ой",
+                "ый", "ий", "а", "я", "ы", "и", "у", "ю", "е", "о", "ь"};
+        for (String ending : endings) {
+            if (value.length() - ending.length() >= 3 && value.endsWith(ending)) {
+                return value.substring(0, value.length() - ending.length());
+            }
+        }
+        return value;
     }
 
     private static boolean isServerBag(ItemStack stack) {

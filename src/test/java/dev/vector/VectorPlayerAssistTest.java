@@ -41,6 +41,13 @@ class VectorPlayerAssistTest {
     }
 
     @Test
+    void classifiesVisiblePlayerLookupWithoutTreatingItAsAStatusQuestion() {
+        assertEquals("nearby_player", VectorPlayerAssist.classifyRequest("Кто передо мной?"));
+        assertEquals("nearby_player", VectorPlayerAssist.classifyRequest("Кто рядом с курсором?"));
+        assertEquals("nearby_player", VectorPlayerAssist.classifyRequest("Какой ник у игрока передо мной?"));
+    }
+
+    @Test
     void ignoresUnrecognizedAndEmptyRequests() {
         assertEquals("", VectorPlayerAssist.classifyRequest(""));
         assertEquals("", VectorPlayerAssist.classifyRequest("Просто поговори со мной"));

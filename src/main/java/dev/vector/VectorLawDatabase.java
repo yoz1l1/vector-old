@@ -68,7 +68,9 @@ public final class VectorLawDatabase {
             "неприкоснов", "наруш", "похищ", "собствен", "самообор", "военн",
             "дискрим", "клевет", "драк", "парков", "пешеход", "встречн",
             "выбор", "служебн", "обязанност", "разрешен", "запрещен", "свидетел",
-            "вред", "ущерб", "вымог", "террор", "казино"
+            "вред", "ущерб", "вымог", "террор", "казино",
+            "убий", "убью", "убил", "убить", "убива", "смерт", "деян",
+            "лишить жизни", "лишение жизни", "погиб", "труп"
     };
 
     private static volatile Path databaseFile;
@@ -148,7 +150,7 @@ public final class VectorLawDatabase {
                     + ". Не делай выводов о разрешённости или запрете; попроси проверить файл config/vector/rpm-laws.txt.";
         }
 
-        List<String> queryWords = significantWords(query);
+        List<String> queryWords = expandedSearchWords(query);
         if (queryWords.isEmpty()) {
             return CONTEXT_MARKER + "\nВопрос похож на правовой, но в нём не удалось выделить предмет поиска. "
                     + "Попроси пользователя уточнить ситуацию или номер статьи.";
@@ -214,7 +216,50 @@ public final class VectorLawDatabase {
         return value.contains("могу ли") || value.contains("имею ли право")
                 || value.contains("имеет ли право") || value.contains("законно ли")
                 || value.contains("разрешено ли") || value.contains("что будет если")
-                || value.contains("какая ответственность");
+                || value.contains("что мне будет") || value.contains("что мне грозит")
+                || value.contains("что будет за") || value.contains("какое наказание")
+                || value.contains("какая ответственность") || value.contains("накажут ли");
+    }
+
+    /**
+     * Maps everyday descriptions to the wording used in the legal documents.
+     * For example, "если я убью человека" should retrieve the murder provisions
+     * even though the database says "Убийство — умышленное причинение смерти".
+     */
+    private static List<String> expandedSearchWords(String query) {
+        List<String> words = new ArrayList<>(significantWords(query));
+        String value = normalize(query);
+        if (containsAny(value, "убью", "убил", "убить", "убий", "лишить жизни",
+                "лишил жизни", "лишение жизни")) {
+            addSearchWords(words, "убийство умышленное причинение смерти");
+            if (containsAny(value, "двоих", "двух", "нескольких", "несколько",
+                    "двух людей", "нескольких людей")) {
+                addSearchWords(words, "двух лиц");
+            }
+        }
+        if (containsAny(value, "случайно", "по неосторожности", "нечаянно")) {
+            addSearchWords(words, "причинение смерти по неосторожности");
+        }
+        if (containsAny(value, "ограб", "ограбил", "ограбить")) {
+            addSearchWords(words, "грабёж хищение чужого имущества");
+        }
+        if (containsAny(value, "украл", "украсть", "краж")) {
+            addSearchWords(words, "хищение имущества");
+        }
+        return words;
+    }
+
+    private static void addSearchWords(List<String> target, String phrase) {
+        for (String word : significantWords(phrase)) {
+            if (!target.contains(word)) target.add(word);
+        }
+    }
+
+    private static boolean containsAny(String value, String... fragments) {
+        for (String fragment : fragments) {
+            if (value.contains(fragment)) return true;
+        }
+        return false;
     }
 
     private static synchronized List<LawArticle> refreshIndex() throws IOException {

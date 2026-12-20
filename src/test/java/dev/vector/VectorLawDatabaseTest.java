@@ -38,6 +38,35 @@ class VectorLawDatabaseTest {
     }
 
     @Test
+    void recognizesColloquialMurderQuestionAndFindsCriminalCodeArticle() throws Exception {
+        try (var bundled = VectorLawDatabase.class.getResourceAsStream("/vector/laws/rpm-laws.txt")) {
+            assertNotNull(bundled);
+            VectorLawDatabase.initialize(tempDir, bundled);
+        }
+
+        String context = VectorLawDatabase.buildRelevantContext(
+                "Если я убью человека, что мне за это будет?", 4000);
+        assertTrue(context.contains("Уголовный кодекс штата RPM"));
+        assertTrue(context.contains("5.1"));
+        assertTrue(context.contains("2 года лишения свободы"));
+        assertTrue(context.contains("5.2"));
+    }
+
+    @Test
+    void searchesAdministrativeCodeAsWellAsCriminalCode() throws Exception {
+        try (var bundled = VectorLawDatabase.class.getResourceAsStream("/vector/laws/rpm-laws.txt")) {
+            assertNotNull(bundled);
+            VectorLawDatabase.initialize(tempDir, bundled);
+        }
+
+        String context = VectorLawDatabase.buildRelevantContext(
+                "Какое наказание за переход дороги в неположенном месте?", 2500);
+        assertTrue(context.contains("Административный кодекс штата RPM"));
+        assertTrue(context.contains("2.4"));
+        assertTrue(context.contains("500$"));
+    }
+
+    @Test
     void neverOverwritesAnExistingUserDatabase() throws Exception {
         Path folder = tempDir.resolve("vector");
         Files.createDirectories(folder);
